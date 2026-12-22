@@ -118,7 +118,7 @@ EchoPlay your "Open with" player.
 
 - Dark glass panels over the video and a floating control bar (or edge to edge); light, dark or the Windows setting.
 - Your accent color, or Windows' own; one of our fonts or your font file; how much video shows through the glass.
-- Shortcuts you can change; 7 languages: English, Türkçe, Español, Русский, 简体中文, 日本語, 한국어.
+- Shortcuts you can change; 8 languages: English, Türkçe, Azərbaycanca, Español, Русский, 简体中文, 日本語, 한국어.
 - Every color, radius, blur and font lives in one theme file: edit it and the look changes, no code.
 
 <div align="center">

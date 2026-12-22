@@ -47,6 +47,8 @@ Pick the file for your system from **[Releases](https://github.com/huseyincancal
 | macOS, Intel | 1.4.0 | [EchoPlay-1.4.0-x86_64.dmg](https://github.com/huseyincancalti/EchoPlay/releases/download/v1.4.0/EchoPlay-1.4.0-x86_64.dmg) |
 | Linux | 1.4.0 | [EchoPlay-1.4.0-x86_64.AppImage](https://github.com/huseyincancalti/EchoPlay/releases/download/v1.4.0/EchoPlay-1.4.0-x86_64.AppImage) |
 
+EchoPlay 2 for Windows is tested on Windows 11; Windows 10 should work but has not been tested.
+
 EchoPlay 2 for macOS is a test build: it is built and started on Apple's machines in GitHub's CI, but not yet on a real
 Mac. Intel Macs, older macOS and Linux keep 1.4.0 (mpv with EchoPlay's script) for now.
 

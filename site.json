@@ -1,0 +1,116 @@
+{
+  "name": "EchoPlay",
+  "platforms": [
+    "Windows",
+    "macOS",
+    "Linux"
+  ],
+  "tr": {
+    "tagline": "Oyun sesi ile mikrofonu ayrı kanalda kaydedilmiş klipleri canlı karıştıran video oynatıcı.",
+    "description": "EchoPlay; NVIDIA ShadowPlay, NVIDIA App ve OBS’in oyun sesini ve mikrofonu iki ayrı ses kanalına kaydettiği klipler için bir video oynatıcı. Kanalları klip oynarken açıp kapatır ve karıştırır; video yeniden açılmaz, hiçbir şey dışa aktarılmaz ya da yeniden kodlanmaz. Her kanalın kendi ses düzeyi ve mono anahtarı vardır, karışım bir sonraki klip için hatırlanır. EchoPlay 2, libmpv’nin render API’si üzerinde C++ ve Qt Quick ile yazıldı; Windows’ta Direct3D 11 ile çizer, bu yüzden cam paneller oynayan videoyu bulanıklaştırır. Intel Mac, eski macOS ve Linux şimdilik 1.4 sürümünü (mpv, uosc ve bir Lua betiği) kullanır.",
+    "kind": "Video oynatıcı",
+    "features": [
+      [
+        "Canlı karıştırıcı",
+        "Kanalları klip oynarken aç ya da kapat; video yeniden açılmaz, takılmaz. Hepsini açmak ya da susturmak tek tık."
+      ],
+      [
+        "Kanal başına ayar",
+        "Her kanal için %400’e kadar ses, sessize alma ve tek kulaktan gelen mikrofon için Mono. Klavyeden Ctrl+1, Ctrl+2."
+      ],
+      [
+        "Kanallar adıyla görünür",
+        "Kaydedicinin dosyaya yazdığı adlar (System sounds, Microphone) ve diller, ses ve altyazı için. Adı olmayan kanal Kanal 1, Kanal 2 diye görünür."
+      ],
+      [
+        "Hızlı ve eksiksiz oynatıcı",
+        "Bir saniyenin altında açılır, 4K60 kayıtları kare düşürmeden oynatır. Zaman çizgisi önizlemeleri, bölümler, A-B döngüsü, kare kare ilerleme, klasör oynatma listesi olarak, kaldığın yerden devam."
+      ],
+      [
+        "Kendi görünümün",
+        "Videonun üstünde koyu cam paneller; yüzen ya da kenardan kenara kontrol çubuğu; açık, koyu ya da Windows ayarı. Vurgu rengi, yazı tipi ve cam yoğunluğu senin; bütün renkler tek bir tema dosyasında."
+      ],
+      [
+        "Kısayollar ve 8 dil",
+        "Her kısayol Ayarlar’dan değiştirilir. İngilizce, Türkçe, Azerbaycanca, İspanyolca, Rusça, Çince, Japonca ve Korece."
+      ]
+    ],
+    "requirements": [
+      [
+        "Windows",
+        "Windows 11’de denendi; Windows 10’da çalışması beklenir ama denenmedi. Yönetici hakkı gerekmez, başka bir şey kurulmaz"
+      ],
+      [
+        "macOS",
+        "macOS 15 ve üstü, Apple Silicon: 2.1.0 test sürümü. Intel ve eski macOS: 1.4.0"
+      ],
+      [
+        "Linux",
+        "x86_64 AppImage (1.4.0)"
+      ],
+      [
+        "Ağ",
+        "Tek istek GitHub’daki sürüm denetimi; klipler bilgisayarından çıkmaz"
+      ]
+    ],
+    "install": [
+      "Son sürümden sistemine uygun dosyayı indir: Windows için **EchoPlay-Setup.exe**, macOS için **.dmg**, Linux için **.AppImage**.",
+      "Windows’ta SmartScreen uyarırsa **More info**, ardından **Run anyway**. macOS’ta uygulamayı Uygulamalar’a sürükle, bir kez aç, sonra **System Settings**, **Privacy & Security** içinden **Open Anyway**’i seç. Linux’ta dosyayı **chmod +x** ile çalıştırılabilir yapıp aç.",
+      "Bir klip aç ve kontrol çubuğundaki karıştırıcı düğmesine tıkla; her kanalın kendi anahtarı ve ses düzeyi var."
+    ]
+  },
+  "en": {
+    "tagline": "A video player that mixes clips with separate game and mic tracks, live.",
+    "description": "EchoPlay is a video player for the clips NVIDIA ShadowPlay, the NVIDIA App and OBS save with the game sound and the microphone on two separate audio tracks. It switches and mixes the tracks while the clip plays; the video never reopens, and nothing is exported or re-encoded. Each track has its own volume and mono switch, and the mix is remembered for the next clip. EchoPlay 2 is written in C++ and Qt Quick on libmpv’s render API; on Windows it draws with Direct3D 11, so the glass panels blur the playing video. Intel Macs, older macOS and Linux keep version 1.4 (mpv, uosc and a Lua script) for now.",
+    "kind": "Video player",
+    "features": [
+      [
+        "Live mixer",
+        "Switch tracks on and off while the clip plays; the video never reopens or stutters. All on or Mute all in one click."
+      ],
+      [
+        "Per-track controls",
+        "Volume up to 400%, mute, and Mono for a mic that is only in one ear. Ctrl+1, Ctrl+2 from the keyboard."
+      ],
+      [
+        "Tracks say what they are",
+        "The names the recorder wrote into the file (System sounds, Microphone) and their language, for audio and subtitles. A track without a name shows as Track 1, Track 2."
+      ],
+      [
+        "A fast, complete player",
+        "Starts in under a second and plays 4K60 recordings without dropped frames. Seek-bar previews, chapters, A-B loop, frame step, the folder as a playlist, resume where you left off."
+      ],
+      [
+        "Make it yours",
+        "Dark glass panels over the video; a floating or edge-to-edge control bar; light, dark or the Windows setting. Your accent color, font and glass strength; every color lives in one theme file."
+      ],
+      [
+        "Shortcuts and 8 languages",
+        "Every shortcut can be changed in Settings. English, Turkish, Azerbaijani, Spanish, Russian, Chinese, Japanese and Korean."
+      ]
+    ],
+    "requirements": [
+      [
+        "Windows",
+        "Tested on Windows 11; expected to work on Windows 10, but not tested. No administrator rights, nothing else to install"
+      ],
+      [
+        "macOS",
+        "macOS 15 and later, Apple Silicon: 2.1.0 test build. Intel and older macOS: 1.4.0"
+      ],
+      [
+        "Linux",
+        "x86_64 AppImage (1.4.0)"
+      ],
+      [
+        "Network",
+        "The only request is the version check on GitHub; your clips never leave your PC"
+      ]
+    ],
+    "install": [
+      "Download the file for your system from the latest release: **EchoPlay-Setup.exe** for Windows, **.dmg** for macOS, **.AppImage** for Linux.",
+      "On Windows, if SmartScreen warns you, choose **More info**, then **Run anyway**. On macOS, drag the app to Applications, open it once, then choose **Open Anyway** in **System Settings**, **Privacy & Security**. On Linux, make the file executable with **chmod +x** and open it.",
+      "Open a clip and click the mixer button on the control bar; each track has its own switch and volume."
+    ]
+  }
+}

@@ -7,7 +7,7 @@
 **The video player for clips with separate game and mic tracks. Hear either one, or both mixed, live.**
 
 [![Download](https://img.shields.io/github/v/release/huseyincancalti/EchoPlay?label=download&color=FF7D26)](#download)
-[![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&logoColor=white)](#download)
+[![Windows 11](https://img.shields.io/badge/Windows-11-0078D4?logo=windows&logoColor=white)](#download)
 [![License: MIT + GPL v3](https://img.shields.io/badge/license-MIT%20%2B%20GPL%20v3-2EA043)](#license)
 <br>
 [![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)](https://isocpp.org)
@@ -41,7 +41,7 @@ Pick the file for your system from **[Releases](https://github.com/huseyincancal
 
 | System | Version | File |
 |---|---|---|
-| Windows 10 and 11 | 2.1.0 | [EchoPlay-Setup.exe](https://github.com/huseyincancalti/EchoPlay/releases/latest/download/EchoPlay-Setup.exe) |
+| Windows 11 | 2.1.0 | [EchoPlay-Setup.exe](https://github.com/huseyincancalti/EchoPlay/releases/latest/download/EchoPlay-Setup.exe) |
 | macOS 15+, Apple silicon | 2.1.0 (test build) | [EchoPlay-2.1.0-arm64.dmg](https://github.com/huseyincancalti/EchoPlay/releases/download/v2.1.0/EchoPlay-2.1.0-arm64.dmg) |
 | macOS, Apple silicon, older | 1.4.0 | [EchoPlay-1.4.0-arm64.dmg](https://github.com/huseyincancalti/EchoPlay/releases/download/v1.4.0/EchoPlay-1.4.0-arm64.dmg) |
 | macOS, Intel | 1.4.0 | [EchoPlay-1.4.0-x86_64.dmg](https://github.com/huseyincancalti/EchoPlay/releases/download/v1.4.0/EchoPlay-1.4.0-x86_64.dmg) |
@@ -222,7 +222,7 @@ One track at its normal volume needs no filter at all (`aid=N`).
 
 | You need | Version |
 |---|---|
-| Windows 10 or 11, 64-bit | with [Git for Windows](https://git-scm.com) (its Bash runs the scripts) |
+| Windows 11, 64-bit | with [Git for Windows](https://git-scm.com) (its Bash runs the scripts) |
 | [Python](https://www.python.org) | 3 (`setup-dev.sh` puts aqtinstall, CMake and Ninja in its own venv) |
 | [Inno Setup](https://jrsoftware.org/isinfo.php) | 6, only for the installer |
 

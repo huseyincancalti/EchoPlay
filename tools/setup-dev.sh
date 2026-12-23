@@ -70,7 +70,20 @@ if [ ! -f "$DEV/vulkan/vulkan-1.dll" ]; then
   curl -fsSL -o "$DEV/$zip" "https://sdk.lunarg.com/sdk/download/$VULKAN_VERSION/windows/$zip"
   echo "$VULKAN_SHA  $DEV/$zip" | sha256sum -c - >/dev/null || { echo "FAIL: $zip does not match its SHA-256"; exit 1; }
   mkdir -p "$DEV/vulkan"
-  unzip -q -j -o "$DEV/$zip" '*/x64/vulkan-1.dll' -d "$DEV/vulkan"
+  # Git for Windows (and GitHub's windows-latest runner) has no unzip, so fall back to the venv's Python.
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -q -j -o "$DEV/$zip" '*/x64/vulkan-1.dll' -d "$DEV/vulkan"
+  else
+    "$PY" - "$(cygpath -w "$DEV/$zip")" "$(cygpath -w "$DEV/vulkan")" <<'PYEOF'
+import os, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    names = [n for n in z.namelist() if n.endswith("/x64/vulkan-1.dll")]
+    if not names:
+        sys.exit("FAIL: no x64/vulkan-1.dll in the Vulkan runtime zip")
+    with z.open(names[0]) as src, open(os.path.join(sys.argv[2], "vulkan-1.dll"), "wb") as dst:
+        dst.write(src.read())
+PYEOF
+  fi
   rm -f "$DEV/$zip"
 fi
 

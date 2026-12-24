@@ -3,8 +3,8 @@ name: EchoPlay 2 packages
 # The macOS DMG (and the shelved Linux AppImage) of EchoPlay 2. The Windows setup is still built and published by hand
 # (tools/package-v2.sh). Started by hand (Actions > Run workflow) the packages are only kept as the run's artifacts; on a
 # v2 tag the DMG is also added to that tag's GitHub release when it exists. Each package is opened once on a clean machine
-# before it counts. Linux is shelved (maintainer, 2026-11-18): its jobs run only by hand; on a clean Ubuntu 26.04 the
-# AppImage still needs the host's PipeWire (Ubuntu's libjack is PipeWire's), see HANDOFF.md.
+# before it counts. The Linux jobs run only by hand. The AppImage uses the desktop's own PipeWire client library, which
+# AppImages leave out on purpose; every desktop new enough for its glibc has it.
 on:
   workflow_dispatch:
     inputs:
@@ -64,14 +64,18 @@ jobs:
             --icon-file echoplay.png --plugin qt --output appimage \
             --library "$(ldconfig -p | grep -m1 -o "/.*/libjack.so.0$")" # libmpv needs it; linuxdeploy leaves JACK out, many desktops lack it
           ls -la *.AppImage
+          ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440 -f lavfi -i sine=frequency=880 \
+            -t 5 -map 0 -map 1 -map 2 -c:v libx264 -pix_fmt yuv420p -c:a aac clip.mp4
 
       - uses: actions/upload-artifact@v4
         with:
           name: echoplay-linux-x86_64
-          path: EchoPlay-*-x86_64.AppImage
+          path: |
+            EchoPlay-*-x86_64.AppImage
+            clip.mp4
 
   # The AppImage on a machine that has never seen Qt or mpv: libmpv answers (--smoke), then the window starts and is
-  # still up after 10 s (the QML loaded; a missing module ends the process at once).
+  # still up after 10 s (the QML loaded; a missing module ends the process at once), and a two-track clip shows a picture.
   appimage-runs:
     needs: appimage
     runs-on: ubuntu-latest
@@ -88,7 +92,7 @@ jobs:
       - name: A bare desktop (Xvfb, software OpenGL)
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends xvfb xauth libgl1-mesa-dri libegl1 libgl1 libopengl0 libglx0 libgbm1 libdrm2             libfontconfig1 libfreetype6 libharfbuzz0b fonts-dejavu-core libx11-6 libx11-xcb1 libxcb1 libxkbcommon0             libasound2t64 > /dev/null
+          apt-get install -y -qq --no-install-recommends xvfb xauth libgl1-mesa-dri libegl1 libgl1 libopengl0 libglx0 libgbm1 libdrm2             libfontconfig1 libfreetype6 libharfbuzz0b fonts-dejavu-core libx11-6 libx11-xcb1 libxcb1 libxkbcommon0             libasound2t64 libpipewire-0.3-0t64 > /dev/null
       - name: Open it
         run: |
           APP=$(ls EchoPlay-*-x86_64.AppImage)
@@ -99,6 +103,20 @@ jobs:
           code=$?
           cat run.log
           [ "$code" = 124 ] || { echo "EchoPlay ended by itself (exit $code) instead of running"; exit 1; }
+
+      - name: Play a clip
+        run: |
+          timeout 60 xvfb-run -a "./$(ls EchoPlay-*-x86_64.AppImage)" --shot-at 2 --shot-out "$PWD/shot.png" --log-file "$PWD/mpv.log" "$PWD/clip.mp4" || true
+          grep -E "VO:|AO:|error|STARTUP" mpv.log | head -20
+          [ "$(stat -c %s shot.png 2>/dev/null || echo 0)" -gt 20000 ] || { echo "The clip did not render"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-check
+          path: |
+            shot.png
+            mpv.log
+            run.log
 
   # Apple Silicon, macOS 15 or newer (Homebrew's bottles on this runner are built for 15; GitHub retired macos-14).
   # Unsigned: ad-hoc signature only (README says how to open it the first time).

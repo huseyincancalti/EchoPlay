@@ -97,7 +97,7 @@ jobs:
         run: |
           APP=$(ls EchoPlay-*-x86_64.AppImage)
           chmod +x "$APP"
-          "./$APP" --smoke
+          xvfb-run -a "./$APP" --smoke # Qt starts first and wants a display
           set +e
           timeout 10 xvfb-run -a "./$APP" > run.log 2>&1
           code=$?

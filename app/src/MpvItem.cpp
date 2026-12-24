@@ -144,6 +144,10 @@ public:
                   {MPV_RENDER_PARAM_D3D11_INIT_PARAMS, &init}};
 #else
         if (rhi()->backend() != QRhi::OpenGLES2) throw std::runtime_error("MpvItem needs Qt's OpenGL backend");
+        // No graphics driver (a virtual machine): Mesa draws on the CPU. mpv's scaling passes left the video black there in more
+        // than half of the starts (2026-12-24: 7 of 16 right, 16 of 16 without them), and cost far too much for a CPU anyway.
+        const QByteArray renderer(reinterpret_cast<const char *>(QOpenGLContext::currentContext()->functions()->glGetString(GL_RENDERER)));
+        if (renderer.contains("llvmpipe") || renderer.contains("softpipe")) m_item->setProperty("gpu-dumb-mode", "yes");
         mpv_opengl_init_params init{glProcAddress, nullptr};
         params = {{MPV_RENDER_PARAM_API_TYPE, const_cast<char *>(MPV_RENDER_API_TYPE_OPENGL)},
                   {MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &init}};

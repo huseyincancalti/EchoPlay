@@ -43,6 +43,23 @@ jobs:
           Get-Content smoke.out, smoke.err -ErrorAction SilentlyContinue
           if ($p.ExitCode -ne 0) { throw "EchoPlay --smoke exit code $($p.ExitCode) (0xC0000135 = a DLL is missing)" }
 
+      - name: Play a clip in the window
+        shell: pwsh
+        run: |
+          choco install ffmpeg -y --no-progress | Out-Null
+          $env:PATH += ';C:\ProgramData\chocolatey\bin'
+          ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=30 -f lavfi -i sine=frequency=440 -t 5 -map 0 -map 1 -c:v libx264 -pix_fmt yuv420p -c:a aac "$PWD\clip.mp4"
+          $p = Start-Process "$env:LOCALAPPDATA\Programs\EchoPlay\EchoPlay.exe" "--shot-at 2 --shot-out `"$PWD\shot.png`" --log-file `"$PWD\mpv.log`" `"$PWD\clip.mp4`"" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'EchoPlay did not finish the screenshot in 60 s' }
+          if ((Get-Item shot.png).Length -lt 100000) { throw "the clip did not show: $((Get-Item shot.png).Length) bytes" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clean-install-check
+          path: |
+            shot.png
+            mpv.log
+
       - name: The "Open with" registration
         shell: pwsh
         run: |

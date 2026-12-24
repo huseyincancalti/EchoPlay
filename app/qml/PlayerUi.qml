@@ -122,6 +122,25 @@ Item {
         wake()
         mpv.command(["ab-loop"])
     }
+    // A part as it was recorded, every audio track included, as one file next to the clip. The first use marks its start
+    // here (the A-B loop's start: the mark on the seek bar), the second its end and saves, and the mark goes. An A-B loop
+    // set with L is saved at once and stays.
+    function saveCut() {
+        const path = mpv.observed("path") || ""
+        if (path === "" || /^[a-z][a-z0-9+.-]+:\/\//i.test(path)) return // a link has no folder to save next to
+        if (CutSaver.state === "saving") { window.showToast(I18n.strings.cut_busy, 2500); return }
+        const now = mpv.observed("time-pos") || 0
+        if (loopA < 0) {
+            mpv.setProperty("ab-loop-a", now)
+            window.showToast(I18n.strings.cut_start.arg(Format.time(now)).arg(PlayerSettings.shortcuts.save_cut || "Ctrl+E"), 4000)
+            wake() // the mark on the seek bar
+            return
+        }
+        const start = loopA, end = loopB < 0 ? now : loopB
+        if (Math.abs(end - start) < 0.1) return // still at its start: nothing to save yet
+        if (loopB < 0) mpv.setProperty("ab-loop-a", "no")
+        CutSaver.save(path, Math.min(start, end), Math.max(start, end), trackList.filter(t => t.type === "audio" && !t.external).length)
+    }
     // mpv's own step: back within 5 s of a chapter's start goes to the one before. The bar comes up to show where it
     // landed, and a toast names it.
     function stepChapter(step) {

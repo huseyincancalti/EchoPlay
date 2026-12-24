@@ -153,6 +153,15 @@ Popover {
             onClicked: menu.run(() => menu.ui.mpv.screenshot("subtitles"))
         }
         MenuRow {
+            objectName: "menuSaveCut"
+            visible: !menu.forRow
+            icon: "content_cut"
+            text: menu.ui.loopA < 0 ? menu.strings.cut_menu_start : menu.ui.loopB < 0 ? menu.strings.cut_menu_end : menu.strings.cut_menu_save
+            key: menu.keyOf("save_cut")
+            available: menu.local && CutSaver.state !== "saving"
+            onClicked: menu.run(() => menu.ui.saveCut())
+        }
+        MenuRow {
             objectName: "menuCopyFrame"
             visible: !menu.forRow
             icon: "content_copy"

@@ -716,7 +716,9 @@ private slots:
             QVERIFY(app.window->isVisible());
             QVERIFY(app.item("loadingScreen")->isVisible());
             QTRY_VERIFY(app.window->property("painted").toBool());
+#ifdef Q_OS_WIN // elsewhere the renderer is there within a frame or two, too fast to tell from here
             QVERIFY2(!app.window->property("videoOn").toBool(), "the window's first frame waited for mpv's renderer");
+#endif
             QVERIFY2(app.playing(), "the clip did not start playing");
             QVERIFY(!app.item("loadingScreen")->isVisible());
         }
@@ -1957,6 +1959,76 @@ private slots:
         const QImage shot(shots.filePath(added.first()));
         QVERIFY(difference(shot) < 6);
         QCOMPARE(shot.size(), QSize(1280, 720));
+    }
+
+    // Save part: from the start marked to the end marked, with every audio track, next to the clip, which plays on.
+    void saveCut()
+    {
+        const QString state = QDir(m_path).filePath("cut");
+        const QString clips = QDir(m_path).filePath("cut-clips");
+        QVERIFY(QDir().mkpath(state));
+        QDir(clips).removeRecursively();
+        QVERIFY(QDir().mkpath(clips));
+        const QString clip = clips + "/clip.mp4";
+        QProcess ffmpeg;
+        ffmpeg.start("ffmpeg", {"-v", "error", "-y", "-i", m_clip, "-t", "20", "-map", "0", "-c", "copy", clip});
+        QVERIFY2(ffmpeg.waitForFinished(30000) && ffmpeg.exitCode() == 0, ffmpeg.readAllStandardError().constData());
+        Launch app(state, clip, QDir(m_path).filePath("cut.log"));
+        QVERIFY(app.mpv);
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        QTRY_VERIFY(app.item("controlBar"));
+        const auto text = [&](const char *key) { return app.services.i18n.strings().value(key).toString(); };
+        const auto toast = [&] { return app.item("toastText")->property("text").toString(); };
+
+        // The menu's first use marks the start (the row says so), Ctrl+E at 0:12 marks the end and saves.
+        app.mpv->command({"seek", 10, "absolute+exact"});
+        QTRY_VERIFY(std::abs(app.number("time-pos") - 10) < 0.1);
+        const auto rightClick = [&] {
+            QTest::mouseClick(app.window, Qt::RightButton, Qt::NoModifier, QPoint(app.window->width() / 2, app.window->height() / 2));
+            QTRY_VERIFY(app.item("contextMenu"));
+        };
+        const auto rowText = [&] {
+            QQuickItem *row = Launch::search(app.item("contextMenu"), "menuSaveCut");
+            return row ? row->property("text").toString() : QString();
+        };
+        rightClick();
+        QCOMPARE(rowText(), text("cut_menu_start"));
+        app.shot("menu-cut-start");
+        QVERIFY(app.click("menuSaveCut"));
+        QTRY_VERIFY(app.mpv->observed("ab-loop-a").typeId() == QMetaType::Double);
+        QTRY_VERIFY(app.item("toastText"));
+        QTRY_VERIFY2(toast().contains("0:10"), qPrintable(toast()));
+        QCOMPARE(app.services.cuts.state(), QString("idle"));
+        app.mpv->command({"seek", 12, "absolute+exact"});
+        QTRY_VERIFY(std::abs(app.number("time-pos") - 12) < 0.1);
+        rightClick();
+        QCOMPARE(rowText(), text("cut_menu_end"));
+        app.key(Qt::Key_Escape);
+        QTRY_VERIFY(!app.item("contextMenu"));
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(app.item("cutCard"));
+        QTRY_VERIFY_WITH_TIMEOUT(app.services.cuts.state() != "saving", 30000);
+        QVERIFY2(app.services.cuts.state() == "done", qPrintable(app.services.cuts.error()));
+        QCOMPARE(app.services.cuts.output(), clips + "/clip 0.10-0.12.mp4");
+        app.shot("cut-saved");
+        QVERIFY(app.mpv->observed("ab-loop-a").typeId() != QMetaType::Double); // the mark is gone: the next cut is a new one
+        QCOMPARE(app.prop("pause"), QString("no")); // the clip played on
+
+        QProcess probe;
+        probe.start("ffprobe", {"-v", "error", "-show_entries", "stream=codec_type:format=duration", "-of", "csv=p=0",
+                                app.services.cuts.output()});
+        QVERIFY(probe.waitForFinished(30000));
+        QStringList lines = QString::fromUtf8(probe.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts);
+        for (QString &line : lines) line = line.trimmed();
+        const double duration = lines.takeLast().toDouble();
+        lines.sort();
+        QCOMPARE(lines, (QStringList{"audio", "audio", "video"})); // both tracks
+        QVERIFY2(duration > 1.9, // from the key frame before the start: up to one interval longer (4 s in this clip)
+                  qPrintable(QString::number(duration)));
+
+        QVERIFY(app.click("cutClose"));
+        QTRY_VERIFY(!app.item("cutCard"));
+        QCOMPARE(app.services.cuts.state(), QString("idle"));
     }
 
     // Looks with no behavior of their own, only for ECHOPLAY_E2E_SHOTS: compare them by eye with the design boards.

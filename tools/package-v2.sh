@@ -5,7 +5,9 @@
 # then plays a generated clip and saves a screenshot of its window (--shot-at; a window shows for ~2 s);
 # the app and the setup carry the publisher's name with its Turkish letters.
 # The setup itself is NOT run here: it would replace the EchoPlay (v1) installed on this machine (same AppId).
-# Usage: [VERSION=2.0.0] bash tools/package-v2.sh    (default 0.0.0-dev: a dev build never checks for updates)
+# NO_WINDOW=1 skips the clip check, which opens a window: then run the "clean install" workflow on the draft release, it
+# plays a clip there.
+# Usage: [VERSION=2.0.0] [NO_WINDOW=1] bash tools/package-v2.sh    (default 0.0.0-dev: a dev build never checks for updates)
 # Needs: tools/setup-dev.sh done, Inno Setup 6 (ISCC; default: per-user install). Log: .out/package-v2.log
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -36,6 +38,7 @@ for module in $(grep -hoE '^import Qt[A-Za-z.]+' app/qml/*.qml | cut -d' ' -f2 |
 done
 echo "  ok    every imported QML module is staged"
 clean "$STAGE/EchoPlay.exe" --smoke
+if [ -z "${NO_WINDOW:-}" ]; then
 mkdir -p .out/package
 clip=.out/package/clip.mp4
 [ -f "$clip" ] || ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=30 -t 3 -c:v libx264 -preset ultrafast \
@@ -46,6 +49,9 @@ clean "$STAGE/EchoPlay.exe" --shot-at 1 --shot-out "$(cygpath -m "$PWD/$shot")" 
 size=$(stat -c %s "$shot" 2>/dev/null || echo 0)
 [ "$size" -gt 20000 ] || { echo "FAIL: the staged app did not render the clip ($shot: $size bytes)"; exit 1; }
 echo "  ok    staged app played the clip ($shot, $size bytes)"
+else
+  echo "  --    the clip check was skipped (NO_WINDOW)"
+fi
 
 echo "installer"
 # MSYS_NO_PATHCONV: Git Bash would turn the /Q and /D switches into paths.

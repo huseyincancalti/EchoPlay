@@ -40,6 +40,50 @@ QByteArray child(const QByteArray &data, const char *type)
     return {};
 }
 
+QByteArray box(const QByteArray &type, const QByteArray &payload)
+{
+    QByteArray out(4, '\0');
+    qToBigEndian(quint32(payload.size() + 8), out.data());
+    return out + type + payload;
+}
+
+struct MoovAt
+{
+    qint64 at = -1;     // the box itself
+    qint64 header = 0;
+    qint64 size = 0;
+};
+
+// Walks the top-level boxes by their headers: the moov box often sits at the end, after gigabytes of media.
+MoovAt findMoov(QFile &file)
+{
+    qint64 at = 0;
+    const qint64 total = file.size();
+    while (at + 8 <= total) {
+        if (!file.seek(at)) return {};
+        const QByteArray header = file.read(16);
+        if (header.size() < 8) return {};
+        quint64 size = qFromBigEndian<quint32>(header.constData());
+        qint64 skip = 8;
+        if (size == 1) {
+            if (header.size() < 16) return {};
+            size = qFromBigEndian<quint64>(header.constData() + 8);
+            skip = 16;
+        } else if (size == 0) {
+            size = quint64(total - at);
+        }
+        if (size < quint64(skip) || size > quint64(total - at)) return {};
+        const QByteArray type = header.mid(4, 4);
+        if (at == 0 && type != "ftyp" && type != "moov" && type != "wide" && type != "free" && type != "mdat") return {}; // not MP4/MOV
+        if (type == "moov") {
+            if (size > 64ull * 1024 * 1024) return {}; // a real moov is a few MB at most
+            return {at, skip, qint64(size)};
+        }
+        at += qint64(size);
+    }
+    return {};
+}
+
 } // namespace
 
 Mp4TrackNames Mp4TrackNames::parseMoov(const QByteArray &moov)
@@ -64,31 +108,28 @@ Mp4TrackNames Mp4TrackNames::read(const QString &path)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) return {};
-    // Walk the top-level boxes by their headers: the moov box often sits at the end, after gigabytes of media.
-    qint64 at = 0;
-    const qint64 total = file.size();
-    while (at + 8 <= total) {
-        if (!file.seek(at)) return {};
-        const QByteArray header = file.read(16);
-        if (header.size() < 8) return {};
-        quint64 size = qFromBigEndian<quint32>(header.constData());
-        qint64 skip = 8;
-        if (size == 1) {
-            if (header.size() < 16) return {};
-            size = qFromBigEndian<quint64>(header.constData() + 8);
-            skip = 16;
-        } else if (size == 0) {
-            size = quint64(total - at);
+    const MoovAt moov = findMoov(file);
+    if (moov.at < 0 || !file.seek(moov.at + moov.header)) return {};
+    return parseMoov(file.read(moov.size - moov.header));
+}
+
+bool Mp4TrackNames::writeAudio(const QString &path, const QStringList &audio)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadWrite)) return false;
+    const MoovAt moov = findMoov(file);
+    // Growing it moves nothing only when it is last: the media's offsets inside it stay right.
+    if (moov.at < 0 || moov.at + moov.size != file.size() || !file.seek(moov.at + moov.header)) return false;
+    QByteArray payload;
+    int track = 0;
+    for (const Box &part : children(file.read(moov.size - moov.header))) {
+        QByteArray inside = part.payload;
+        if (part.type == "trak" && child(child(inside, "mdia"), "hdlr").mid(8, 4) == "soun") {
+            const QString name = audio.value(track++);
+            if (!name.isEmpty()) inside += box("udta", box("name", name.toUtf8()));
         }
-        if (size < quint64(skip) || size > quint64(total - at)) return {};
-        const QByteArray type = header.mid(4, 4);
-        if (at == 0 && type != "ftyp" && type != "moov" && type != "wide" && type != "free" && type != "mdat") return {}; // not MP4/MOV
-        if (type == "moov") {
-            if (size > 64ull * 1024 * 1024) return {}; // a real moov is a few MB at most
-            file.seek(at + skip);
-            return parseMoov(file.read(qint64(size) - skip));
-        }
-        at += qint64(size);
+        payload += box(part.type, inside);
     }
-    return {};
+    const QByteArray out = box("moov", payload);
+    return file.seek(moov.at) && file.write(out) == out.size() && file.resize(moov.at + out.size());
 }

@@ -14,5 +14,7 @@ struct Mp4TrackNames
     QStringList subtitles;
 
     static Mp4TrackNames read(const QString &path);
+    // Writes the audio names into an MP4 or MOV whose moov box comes last, as libmpv's recorder leaves it. False: file unchanged.
+    static bool writeAudio(const QString &path, const QStringList &audio);
     static Mp4TrackNames parseMoov(const QByteArray &moov); // the moov box's payload; for the unit test
 };

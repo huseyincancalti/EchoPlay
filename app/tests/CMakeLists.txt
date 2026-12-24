@@ -81,6 +81,13 @@ target_compile_definitions(tst_clipinfo PRIVATE ECHOPLAY_CLIPINFO_TWO="${CLIPINF
                            ECHOPLAY_CLIPINFO_VIDEO="${CLIPINFO_VIDEO}" ECHOPLAY_CLIPINFO_AUDIO="${CLIPINFO_AUDIO}")
 set_tests_properties(clipinfo PROPERTIES FIXTURES_REQUIRED "clipinfo-clips;${HDR_TESTS}")
 
+# CutSaver saves parts of the two-track clip; ffprobe and ffmpeg read the result back.
+find_program(FFPROBE ffprobe REQUIRED)
+echoplay_test(cutsaver ../src/CutSaver.h ../src/CutSaver.cpp ../src/Mp4TrackNames.h ../src/Mp4TrackNames.cpp)
+target_link_libraries(tst_cutsaver PRIVATE Qt6::Quick libmpv)
+target_compile_definitions(tst_cutsaver PRIVATE ECHOPLAY_CLIPINFO_TWO="${CLIPINFO_TWO}" ECHOPLAY_FFPROBE="${FFPROBE}" ECHOPLAY_FFMPEG="${FFMPEG}")
+set_tests_properties(cutsaver PROPERTIES FIXTURES_REQUIRED clipinfo-clips)
+
 echoplay_test(thumbnailer ../src/Thumbnailer.h ../src/Thumbnailer.cpp)
 target_link_libraries(tst_thumbnailer PRIVATE Qt6::Quick libmpv)
 target_compile_definitions(tst_thumbnailer PRIVATE ECHOPLAY_THUMB_CLIP="${THUMB_CLIP}")

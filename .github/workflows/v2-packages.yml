@@ -1,9 +1,9 @@
 name: EchoPlay 2 packages
 
-# The macOS DMG (and the shelved Linux AppImage) of EchoPlay 2. The Windows setup is still built and published by hand
+# The Linux AppImage and the macOS DMG of EchoPlay 2. The Windows setup is still built and published by hand
 # (tools/package-v2.sh). Started by hand (Actions > Run workflow) the packages are only kept as the run's artifacts; on a
-# v2 tag the DMG is also added to that tag's GitHub release when it exists. Each package is opened once on a clean machine
-# before it counts. The Linux jobs run only by hand. The AppImage uses the desktop's own PipeWire client library, which
+# v2 tag they are also added to that tag's GitHub release when it exists (the DMG only when it built). Each package is opened once on a clean machine
+# before it counts.  The AppImage uses the desktop's own PipeWire client library, which
 # AppImages leave out on purpose; every desktop new enough for its glibc has it.
 on:
   workflow_dispatch:
@@ -25,7 +25,6 @@ jobs:
   # Ubuntu 26.04, like the CI build: EchoPlay needs Qt >= 6.9 and libmpv >= 0.38 (Debian 13 has Qt 6.8; Ubuntu 25.10 is
   # out of support). So the AppImage needs that base's glibc or newer (the build prints it). Qt travels inside.
   appimage:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     container: ubuntu:26.04
     env:
@@ -181,22 +180,23 @@ jobs:
           name: echoplay-macos-arm64
           path: EchoPlay-*-arm64.dmg
 
-  # A v2 tag: the DMG joins the release the maintainer published for it. Nothing is created here.
+  # A v2 tag: the packages join the release the maintainer published for it. Nothing is created here.
   release:
-    if: github.ref_type == 'tag'
-    needs: dmg
+    needs: [appimage-runs, dmg]
+    if: ${{ always() && github.ref_type == 'tag' && needs.appimage-runs.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: echoplay-macos-arm64
+          pattern: echoplay-*
+          merge-multiple: true
           path: packages
       - name: Add to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" > /dev/null; then
-            gh release upload "$GITHUB_REF_NAME" packages/* -R "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$GITHUB_REF_NAME" packages/EchoPlay-* -R "$GITHUB_REPOSITORY" --clobber
           else
             echo "No release for $GITHUB_REF_NAME yet: the packages stay in this run's artifacts"
           fi

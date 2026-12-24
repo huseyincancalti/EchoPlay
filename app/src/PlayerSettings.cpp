@@ -193,6 +193,15 @@ void PlayerSettings::setFirstRunHintDone(bool done)
     emit changed();
 }
 
+bool PlayerSettings::cutMixed() const { return m_state->cutMixed(); }
+
+void PlayerSettings::setCutMixed(bool on)
+{
+    if (on == cutMixed()) return;
+    m_state->setCutMixed(on);
+    emit changed();
+}
+
 bool PlayerSettings::clickPauses() const { return m_state->clickPauses(); }
 
 void PlayerSettings::setClickPauses(bool on)

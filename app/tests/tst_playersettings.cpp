@@ -253,6 +253,7 @@ private slots:
         m_settings->setSubtitleScale(1.3);
         m_settings->setSubtitlePosition(85);
         m_settings->setFirstRunHintDone(true);
+        m_settings->setCutMixed(true);
         m_settings->setClickPauses(false);
         m_settings->setShowRemaining(true);
         m_settings->setAlwaysOnTop(true);
@@ -280,6 +281,7 @@ private slots:
         QCOMPARE(loaded.subtitleScale(), 1.3);
         QCOMPARE(loaded.subtitlePosition(), 85);
         QVERIFY(loaded.firstRunHintDone());
+        QVERIFY(loaded.cutMixed());
         QVERIFY(!loaded.clickPauses());
         QVERIFY(loaded.showRemaining());
         QVERIFY(loaded.alwaysOnTop());

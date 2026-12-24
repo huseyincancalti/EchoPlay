@@ -71,6 +71,8 @@ public:
     void setResumeMode(const QString &mode);
     bool firstRunHintDone() const { return m_firstRunHintDone; }
     void setFirstRunHintDone(bool done);
+    bool cutMixed() const { return m_cutMixed; } // saved parts get one mixed audio track, not every track
+    void setCutMixed(bool on);
     bool clickPauses() const { return m_clickPauses; } // a click on the video pauses and plays
     void setClickPauses(bool on);
     bool showRemaining() const { return m_showRemaining; } // the bar's time: what is left instead of what has played
@@ -142,6 +144,7 @@ private:
     int m_subtitlePosition = 100;
     QString m_resumeMode = QStringLiteral("ask");
     bool m_firstRunHintDone = false;
+    bool m_cutMixed = false;
     bool m_clickPauses = true;
     bool m_showRemaining = false;
     bool m_alwaysOnTop = false;

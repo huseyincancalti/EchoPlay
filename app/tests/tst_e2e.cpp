@@ -1980,55 +1980,93 @@ private slots:
         const auto text = [&](const char *key) { return app.services.i18n.strings().value(key).toString(); };
         const auto toast = [&] { return app.item("toastText")->property("text").toString(); };
 
-        // The menu's first use marks the start (the row says so), Ctrl+E at 0:12 marks the end and saves.
-        app.mpv->command({"seek", 10, "absolute+exact"});
-        QTRY_VERIFY(std::abs(app.number("time-pos") - 10) < 0.1);
-        const auto rightClick = [&] {
-            QTest::mouseClick(app.window, Qt::RightButton, Qt::NoModifier, QPoint(app.window->width() / 2, app.window->height() / 2));
-            QTRY_VERIFY(app.item("contextMenu"));
+        const auto state_ = [&] { return app.services.cuts.state(); };
+        const auto goTo = [&](double seconds) {
+            app.mpv->command({"seek", seconds, "absolute+exact"});
+            QTRY_VERIFY(std::abs(app.number("time-pos") - seconds) < 0.1);
         };
         const auto rowText = [&] {
-            QQuickItem *row = Launch::search(app.item("contextMenu"), "menuSaveCut");
+            QTest::mouseClick(app.window, Qt::RightButton, Qt::NoModifier, QPoint(app.window->width() / 4, app.window->height() / 2));
+            QTest::qWait(200);
+            QQuickItem *menu = app.item("contextMenu");
+            QQuickItem *row = menu ? Launch::search(menu, "menuSaveCut") : nullptr;
             return row ? row->property("text").toString() : QString();
         };
-        rightClick();
+        const auto seen = [&](const char *name) { return Launch::searchVisible(app.window->contentItem(), name) != nullptr; };
+        app.mpv->setProperty("pause", true);
+
+        // The first part: its start from the menu, its end by the key. Nothing is saved by that.
+        goTo(4);
         QCOMPARE(rowText(), text("cut_menu_start"));
-        app.shot("menu-cut-start");
+        app.shot("cut-menu");
         QVERIFY(app.click("menuSaveCut"));
-        QTRY_VERIFY(app.mpv->observed("ab-loop-a").typeId() == QMetaType::Double);
-        QTRY_VERIFY(app.item("toastText"));
-        QTRY_VERIFY2(toast().contains("0:10"), qPrintable(toast()));
-        QCOMPARE(app.services.cuts.state(), QString("idle"));
-        app.mpv->command({"seek", 12, "absolute+exact"});
-        QTRY_VERIFY(std::abs(app.number("time-pos") - 12) < 0.1);
-        rightClick();
+        QTRY_VERIFY(seen("cutToEnd"));
+        QVERIFY(!seen("cutSave"));
+        goTo(6);
+        app.shot("cut-open");
         QCOMPARE(rowText(), text("cut_menu_end"));
         app.key(Qt::Key_Escape);
-        QTRY_VERIFY(!app.item("contextMenu"));
         app.key(Qt::Key_E, Qt::ControlModifier);
-        QTRY_VERIFY(app.item("cutCard"));
-        QTRY_VERIFY_WITH_TIMEOUT(app.services.cuts.state() != "saving", 30000);
-        QVERIFY2(app.services.cuts.state() == "done", qPrintable(app.services.cuts.error()));
-        QCOMPARE(app.services.cuts.output(), clips + "/clip 0.10-0.12.mp4");
+        QTRY_VERIFY(seen("cutSave"));
+        QVERIFY(seen("cutPart-0"));
+        // The second: marked, then taken back. The third: the clip's last seconds.
+        goTo(8);
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        goTo(9);
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(seen("cutPart-1"));
+        QVERIFY(app.click("cutRemove-1"));
+        QTRY_VERIFY(!seen("cutPart-1"));
+        goTo(17);
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        QVERIFY(app.click("cutToEnd"));
+        QTRY_VERIFY(seen("cutPart-1"));
+        app.shot("cut-parts");
+        QCOMPARE(state_(), QString("idle"));
+        QCOMPARE(QDir(clips).entryList(QDir::Files), QStringList{"clip.mp4"});
+
+        const auto saveAndRead = [&](QStringList *kinds) {
+            QVERIFY(app.click("cutSave"));
+            QTRY_VERIFY_WITH_TIMEOUT(state_() == "done" || state_() == "failed", 30000);
+            QVERIFY2(state_() == "done", qPrintable(app.services.cuts.error()));
+            for (const QString &output : app.services.cuts.outputs()) {
+                QProcess probe;
+                probe.start("ffprobe", {"-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", output});
+                QVERIFY(probe.waitForFinished(30000));
+                QStringList lines = QString::fromUtf8(probe.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts);
+                for (QString &line : lines) line = line.trimmed();
+                lines.sort();
+                *kinds << lines.join(' ');
+            }
+        };
+        QStringList kinds;
+        saveAndRead(&kinds);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(kinds, (QStringList{"audio audio video", "audio audio video"}));
+        QCOMPARE(app.services.cuts.outputs(), (QStringList{clips + "/clip 0.04-0.06.mp4", clips + "/clip 0.17-0.20.mp4"}));
+        QTRY_VERIFY(seen("cutShowInFolder"));
+        QVERIFY(seen("cutTrash"));
         app.shot("cut-saved");
-        QVERIFY(app.mpv->observed("ab-loop-a").typeId() != QMetaType::Double); // the mark is gone: the next cut is a new one
-        QCOMPARE(app.prop("pause"), QString("no")); // the clip played on
-
-        QProcess probe;
-        probe.start("ffprobe", {"-v", "error", "-show_entries", "stream=codec_type:format=duration", "-of", "csv=p=0",
-                                app.services.cuts.output()});
-        QVERIFY(probe.waitForFinished(30000));
-        QStringList lines = QString::fromUtf8(probe.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts);
-        for (QString &line : lines) line = line.trimmed();
-        const double duration = lines.takeLast().toDouble();
-        lines.sort();
-        QCOMPARE(lines, (QStringList{"audio", "audio", "video"})); // both tracks
-        QVERIFY2(duration > 1.9, // from the key frame before the start: up to one interval longer (4 s in this clip)
-                  qPrintable(QString::number(duration)));
-
         QVERIFY(app.click("cutClose"));
-        QTRY_VERIFY(!app.item("cutCard"));
-        QCOMPARE(app.services.cuts.state(), QString("idle"));
+        QTRY_VERIFY(!app.item("cutCard")); // the marks are gone too
+
+        // One mixed track. The choice is remembered.
+        goTo(2);
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        goTo(3);
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(seen("cutSave"));
+        QVERIFY(app.click("segment-true"));
+        QTRY_VERIFY(app.services.player.cutMixed());
+        kinds.clear();
+        saveAndRead(&kinds);
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(kinds, QStringList{"audio video"});
+#ifdef Q_OS_WIN // elsewhere the test has no way to take it back out of the trash
+        QVERIFY(app.click("cutTrash"));
+        QTRY_VERIFY(!QFileInfo::exists(clip));
+        QCOMPARE(removeFromTrash(clips), 1);
+#endif
     }
 
     // Looks with no behavior of their own, only for ECHOPLAY_E2E_SHOTS: compare them by eye with the design boards.

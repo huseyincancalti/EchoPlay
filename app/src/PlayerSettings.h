@@ -31,6 +31,7 @@ class PlayerSettings : public QObject
     Q_PROPERTY(QVariantMap picture READ picture NOTIFY changed)                            // brightness, contrast, saturation, gamma: -100..100
     Q_PROPERTY(double subtitleScale READ subtitleScale WRITE setSubtitleScale NOTIFY changed)          // 0.5..3, 1 = as authored
     Q_PROPERTY(int subtitlePosition READ subtitlePosition WRITE setSubtitlePosition NOTIFY changed)    // 0..150, 100 = bottom
+    Q_PROPERTY(bool cutMixed READ cutMixed WRITE setCutMixed NOTIFY changed) // the cut card: one mixed audio track
     Q_PROPERTY(bool firstRunHintDone READ firstRunHintDone WRITE setFirstRunHintDone NOTIFY changed)
     Q_PROPERTY(bool clickPauses READ clickPauses WRITE setClickPauses NOTIFY changed)
     Q_PROPERTY(bool showRemaining READ showRemaining WRITE setShowRemaining NOTIFY changed)
@@ -81,6 +82,8 @@ public:
     void setSubtitlePosition(int position); // clamped to the range
     bool firstRunHintDone() const;
     void setFirstRunHintDone(bool done);
+    bool cutMixed() const;
+    void setCutMixed(bool on);
     bool clickPauses() const;
     void setClickPauses(bool on);
     bool showRemaining() const;

@@ -41,6 +41,8 @@ GlassPanel {
         hasVideo: bar.ui.hasVideo
         loopA: bar.ui.loopA
         loopB: bar.ui.loopB
+        cutParts: bar.ui.cutParts
+        cutStart: bar.ui.cutStart
         chapters: bar.ui.chapterList
         bounds: bar.parent
         onSeekRequested: (seconds, exact) => bar.ui.seekTo(seconds, exact)

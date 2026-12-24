@@ -11,6 +11,8 @@ Item {
     property bool hasVideo: true
     property real loopA: -1 // the A-B loop's two ends in seconds, -1 while not set
     property real loopB: -1
+    property var cutParts: [] // parts marked to be saved: [{start, end}] in seconds
+    property real cutStart: -1 // one more, its end still open: it grows with the playback
     property var chapters: [] // mpv's chapter-list: {title, time}
     property Item bounds: parent // the preview stays inside this item
     signal seekRequested(real seconds, bool exact)
@@ -71,6 +73,23 @@ Item {
                 height: parent.height
                 color: Theme.tokens.glass.fill
             }
+        }
+    }
+    Repeater { // the parts to be saved: boxes round the track, so what has played still shows through
+        model: seek.cutStart >= 0 ? seek.cutParts.concat([{start: Math.min(seek.cutStart, seek.position), end: Math.max(seek.cutStart, seek.position)}]) : seek.cutParts
+        Rectangle {
+            required property var modelData
+            required property int index
+            objectName: "cutMark-" + index
+            visible: seek.duration > 0
+            anchors.verticalCenter: parent.verticalCenter
+            x: seek.width * modelData.start / Math.max(1, seek.duration) - 2
+            width: Math.max(4, seek.width * (modelData.end - modelData.start) / Math.max(1, seek.duration) + 4)
+            height: 14
+            radius: 4
+            color: Qt.alpha(Theme.tokens.glass.text, 0.22)
+            border.width: 2
+            border.color: Theme.tokens.glass.text
         }
     }
     Repeater { // its ends

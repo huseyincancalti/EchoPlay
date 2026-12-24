@@ -34,6 +34,28 @@ jobs:
       - name: Build and unit tests
         run: bash tools/check.sh v2
 
+      # Cutting, with the real window: the maintainer's PC is no place for test windows. It also moves the recording to
+      # the Recycle Bin, which only Windows can check.
+      - name: End to end, cutting parts of a clip
+        run: |
+          . .out/devenv.sh
+          mkdir -p .out/e2e/edge .out/e2e/run
+          ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=60 -f lavfi -i sine=frequency=440 -f lavfi -i sine=frequency=880 \
+            -t 60 -map 0:v -map 1:a -map 2:a -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac .out/e2e/two-tracks-60s.mp4
+          code=0
+          ECHOPLAY_E2E_SHOTS="$(cygpath -m "$PWD/.out/e2e/shots")" ECHOPLAY_E2E_CLIP="$(cygpath -m "$PWD/.out/e2e/two-tracks-60s.mp4")" \
+            ECHOPLAY_E2E_DIR="$(cygpath -m "$PWD/.out/e2e/run")" .out/build-v2/tst_e2e.exe saveCut -o .out/e2e/result.txt,txt || code=$?
+          cat .out/e2e/result.txt
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-windows
+          path: |
+            .out/e2e/result.txt
+            .out/e2e/shots
+            .out/e2e/run/*.log
+
       - name: Keep the log of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
@@ -44,6 +66,7 @@ jobs:
   # Linux: the same build and unit tests (OpenGL render path), in an Ubuntu 26.04 container: its Qt (6.10) and libmpv
   # (0.41) are new enough. Ubuntu 24.04's libmpv 0.37 cannot: loadfile's index argument came in mpv 0.38. Headless:
   # offscreen platform.
+
   build-and-test-linux:
     runs-on: ubuntu-latest
     container: ubuntu:26.04

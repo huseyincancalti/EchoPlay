@@ -122,24 +122,42 @@ Item {
         wake()
         mpv.command(["ab-loop"])
     }
-    // A part as it was recorded, every audio track included, as one file next to the clip. The first use marks its start
-    // here (the A-B loop's start: the mark on the seek bar), the second its end and saves, and the mark goes. An A-B loop
-    // set with L is saved at once and stays.
-    function saveCut() {
+    // Parts of this clip to save as clips of their own (CutCard). The key marks a part's start, then its end, as often as
+    // wanted; nothing is written before Save.
+    property var cutParts: [] // [{start, end}] in seconds, in time order
+    property real cutStart: -1 // a part's start whose end is not marked yet
+    property string cutPath: "" // the clip they belong to
+    readonly property bool cutting: cutStart >= 0 || cutParts.length > 0
+    readonly property string cutKey: PlayerSettings.shortcuts.save_cut || "Ctrl+E"
+    function cutHere() {
         const path = mpv.observed("path") || ""
         if (path === "" || /^[a-z][a-z0-9+.-]+:\/\//i.test(path)) return // a link has no folder to save next to
         if (CutSaver.state === "saving") { window.showToast(I18n.strings.cut_busy, 2500); return }
+        CutSaver.dismiss() // the last save's card
         const now = mpv.observed("time-pos") || 0
-        if (loopA < 0) {
-            mpv.setProperty("ab-loop-a", now)
-            window.showToast(I18n.strings.cut_start.arg(Format.time(now)).arg(PlayerSettings.shortcuts.save_cut || "Ctrl+E"), 4000)
-            wake() // the mark on the seek bar
-            return
-        }
-        const start = loopA, end = loopB < 0 ? now : loopB
-        if (Math.abs(end - start) < 0.1) return // still at its start: nothing to save yet
-        if (loopB < 0) mpv.setProperty("ab-loop-a", "no")
-        CutSaver.save(path, Math.min(start, end), Math.max(start, end), trackList.filter(t => t.type === "audio" && !t.external).length)
+        wake() // the marks are on the seek bar
+        if (cutStart >= 0) { cutTo(now); return }
+        cutPath = path
+        cutStart = now
+    }
+    function cutTo(end) {
+        if (Math.abs(end - cutStart) < 0.1) return // still at its start
+        const part = {start: Math.min(cutStart, end), end: Math.max(cutStart, end)}
+        cutParts = cutParts.concat([part]).sort((a, b) => a.start - b.start)
+        cutStart = -1
+    }
+    function removeCut(index) { cutParts = cutParts.filter((part, i) => i !== index) }
+    function clearCut() {
+        cutParts = []
+        cutStart = -1
+    }
+    function saveCut() {
+        CutSaver.save(cutPath, cutParts, trackList.filter(t => t.type === "audio" && !t.external).length,
+                      PlayerSettings.cutMixed ? MixerController.fullMix() : "")
+    }
+    Connections {
+        target: CutSaver
+        function onStateChanged() { if (CutSaver.state === "done") ui.clearCut() }
     }
     // mpv's own step: back within 5 s of a chapter's start goes to the one before. The bar comes up to show where it
     // landed, and a toast names it.
@@ -153,6 +171,7 @@ Item {
 
     function observe(name, value) {
         switch (name) {
+        case "path": if (cutting && value !== cutPath && CutSaver.state !== "saving") clearCut(); break // another clip
         case "pause": paused = value === true; break
         case "mute": muted = value === true; break
         case "volume": volume = value || 0; break
@@ -204,7 +223,7 @@ Item {
     // The maximize button is Windows' (non-client, for snap layouts): QML sees no hover there, WindowChrome does.
     readonly property bool overControls: controlBar.hovered || (titleBar.visible && (titleBar.hovered || ui.chrome.maximizeHovered))
                                        || (fullScreenButtons.visible && fullScreenButtons.hovered)
-    readonly property bool chromeUp: forceChrome || pointerMoving || paused || popover !== "" || playlistOpen || settingsOpen || hintShown || overControls
+    readonly property bool chromeUp: forceChrome || pointerMoving || paused || popover !== "" || playlistOpen || settingsOpen || hintShown || overControls || cutting
 
     function wake() {
         pointerMoving = true

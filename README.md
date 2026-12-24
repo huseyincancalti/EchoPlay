@@ -113,8 +113,8 @@ EchoPlay your "Open with" player.
 ### A player, not a toy
 
 - **Fast:** starts in under a second and plays 4K60 recordings without dropped frames.
-- **Cut without quality loss:** `Ctrl`+`E` at the start and at the end saves that part next to the clip, in about a second,
-  with every audio track still separate.
+- **Cut without quality loss:** mark one or more parts of a long recording with `Ctrl`+`E` and save them as clips of their
+  own in about a second, every audio track still separate (or mixed into one). Then move the recording to the Recycle Bin.
 - **Everything a player should have:** seek-bar previews, chapters, A-B loop, frame step, press and hold for fast
   playback, the folder as a playlist, resume where you left off, screenshots and copy frame, media keys and taskbar
   buttons, subtitles with delay, size and position, audio delay, picture adjustments, media info.
@@ -157,7 +157,7 @@ Every shortcut can be changed in **Settings → Shortcuts**.
 | `,` / `.` | Previous / next frame |
 | `PgUp` / `PgDown` | Next / previous chapter |
 | `L` | A-B loop |
-| `Ctrl`+`E` | Cut a part: its start, then its end (saved next to the clip) |
+| `Ctrl`+`E` | Cut: a part's start, then its end; as many parts as you like |
 | `<` / `>` | Previous / next file |
 | `0`–`9` | Jump to 0 %–90 % of the clip |
 | `F1` / `Shift`+`S` / `Ctrl`+`S` | Screenshot with subtitles / video only / the window |

@@ -29,6 +29,19 @@ QStringList streams(const QString &file, double *duration)
     return lines;
 }
 
+QVariantList part(double start, double end) { return {QVariantMap{{"start", start}, {"end", end}}}; }
+
+// Mono samples at 8 kHz, sample n at n / 8000 s of the file's own clock: one audio stream ("0:a:1"), or a graph's [out].
+QList<float> samples(const QString &file, const QString &from)
+{
+    const QString graph = (from.contains('=') ? from + ";[out]" : '[' + from + ']') + "aresample=8000:async=1:first_pts=0[timed]";
+    const QByteArray raw = run(ECHOPLAY_FFMPEG, {"-v", "error", "-copyts", "-i", file, "-filter_complex", graph, "-map", "[timed]",
+                                                 "-ac", "1", "-f", "f32le", "-"});
+    QList<float> out(raw.size() / 4);
+    memcpy(out.data(), raw.constData(), size_t(out.size()) * 4);
+    return out;
+}
+
 // Packet hash -> time in seconds, of one stream ("v:0", "a:1"). NaN: the same packet more than once (a steady tone).
 QHash<QByteArray, double> packets(const QString &file, const QString &stream)
 {
@@ -78,6 +91,33 @@ class TestCutSaver : public QObject
         QVERIFY2(high - low < 0.03, qPrintable(QString("streams moved apart by %1 s").arg(high - low)));
     }
 
+    // The decoded sound sits on the picture as in the source: how far the picture's packets moved is how far it moved.
+    void checkSoundOnPicture(const QString &source, const QString &sourceSound, const QString &cut, const QString &cutSound)
+    {
+        const auto from = packets(source, "v:0"), to = packets(cut, "v:0");
+        QVERIFY(!to.isEmpty());
+        double moved = 1e9;
+        for (auto it = to.begin(); it != to.end(); ++it) moved = std::min(moved, from.value(it.key()) - it.value());
+        QVERIFY2(moved < 1e6, "no picture packet that is only once in the source");
+        const QList<float> want = samples(source, sourceSound), got = samples(cut, cutSound);
+        const int offset = qRound(moved * 8000);
+        QVERIFY(got.size() > 20000 && want.size() > offset + 20000);
+        double best = -2;
+        int lag = 0;
+        for (int shift = -800; shift <= 800; ++shift) { // +-100 ms
+            double both = 0, a2 = 0, b2 = 0;
+            for (int i = 8000; i < 16000; ++i) {
+                const double x = want[i + offset], y = got[i + shift];
+                both += x * y, a2 += x * x, b2 += y * y;
+            }
+            const double alike = both / std::sqrt(a2 * b2);
+            if (alike > best) best = alike, lag = shift;
+        }
+        qInfo("%s: alike %.3f, %.1f ms off the picture", qPrintable(QFileInfo(cut).fileName()), best, lag / 8.0);
+        QVERIFY(best > 0.9);
+        QVERIFY(std::abs(lag) <= 80); // 10 ms
+    }
+
 private slots:
     void initTestCase()
     {
@@ -102,17 +142,17 @@ private slots:
     void savesEveryTrackUntouched()
     {
         CutSaver saver(nullptr);
-        QVERIFY(saver.save(m_clip, 2, 5, 2));
+        QVERIFY(saver.save(m_clip, part(2, 5), 2));
         QCOMPARE(saver.state(), QString("saving"));
-        QVERIFY(!saver.save(m_clip, 2, 5, 2)); // one at a time
+        QVERIFY(!saver.save(m_clip, part(2, 5), 2)); // one at a time
         QTRY_VERIFY_WITH_TIMEOUT(saver.state() != "saving", Slow);
         QVERIFY2(saver.state() == "done", qPrintable(saver.error()));
         QCOMPARE(saver.progress(), 1.0);
-        QCOMPARE(saver.output(), m_dir.filePath(QString::fromUtf8("maç özeti 0.02-0.05.mp4")));
+        QCOMPARE(saver.outputs().value(0), m_dir.filePath(QString::fromUtf8("maç özeti 0.02-0.05.mp4")));
         double duration = 0;
-        QCOMPARE(streams(saver.output(), &duration), (QStringList{"aac,audio", "aac,audio", "h264,video"}));
+        QCOMPARE(streams(saver.outputs().value(0), &duration), (QStringList{"aac,audio", "aac,audio", "h264,video"}));
         QVERIFY2(duration > 2.9 && duration < 10, qPrintable(QString::number(duration))); // from the key frame before
-        checkSame(m_clip, saver.output(), 2);
+        checkSame(m_clip, saver.outputs().value(0), 2);
         saver.dismiss();
         QCOMPARE(saver.state(), QString("idle"));
     }
@@ -126,11 +166,11 @@ private slots:
         QVERIFY(Mp4TrackNames::writeAudio(named, names));
         QCOMPARE(Mp4TrackNames::read(named).audio, names);
         CutSaver saver(nullptr);
-        QVERIFY(saver.save(named, 1, 4, 2));
+        QVERIFY(saver.save(named, part(1, 4), 2));
         QTRY_VERIFY_WITH_TIMEOUT(saver.state() != "saving", Slow);
         QVERIFY2(saver.state() == "done", qPrintable(saver.error()));
-        QCOMPARE(Mp4TrackNames::read(saver.output()).audio, names);
-        checkSame(named, saver.output(), 2);
+        QCOMPARE(Mp4TrackNames::read(saver.outputs().value(0)).audio, names);
+        checkSame(named, saver.outputs().value(0), 2);
     }
 
     // To the clip's very end, and into Matroska (OBS's default), one track.
@@ -139,13 +179,50 @@ private slots:
         const QString mkv = m_dir.filePath("obs.mkv");
         run(ECHOPLAY_FFMPEG, {"-v", "error", "-y", "-i", m_clip, "-map", "0:v", "-map", "0:a:0", "-c", "copy", mkv});
         CutSaver saver(nullptr);
-        QVERIFY(saver.save(mkv, 0, 60, 1)); // the end is past the clip's
+        QVERIFY(saver.save(mkv, part(0, 60), 1)); // the end is past the clip's
         QTRY_VERIFY_WITH_TIMEOUT(saver.state() != "saving", Slow);
         QVERIFY2(saver.state() == "done", qPrintable(saver.error()));
-        QVERIFY(saver.output().endsWith(".mkv"));
+        QVERIFY(saver.outputs().value(0).endsWith(".mkv"));
         double duration = 0;
-        QCOMPARE(streams(saver.output(), &duration), (QStringList{"aac,audio", "h264,video"}));
+        QCOMPARE(streams(saver.outputs().value(0), &duration), (QStringList{"aac,audio", "h264,video"}));
         QVERIFY2(duration > 9.5, qPrintable(QString::number(duration)));
+    }
+
+    // Several parts in one go: a file each.
+    void savesSeveralParts()
+    {
+        CutSaver saver(nullptr);
+        QVERIFY(saver.save(m_clip, part(1, 3) + part(6, 9), 2));
+        QTRY_VERIFY_WITH_TIMEOUT(saver.state() != "saving", Slow);
+        QVERIFY2(saver.state() == "done", qPrintable(saver.error()));
+        QCOMPARE(saver.outputs(), (QStringList{m_dir.filePath(QString::fromUtf8("maç özeti 0.01-0.03.mp4")),
+                                               m_dir.filePath(QString::fromUtf8("maç özeti 0.06-0.09.mp4"))}));
+        for (const QString &output : saver.outputs()) checkSame(m_clip, output, 2);
+        QVERIFY(!saver.save(m_clip, part(4, 4), 2)); // nothing in it
+    }
+
+    // One mixed track: the picture's packets are still the source's, and the sound is the two tracks together, in time.
+    void mixesIntoOneTrack()
+    {
+        const QString noise = m_dir.filePath(QString::fromUtf8("gürültü; %5%.mp4")); // characters an EDL gives a meaning
+        run(ECHOPLAY_FFMPEG, {"-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=10", "-f", "lavfi", "-i", "anoisesrc=d=10:c=pink:a=0.3", "-f", "lavfi", "-i",
+                              "anoisesrc=d=10:c=brown:a=0.3:seed=7", "-map", "0:v", "-map", "1", "-map", "2", "-c:v", "libx264", "-preset", "ultrafast", "-g", "60", "-pix_fmt", "yuv420p", "-c:a", "aac", noise});
+        const QString mix = "[aid1]volume=1.00[ev1];[aid2]volume=0.50[ev2];[ev1][ev2]amix=inputs=2:normalize=0[ao]";
+        const QStringList tracks{"0:a:0", "0:a:1"};
+        for (const double start : {1.0, 6.0}) { // from the clip's very beginning (its key frame), and from its middle
+            CutSaver plain(nullptr), saver(nullptr);
+            QVERIFY(plain.save(noise, part(start, start + 3), 2));
+            QTRY_VERIFY_WITH_TIMEOUT(plain.state() == "done", Slow);
+            for (const QString &track : tracks) checkSoundOnPicture(noise, track, plain.outputs().value(0), track);
+            QVERIFY(saver.save(noise, part(start, start + 3), 2, mix));
+            QTRY_VERIFY_WITH_TIMEOUT(saver.state() != "saving", Slow);
+            QVERIFY2(saver.state() == "done", qPrintable(saver.error()));
+            const QString output = saver.outputs().value(0);
+            double duration = 0;
+            QCOMPARE(streams(output, &duration), (QStringList{"aac,audio", "h264,video"}));
+            checkSame(noise, output, 0);
+            checkSoundOnPicture(noise, "[0:a:0][0:a:1]amix=inputs=2:normalize=0:weights=1 0.5[out]", output, "0:a:0");
+        }
     }
 
     void realRecording()
@@ -158,21 +235,21 @@ private slots:
         CutSaver saver(nullptr);
         QElapsedTimer clock;
         clock.start();
-        QVERIFY(saver.save(link, from, to, 2));
+        QVERIFY(saver.save(link, part(from, to), 2));
         QTRY_VERIFY_WITH_TIMEOUT(saver.state() != "saving", Slow);
         QVERIFY2(saver.state() == "done", qPrintable(saver.error()));
         double duration = 0;
-        const QStringList kinds = streams(saver.output(), &duration);
-        qInfo("%d-%d s: %lld ms, %lld MB, %.2f s, %s, names %s", from, to, clock.elapsed(), QFileInfo(saver.output()).size() / 1048576,
-              duration, qPrintable(kinds.join(' ')), qPrintable(Mp4TrackNames::read(saver.output()).audio.join('|')));
-        checkSame(link, saver.output(), 2);
+        const QStringList kinds = streams(saver.outputs().value(0), &duration);
+        qInfo("%d-%d s: %lld ms, %lld MB, %.2f s, %s, names %s", from, to, clock.elapsed(), QFileInfo(saver.outputs().value(0)).size() / 1048576,
+              duration, qPrintable(kinds.join(' ')), qPrintable(Mp4TrackNames::read(saver.outputs().value(0)).audio.join('|')));
+        checkSame(link, saver.outputs().value(0), 2);
     }
 
     void cancelRemovesTheFile()
     {
         CutSaver saver(nullptr);
-        QVERIFY(saver.save(m_clip, 0, 9, 2));
-        const QString output = saver.output();
+        QVERIFY(saver.save(m_clip, part(0, 9), 2));
+        const QString output = saver.outputs().value(0);
         saver.cancel();
         QCOMPARE(saver.state(), QString("idle"));
         QVERIFY(!QFileInfo::exists(output));
@@ -186,11 +263,11 @@ private slots:
         file.write(QByteArray(4096, 'x'));
         file.close();
         CutSaver saver(nullptr);
-        QVERIFY(saver.save(junk, 0, 1, 1));
+        QVERIFY(saver.save(junk, part(0, 1), 1));
         QTRY_VERIFY_WITH_TIMEOUT(saver.state() != "saving", Slow);
         QCOMPARE(saver.state(), QString("failed"));
         QVERIFY(!saver.error().isEmpty());
-        QVERIFY(!QFileInfo::exists(saver.output()));
+        QVERIFY(!QFileInfo::exists(saver.outputs().value(0)));
     }
 };
 

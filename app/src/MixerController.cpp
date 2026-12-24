@@ -37,6 +37,14 @@ void MixerController::setTrackList(const QVariantList &trackList)
     emit tracksChanged();
 }
 
+QString MixerController::fullMix() const
+{
+    if (m_mixer.tracks().size() < 2) return {};
+    Mixer all = m_mixer;
+    all.setAllEnabled(true);
+    return all.output().lavfiComplex;
+}
+
 void MixerController::toggle(int id)
 {
     if (!m_applied) return;

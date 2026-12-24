@@ -33,6 +33,10 @@ public:
     // after file-loaded) are skipped until the audio tracks show up.
     Q_INVOKABLE void setTrackList(const QVariantList &trackList);
 
+    // The graph that makes one track of all of them, each at its volume and mono, switched on or not (CutSaver). Empty with
+    // fewer than two.
+    Q_INVOKABLE QString fullMix() const;
+
     Q_INVOKABLE void toggle(int id);
     Q_INVOKABLE void setAllEnabled(bool on);
     Q_INVOKABLE void setGain(int id, double gain);

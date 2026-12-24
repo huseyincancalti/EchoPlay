@@ -41,7 +41,7 @@ Pick the file for your system from **[Releases](https://github.com/huseyincancal
 
 | System | Version | File |
 |---|---|---|
-| Windows 11 | 2.1.0 | [EchoPlay-Setup.exe](https://github.com/huseyincancalti/EchoPlay/releases/latest/download/EchoPlay-Setup.exe) |
+| Windows 11 | 2.1.1 | [EchoPlay-Setup.exe](https://github.com/huseyincancalti/EchoPlay/releases/latest/download/EchoPlay-Setup.exe) |
 | macOS 15+, Apple silicon | 2.1.0 (test build) | [EchoPlay-2.1.0-arm64.dmg](https://github.com/huseyincancalti/EchoPlay/releases/download/v2.1.0/EchoPlay-2.1.0-arm64.dmg) |
 | macOS, Apple silicon, older | 1.4.0 | [EchoPlay-1.4.0-arm64.dmg](https://github.com/huseyincancalti/EchoPlay/releases/download/v1.4.0/EchoPlay-1.4.0-arm64.dmg) |
 | macOS, Intel | 1.4.0 | [EchoPlay-1.4.0-x86_64.dmg](https://github.com/huseyincancalti/EchoPlay/releases/download/v1.4.0/EchoPlay-1.4.0-x86_64.dmg) |

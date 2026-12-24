@@ -1,6 +1,7 @@
 #include "TaskbarButtons.h"
 
 #include <QCoreApplication>
+#include <utility>
 #ifdef Q_OS_WIN
 #include <QFont>
 #include <QImage>
@@ -63,6 +64,14 @@ void TaskbarButtons::setWindow(QQuickWindow *window)
     emit windowChanged();
 }
 
+void TaskbarButtons::setFontsReady(bool ready)
+{
+    if (ready == m_fontsReady) return;
+    m_fontsReady = ready;
+    emit fontsReadyChanged();
+    if (ready && std::exchange(m_addWaiting, false)) pushButtons(true);
+}
+
 void TaskbarButtons::setPaused(bool paused)
 {
     if (paused == m_paused) return;
@@ -112,6 +121,10 @@ void TaskbarButtons::pushButtons(bool add)
 {
 #ifdef Q_OS_WIN
     if (!m_handle || (!add && !m_taskbar)) return;
+    if (!m_fontsReady) { // the icons are text
+        m_addWaiting = true;
+        return;
+    }
     const HWND hwnd = HWND(m_handle);
     if (add) {
         // A new taskbar button (the first, or Explorer restarted): the old interface is of no use.

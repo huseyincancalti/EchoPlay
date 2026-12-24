@@ -21,6 +21,7 @@ class TaskbarButtons : public QObject, public QAbstractNativeEventFilter
     Q_PROPERTY(bool hasPrevious READ hasPrevious WRITE setHasPrevious NOTIFY hasPreviousChanged) // false: disabled
     Q_PROPERTY(bool hasNext READ hasNext WRITE setHasNext NOTIFY hasNextChanged)                 // false: disabled
     Q_PROPERTY(QStringList tips READ tips WRITE setTips NOTIFY tipsChanged) // tooltips: previous, play/pause, next
+    Q_PROPERTY(bool fontsReady READ fontsReady WRITE setFontsReady NOTIFY fontsReadyChanged) // until then no buttons
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)                   // the buttons are on the taskbar
 
 public:
@@ -37,6 +38,8 @@ public:
     void setHasNext(bool has);
     QStringList tips() const { return m_tips; }
     void setTips(const QStringList &tips);
+    bool fontsReady() const { return m_fontsReady; }
+    void setFontsReady(bool ready);
     bool ready() const { return m_ready; }
 
     bool nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result) override;
@@ -47,6 +50,7 @@ signals:
     void hasPreviousChanged();
     void hasNextChanged();
     void tipsChanged();
+    void fontsReadyChanged();
     void readyChanged();
     void clicked(const QString &button); // "previous", "playPause" or "next"
 
@@ -64,5 +68,7 @@ private:
     bool m_hasPrevious = false;
     bool m_hasNext = false;
     QStringList m_tips;
+    bool m_fontsReady = false;
+    bool m_addWaiting = false; // the taskbar button came before the fonts
     bool m_ready = false;
 };

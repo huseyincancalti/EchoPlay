@@ -705,6 +705,34 @@ private slots:
         app.shot("update-start");
     }
 
+    // The window comes first, with the loading screen, and the file loads inside it.
+    void loadingScreen()
+    {
+        const QString state = QDir(m_path).filePath("loading");
+        QVERIFY(QDir().mkpath(state));
+        {
+            Launch app(state, m_clip, QDir(m_path).filePath("loading.log"));
+            QVERIFY(app.mpv);
+            QVERIFY(app.window->isVisible());
+            QVERIFY(app.item("loadingScreen")->isVisible());
+            QTRY_VERIFY(app.window->property("painted").toBool());
+            QVERIFY2(!app.window->property("videoOn").toBool(), "the window's first frame waited for mpv's renderer");
+            QVERIFY2(app.playing(), "the clip did not start playing");
+            QVERIFY(!app.item("loadingScreen")->isVisible());
+        }
+        // A source that never answers, as a sleeping network drive: the title bar comes, to see what loads and to close it.
+        QTcpServer silent;
+        QVERIFY(silent.listen(QHostAddress::LocalHost));
+        Launch slow(state, QString("http://127.0.0.1:%1/slow-clip.mp4").arg(silent.serverPort()), QDir(m_path).filePath("loading-slow.log"));
+        QVERIFY(slow.mpv);
+        QTRY_VERIFY(Launch::searchVisible(slow.window->contentItem(), "closeButton"));
+        QVERIFY(slow.item("loadingScreen")->isVisible());
+        QVERIFY(!slow.item("startScreen"));
+        slow.shot("loading");
+        QVERIFY(slow.click("closeButton"));
+        QTRY_VERIFY(!slow.window->isVisible());
+    }
+
     void startScreen()
     {
         const QString state = QDir(m_path).filePath("start");

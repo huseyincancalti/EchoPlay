@@ -5,11 +5,14 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFontDatabase>
+#include <QFontMetrics>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPalette>
+#include <QPointer>
 #include <QStyleHints>
+#include <QThreadPool>
 #include <QUrl>
 #include <QtMath>
 #include "AppState.h"
@@ -250,6 +253,7 @@ void Theme::startGui()
         QFontDatabase::addApplicationFont(QDir(m_userDir).filePath(tokenFile));
     else if (BundledFonts.contains(family)) loadBundledFont(family);
     else scanUserFonts();
+    readSystemFonts();
 
     QStyleHints *hints = QGuiApplication::styleHints();
     m_systemDark = hints->colorScheme() != Qt::ColorScheme::Light;
@@ -257,6 +261,21 @@ void Theme::startGui()
             [this](Qt::ColorScheme scheme) { setSystemDark(scheme != Qt::ColorScheme::Light); });
     m_systemAccent = QGuiApplication::palette().color(QPalette::Accent);
     qApp->installEventFilter(this);
+}
+
+// The first text in the process makes Qt read every installed font: ~0.4 s with 850 of them, 5.7 s when Windows has not
+// cached them yet (2026-12-24). On another thread, so the window does not wait for it.
+void Theme::readSystemFonts()
+{
+    QPointer<Theme> self(this);
+    QThreadPool::globalInstance()->start([self, font = QFont(fontFamily())] {
+        QFontMetrics(font).horizontalAdvance("EchoPlay");
+        QMetaObject::invokeMethod(qApp, [self] {
+            if (!self) return;
+            self->m_fontsReady = true;
+            emit self->fontsReadyChanged();
+        }, Qt::QueuedConnection);
+    });
 }
 
 QString Theme::loadFontFile(const QUrl &file)

@@ -36,6 +36,8 @@ class Theme : public QObject
     Q_PROPERTY(int glassStrength READ glassStrength WRITE setGlassStrength NOTIFY glassChanged) // 0 less video .. 2 more
     Q_PROPERTY(double barOpacity READ barOpacity NOTIFY glassChanged)
     Q_PROPERTY(double popoverOpacity READ popoverOpacity NOTIFY glassChanged)
+    // False while Qt reads the installed fonts on another thread: any text made before would wait for all of them.
+    Q_PROPERTY(bool fontsReady READ fontsReady NOTIFY fontsReadyChanged)
     Q_PROPERTY(QStringList fonts READ fonts NOTIFY fontsChanged)                        // bundled, then the user's
 
 public:
@@ -65,6 +67,7 @@ public:
     QString fontFamily() const;
     void setFontFamily(const QString &family); // loads a bundled font the first time it is chosen
     QStringList fonts() const;
+    bool fontsReady() const { return m_fontsReady; }
 
     int glassStrength() const;
     void setGlassStrength(int strength);  // clamped to 0..2
@@ -97,11 +100,13 @@ signals:
     void fontChanged();
     void glassChanged();
     void fontsChanged();
+    void fontsReadyChanged();
 
 private:
     double glassOpacity(const char *token) const;
     QString loadBundledFont(const QString &family);
     void scanUserFonts();
+    void readSystemFonts();
 
     static inline Theme *s_instance = nullptr;
     AppState *m_state;
@@ -112,6 +117,7 @@ private:
     QString m_fontsDir;
     QStringList m_userFonts;
     bool m_guiStarted = false;
+    bool m_fontsReady = false;
     bool m_systemDark = true;
     QColor m_systemAccent; // invalid until startGui()
 };

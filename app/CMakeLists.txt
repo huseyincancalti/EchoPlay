@@ -46,7 +46,7 @@ qt_add_qml_module(echoplay_lib
               qml/TextButton.qml qml/ToggleSwitch.qml qml/Segmented.qml qml/TrackSlider.qml qml/GlassBackdrop.qml
               qml/GlassPanel.qml qml/RoundedImage.qml qml/Popover.qml qml/PlayerUi.qml qml/TitleBar.qml qml/ControlBar.qml
               qml/SeekBar.qml qml/VolumeSlider.qml qml/VolumeFlash.qml qml/ArrowSweep.qml qml/MixerPopover.qml
-              qml/StartScreen.qml qml/DashedFrame.qml qml/DropOverlay.qml qml/OpenDialogs.qml qml/Stepper.qml qml/HoverTip.qml
+              qml/StartScreen.qml qml/LoadingScreen.qml qml/DashedFrame.qml qml/DropOverlay.qml qml/OpenDialogs.qml qml/Stepper.qml qml/HoverTip.qml
               qml/QuickSettings.qml qml/PicturePopover.qml qml/MediaInfoPanel.qml qml/ContextMenu.qml qml/SubtitlesPopover.qml qml/SettingRow.qml qml/Dropdown.qml qml/ColorPicker.qml
               qml/SettingsOverlay.qml qml/SettingsContent.qml qml/UpdateCard.qml qml/WhatsNewCard.qml qml/ErrorScreen.qml qml/UpdateNotice.qml
               qml/Toast.qml qml/ResumeCard.qml qml/HintCard.qml qml/NoSoundCard.qml qml/PlaylistPanel.qml
@@ -63,7 +63,7 @@ qt_add_qml_module(echoplay_lib
 )
 qt_add_shaders(echoplay_lib "shaders" PREFIX "/shaders" BASE "${CMAKE_CURRENT_SOURCE_DIR}/shaders" FILES shaders/glass.frag)
 if(WIN32)
-    target_link_libraries(echoplay_lib PRIVATE dwmapi shell32 ole32 uuid)
+    target_link_libraries(echoplay_lib PRIVATE d3d11 dwmapi shell32 ole32 uuid)
 endif()
 qt_add_executable(echoplay src/main.cpp)
 # EchoPlay.exe, as v1's: "Open with", Task Manager and the installer's registry entries use this name.
@@ -85,6 +85,10 @@ if(WIN32)
     configure_file(echoplay.rc.in echoplay.rc @ONLY)
     target_sources(echoplay PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/echoplay.rc")
     set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/echoplay.rc" PROPERTIES OBJECT_DEPENDS "${ECHOPLAY_MANIFEST}")
+endif()
+
+if(MINGW)
+    target_link_options(echoplay PRIVATE $<$<CONFIG:Release>:-s>) # no symbol table: 15 -> 4 MB
 endif()
 
 # src/ for the generated QML type registration, which includes MpvItem.h by bare name.
@@ -146,8 +150,16 @@ if(WIN32)
     install(DIRECTORY lang DESTINATION .)
     # --no-opengl-sw: Qt's 20 MB software OpenGL; EchoPlay renders through Direct3D 11 only.
     qt_generate_deploy_qml_app_script(TARGET echoplay OUTPUT_SCRIPT deploy_script NO_TRANSLATIONS
-                                      NO_UNSUPPORTED_PLATFORM_ERROR DEPLOY_TOOL_OPTIONS --no-opengl-sw)
+                                      NO_UNSUPPORTED_PLATFORM_ERROR DEPLOY_TOOL_OPTIONS --no-opengl-sw --skip-plugin-types qmltooling)
     install(SCRIPT "${deploy_script}")
+    # Looks of Qt's own controls, ~15 MB. EchoPlay draws its own; QtQuick.Dialogs needs only Basic and Windows.
+    install(CODE [[
+        foreach(style Imagine Material Universal Fusion FluentWinUI3)
+            file(GLOB dlls "${CMAKE_INSTALL_PREFIX}/Qt6QuickControls2${style}*.dll")
+            file(REMOVE ${dlls})
+            file(REMOVE_RECURSE "${CMAKE_INSTALL_PREFIX}/qml/QtQuick/Controls/${style}")
+        endforeach()
+    ]])
 endif()
 
 enable_testing()

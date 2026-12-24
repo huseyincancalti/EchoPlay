@@ -67,6 +67,18 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; v1 leftovers: its mpv copy for thumbfast, and its whole mpv config (scripts, uosc, state, watch_later).
 Type: files; Name: "{app}\mpv.exe"
 Type: filesandordirs; Name: "{app}\portable_config"
+; Up to 2.1.0: the looks of Qt's own controls and QML debugging, not used and not shipped any more (app/CMakeLists.txt).
+Type: files; Name: "{app}\Qt6QuickControls2Imagine*.dll"
+Type: filesandordirs; Name: "{app}\qml\QtQuick\Controls\Imagine"
+Type: files; Name: "{app}\Qt6QuickControls2Material*.dll"
+Type: filesandordirs; Name: "{app}\qml\QtQuick\Controls\Material"
+Type: files; Name: "{app}\Qt6QuickControls2Universal*.dll"
+Type: filesandordirs; Name: "{app}\qml\QtQuick\Controls\Universal"
+Type: files; Name: "{app}\Qt6QuickControls2Fusion*.dll"
+Type: filesandordirs; Name: "{app}\qml\QtQuick\Controls\Fusion"
+Type: files; Name: "{app}\Qt6QuickControls2FluentWinUI3*.dll"
+Type: filesandordirs; Name: "{app}\qml\QtQuick\Controls\FluentWinUI3"
+Type: filesandordirs; Name: "{app}\plugins\qmltooling"
 #endif
 
 [Files]

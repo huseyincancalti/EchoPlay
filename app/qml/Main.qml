@@ -30,9 +30,13 @@ Window {
     readonly property string mixGraph: "[aid1][aid2]amix=inputs=2:normalize=0[ao]"
     property bool unpauseOnSwap: false
     onFrameSwapped: {
-        if (startup.paint_ms === undefined) startup.paint_ms = mpv.processAgeMs() // window first on screen
+        if (!painted) {
+            startup.paint_ms = mpv.processAgeMs() // window first on screen
+            painted = true
+        }
         if (unpauseOnSwap) { unpauseOnSwap = false; mpv.setProperty("pause", false) }
     }
+    property bool painted: false      // the loading screen is on screen
     property bool restarted: false
     property bool videoOn: false      // the render context exists, so video can play
     property bool earlyRestart: false // the file restarted before video was on: audio only so far
@@ -195,7 +199,9 @@ Window {
 
     MpvItem {
         id: mpv
-        anchors.fill: parent
+        // No size, no renderer: creating it takes ~180 ms, so it waits for the window's first frame. visible: false would not
+        // do, Qt creates it for a hidden item too.
+        anchors.fill: root.painted ? parent : undefined
         anchors.margins: chrome.inset // maximized, part of the window is off the screen
         Component.onCompleted: {
             root.startup.qml_ms = processAgeMs()
@@ -240,6 +246,7 @@ Window {
             if (root.file) root.openFile(root.file)
             if (!root.measuring) chrome.restorePlacement(PlayerSettings.windowPlacement)
             root.visible = true
+            root.startup.shown_ms = processAgeMs()
             if (!root.measuring) {
                 if (PlayerSettings.windowPlacement.maximized) chrome.toggleMaximized()
                 chrome.setAlwaysOnTop(PlayerSettings.alwaysOnTop)
@@ -416,6 +423,7 @@ Window {
     TaskbarButtons {
         id: taskbar
         objectName: "taskbarButtons"
+        fontsReady: Theme.fontsReady
         paused: !ui.item || ui.item.paused
         hasPrevious: root.playlistIndex > 0
         hasNext: root.playlistIndex >= 0 && root.playlistIndex < root.playlist.length - 1
@@ -578,19 +586,28 @@ Window {
         objectName: "playerUiLoader"
         anchors.fill: parent
         anchors.margins: chrome.inset
-        active: root.restarted && (!root.measuring || root.glass)
+        active: root.restarted && Theme.fontsReady && (!root.measuring || root.glass)
         asynchronous: true // the video is playing by now: never stall it
         // By name, not by type: a type named here would load with Main.qml, before the first frame.
         onActiveChanged: if (active) setSource("PlayerUi.qml", {mpv: mpv, window: root, chrome: chrome, forceChrome: root.measuring,
                                                                 mediaTitle: Qt.binding(() => root.mediaTitle)})
     }
 
+    LoadingScreen {
+        anchors.fill: parent
+        anchors.margins: chrome.inset
+        visible: !root.restarted && !root.fileError
+        color: root.file ? "black" : Theme.colors.bg // under the start screen
+        chrome: chrome
+        window: root
+    }
     // Nothing open. Loaded by name, here and below, so a launch with a file never loads these or their imports.
     Loader {
         id: startScreen
         anchors.fill: parent
         anchors.margins: chrome.inset
-        active: !root.restarted
+        active: !root.restarted && Theme.fontsReady
+        visible: !root.file // a file was picked: the loading screen until it plays
         Component.onCompleted: if (!root.file && !root.measuring) setSource("StartScreen.qml", {chrome: chrome, window: root})
     }
     Loader {
@@ -621,12 +638,16 @@ Window {
         id: errorScreen
         anchors.fill: parent
         anchors.margins: chrome.inset
-        active: !!root.fileError
+        active: !!root.fileError && Theme.fontsReady
         onActiveChanged: if (active) setSource("ErrorScreen.qml", {
             chrome: chrome, window: root,
             path: Qt.binding(() => root.fileError ? root.fileError.path : ""),
             why: Qt.binding(() => root.fileError ? root.fileError.why : "")
         })
+    }
+    Connections {
+        target: Theme
+        function onFontsReadyChanged() { root.startup.fonts_ms = mpv.processAgeMs() }
     }
     Connections {
         target: Updater
@@ -636,7 +657,7 @@ Window {
     Loader { // bottom right, above the bar when there is one; not over settings, whose About has it too
         id: updateNotice
         readonly property var player: ui.item
-        active: !root.measuring && !root.fileError && !root.updateDismissed && !(player && player.settingsOpen)
+        active: Theme.fontsReady && !root.measuring && !root.fileError && !root.updateDismissed && !(player && player.settingsOpen)
                 && (UpdateCheck.updateAvailable || Updater.state === "downloading" || Updater.state === "installing" || Updater.state === "failed")
         x: parent.width - chrome.inset - (item ? item.width : 0) - 16
         y: (item && player ? chrome.inset + player.bar.y - item.height - 12 : parent.height - chrome.inset - (item ? item.height : 0) - 16)
@@ -645,7 +666,7 @@ Window {
     Loader { // after an update: what changed, in the same corner
         id: whatsNew
         readonly property var player: ui.item
-        active: !root.measuring && !root.fileError && !updateNotice.active && !(player && player.settingsOpen)
+        active: Theme.fontsReady && !root.measuring && !root.fileError && !updateNotice.active && !(player && player.settingsOpen)
                 && UpdateCheck.whatsNew !== ""
         x: parent.width - chrome.inset - (item ? item.width : 0) - 16
         y: (item && player ? chrome.inset + player.bar.y - item.height - 12 : parent.height - chrome.inset - (item ? item.height : 0) - 16)

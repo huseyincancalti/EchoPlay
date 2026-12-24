@@ -14,6 +14,14 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <algorithm>
 #include <cstring>
+#ifdef Q_OS_WIN
+#define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <d3d11.h>
+#include <future>
+#endif
 #include "MpvItem.h"
 #include "Services.h"
 #include "SetupLock.h"
@@ -35,6 +43,55 @@ static int smoke()
     mpv_terminate_destroy(mpv);
     return 0;
 }
+
+#ifdef Q_OS_WIN
+// Loading the graphics driver takes ~160 ms, and Qt starts it only once the window exists. A device made on another
+// thread meanwhile does that part early; it is let go once Qt has its own (the window's first frame).
+struct EarlyGraphicsDriver
+{
+    std::future<ID3D11Device *> device = std::async(std::launch::async, [] {
+        ID3D11Device *made = nullptr;
+        D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0,
+                          D3D11_SDK_VERSION, &made, nullptr, nullptr);
+        return made;
+    });
+    void release()
+    {
+        if (!device.valid()) return;
+        if (ID3D11Device *made = device.get()) made->Release();
+    }
+    ~EarlyGraphicsDriver() { release(); }
+};
+
+// Before its first window Qt asks Direct3D 9 which graphics card there is, for an OpenGL bug on some AMD laptops
+// (QTBUG-50371). That loads every card's old Direct3D 9 driver, ~150 ms (2026-12-24), and has no switch. EchoPlay does not
+// use OpenGL on Windows: Qt's platform plugin gets "no Direct3D 9" for an answer, which it handles. Only that plugin's
+// import, in this process; when it is not found, nothing changes.
+void skipDirect3D9Check()
+{
+    auto *base = reinterpret_cast<BYTE *>(GetModuleHandleW(L"qwindows.dll"));
+    if (!base) return;
+    const auto *nt = reinterpret_cast<IMAGE_NT_HEADERS *>(base + reinterpret_cast<IMAGE_DOS_HEADER *>(base)->e_lfanew);
+    const DWORD imports = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress;
+    if (!imports) return;
+    for (auto *dll = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR *>(base + imports); dll->Name; ++dll) {
+        if (_stricmp(reinterpret_cast<const char *>(base + dll->Name), "d3d9.dll") != 0 || !dll->OriginalFirstThunk) continue;
+        const auto *name = reinterpret_cast<IMAGE_THUNK_DATA *>(base + dll->OriginalFirstThunk);
+        auto *address = reinterpret_cast<IMAGE_THUNK_DATA *>(base + dll->FirstThunk);
+        for (; name->u1.AddressOfData; ++name, ++address) {
+            if (IMAGE_SNAP_BY_ORDINAL(name->u1.Ordinal)) continue;
+            const auto *import = reinterpret_cast<IMAGE_IMPORT_BY_NAME *>(base + name->u1.AddressOfData);
+            if (strcmp(reinterpret_cast<const char *>(import->Name), "Direct3DCreate9") != 0) continue;
+            void *(WINAPI *none)(UINT) = [](UINT) WINAPI -> void * { return nullptr; };
+            DWORD before;
+            if (!VirtualProtect(&address->u1.Function, sizeof(address->u1.Function), PAGE_READWRITE, &before)) return;
+            address->u1.Function = reinterpret_cast<ULONGLONG>(none);
+            VirtualProtect(&address->u1.Function, sizeof(address->u1.Function), before, &before);
+            return;
+        }
+    }
+}
+#endif
 
 // Started last of all, when everything has saved its state and let go of mpv: an update installed on close.
 struct SetupOnClose
@@ -70,6 +127,9 @@ int main(int argc, char *argv[])
 #endif
 #endif
     QGuiApplication app(argc, argv);
+#ifdef Q_OS_WIN
+    skipDirect3D9Check();
+#endif
     const qint64 tApp = MpvItem::processAgeMsNow();
     QCoreApplication::setApplicationName("EchoPlay"); // config folder: %LOCALAPPDATA%/EchoPlay on Windows
     std::setlocale(LC_NUMERIC, "C"); // libmpv requires it
@@ -107,6 +167,10 @@ int main(int argc, char *argv[])
         instance->listen();
     }
 
+#ifdef Q_OS_WIN
+    EarlyGraphicsDriver graphics; // after the hand-over above: a second launch opens no window
+#endif
+
     // Declared before the engine so it outlives it. QML reaches it through the singletons' create().
 #ifdef Q_OS_MACOS
     const QString dataDir = QCoreApplication::applicationDirPath() + "/../Resources"; // EchoPlay.app/Contents/Resources
@@ -141,6 +205,10 @@ int main(int argc, char *argv[])
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); },
                      Qt::QueuedConnection);
     engine.loadFromModule("EchoPlay", "Main");
+#ifdef Q_OS_WIN
+    if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0)))
+        QObject::connect(window, &QQuickWindow::frameSwapped, &app, [&graphics] { graphics.release(); }, Qt::SingleShotConnection);
+#endif
     const int code = app.exec();
     // Closing takes a moment. A clip opened during it goes nowhere near this process: it comes back after the setup, or
     // with none waiting it starts on its own. The lock first, or it could slip between the two.

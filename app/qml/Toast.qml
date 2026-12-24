@@ -6,26 +6,32 @@ Rectangle {
     id: toast
 
     function show(message, ms) {
-        words.text = message
+        toast.message = message
         visible = true
         hide.interval = ms || 4000
         hide.restart()
     }
 
+    property string message: ""
+
     objectName: "toast"
     visible: false
-    width: words.implicitWidth + 32
-    height: words.implicitHeight + 20
+    width: words.width + 32
+    height: words.height + 20
     radius: height / 2
     color: Qt.alpha(Theme.tokens.glass.fill, Theme.popoverOpacity)
     border.width: 1
     border.color: Theme.tokens.glass.border
-    Label {
+    Loader { // not before there is something to say: a Text item in Main.qml would hold up the window (Theme.fontsReady)
         id: words
-        objectName: "toastText"
         anchors.centerIn: parent
-        color: Theme.tokens.glass.text
-        font.weight: Font.DemiBold
+        active: toast.message !== "" && Theme.fontsReady
+        sourceComponent: Label {
+            objectName: "toastText"
+            text: toast.message
+            color: Theme.tokens.glass.text
+            font.weight: Font.DemiBold
+        }
     }
     Timer {
         id: hide

@@ -45,12 +45,13 @@ Pick the file for your system from **[Releases](https://github.com/huseyincancal
 | macOS 15+, Apple silicon | 2.1.0 (test build) | [EchoPlay-2.1.0-arm64.dmg](https://github.com/huseyincancalti/EchoPlay/releases/download/v2.1.0/EchoPlay-2.1.0-arm64.dmg) |
 | macOS, Apple silicon, older | 1.4.0 | [EchoPlay-1.4.0-arm64.dmg](https://github.com/huseyincancalti/EchoPlay/releases/download/v1.4.0/EchoPlay-1.4.0-arm64.dmg) |
 | macOS, Intel | 1.4.0 | [EchoPlay-1.4.0-x86_64.dmg](https://github.com/huseyincancalti/EchoPlay/releases/download/v1.4.0/EchoPlay-1.4.0-x86_64.dmg) |
-| Linux | 1.4.0 | [EchoPlay-1.4.0-x86_64.AppImage](https://github.com/huseyincancalti/EchoPlay/releases/download/v1.4.0/EchoPlay-1.4.0-x86_64.AppImage) |
+| Linux, as new as Ubuntu 26.04 | 2.1.1 (test build) | [EchoPlay-2.1.1-x86_64.AppImage](https://github.com/huseyincancalti/EchoPlay/releases/download/v2.1.1/EchoPlay-2.1.1-x86_64.AppImage) |
+| Linux, older | 1.4.0 | [EchoPlay-1.4.0-x86_64.AppImage](https://github.com/huseyincancalti/EchoPlay/releases/download/v1.4.0/EchoPlay-1.4.0-x86_64.AppImage) |
 
 EchoPlay 2 for Windows is tested on Windows 11; Windows 10 should work but has not been tested.
 
 EchoPlay 2 for macOS is a test build: it is built and started on Apple's machines in GitHub's CI, but not yet on a real
-Mac. Intel Macs, older macOS and Linux keep 1.4.0 (mpv with EchoPlay's script) for now.
+Mac. The same goes for the Linux package. Intel Macs, older macOS and older Linux keep 1.4.0 (mpv with EchoPlay's script) for now.
 
 - **Windows:** the installer is not code-signed yet, so SmartScreen may say "Windows protected your PC": choose
   **More info → Run anyway**. It installs for your Windows user only, so it does not ask for administrator rights, and

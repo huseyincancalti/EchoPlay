@@ -7,8 +7,9 @@
 #include <QtQml/qqmlregistration.h>
 
 // The clips marked in each recording, so leaving the cut screen, closing EchoPlay or a power cut loses none of them. In
-// its own cuts.json, written on every change. A recording that was replaced by another one under its name (another length)
-// has no marks. Loaded once in the constructor; a damaged file or entry is skipped.
+// its own cuts.json, written on every change. A recording that was replaced by another one under its name (made at another
+// time; another length where the disk does not say when) has no marks. Loaded once in the constructor: a file that cannot be
+// opened then is read again before anything is written over it, a damaged one is kept aside as cuts.json.bad.
 class CutMarks : public QObject
 {
     Q_OBJECT
@@ -33,7 +34,10 @@ public:
     static void setInstance(CutMarks *marks) { s_instance = marks; } // before QML loads
 
 private:
+    bool load(); // false: it is there and cannot be opened
+
     static inline CutMarks *s_instance = nullptr;
     QString m_path;
-    QJsonObject m_entries; // ResumeStore::key(recording) -> {parts, saved, duration, at}
+    QJsonObject m_entries; // ResumeStore::key(recording) -> {parts, saved, duration, made, at}
+    bool m_read = false;
 };

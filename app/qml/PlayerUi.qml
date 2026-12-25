@@ -134,6 +134,9 @@ Item {
     function readCutMarks() { cutMarks = duration > 0 ? CutMarks.marks(cutPath, duration) : {} }
     function openCut() {
         if (!canCut) return
+        // Another recording's clips are being written: one at a time, or it would be unclear whose were saved.
+        if (CutSaver.state === "saving") { window.showToast(I18n.strings.cut_saving, 3000); return }
+        CutSaver.dismiss()
         popover = ""
         playlistOpen = settingsOpen = false
         window.resumeOffer = null

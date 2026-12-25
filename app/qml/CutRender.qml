@@ -30,20 +30,23 @@ Item {
     readonly property real size: seconds * perSecond
     // While it writes there are two copies of it for a moment.
     readonly property real room: size * 2.1 + 50e6
-    property int look: 0 // raised when the disk may have changed
-    readonly property var disk: look >= 0 && visible ? CutSaver.folderState(folder) : {ok: true, free: 0}
+    // Unknown until the first answer: nothing can start, and nothing is said about it.
+    readonly property var disk: CutSaver.folders[folder] || {ok: false, free: 0, names: [], given: [], unknown: true}
     property int typing: 0 // raised with every letter of a name
     readonly property var problems: typing >= 0 ? parts.slice(0, files).map(p => CutSaver.nameProblem(p.name)) : []
-    readonly property var names: typing >= 0 && look >= 0 && visible ? CutSaver.freeNames(folder, parts.slice(0, files).map(p => p.name), type) : []
     readonly property bool ready: disk.ok && disk.free > room && problems.every(p => p === "")
     property bool choosing: false // the folder menu
     property var written: []      // {start, end} of the clips just saved, for their pictures
 
+    function look() { if (visible) CutSaver.lookAt(folder, parts.slice(0, files).map(p => p.name), type) }
+    onFolderChanged: look()
+    onFilesChanged: look()
+    onTypingChanged: look()
     function folderOf(value) { return value === "" ? beside : value === "desktop" ? PlayerSettings.desktopFolder() : value }
     function shownPath(path) { return Qt.platform.os === "windows" ? path.replace(/\//g, "\\") : path }
     function start() {
         CutSaver.dismiss()
-        ++look
+        look()
         if (!ready) return
         written = parts.map(p => ({start: p.start, end: p.end}))
         const ids = kept.map(t => t.id)
@@ -55,7 +58,6 @@ Item {
     function chooseFolder(value) {
         choosing = false
         PlayerSettings.setCut("folder", value)
-        ++look
     }
     function watch(clip) {
         const window = cut.window
@@ -65,7 +67,7 @@ Item {
     }
     function pickFolder() {
         choosing = false
-        cut.window.chooser().pickFolder(url => { PlayerSettings.setCut("folder", MediaFiles.localPath(url)); ++render.look })
+        cut.window.chooser().pickFolder(url => { PlayerSettings.setCut("folder", MediaFiles.localPath(url)); render.look() })
     }
     function closeTop() { // true: something here closed
         if (choosing) { choosing = false; return true }
@@ -73,9 +75,9 @@ Item {
     }
     onVisibleChanged: {
         choosing = false
-        if (visible) ++look
+        look()
     }
-    Timer { running: render.visible && render.phase === "idle"; interval: 2000; repeat: true; onTriggered: ++render.look } // a disk filled or unplugged meanwhile
+    Timer { running: render.visible && render.phase === "idle"; interval: 2000; repeat: true; onTriggered: render.look() } // a disk filled or unplugged meanwhile
     Connections {
         target: CutSaver
         function onStateChanged() {
@@ -84,6 +86,9 @@ Item {
             render.cut.keep()
         }
     }
+
+    Timer { id: keepNames; interval: 300; onTriggered: render.cut.keep() }
+    Component.onDestruction: if (keepNames.running) cut.keep()
 
     Rectangle { // the cut screen behind it
         anchors.fill: parent
@@ -183,7 +188,7 @@ Item {
                         readonly property var part: render.parts[index] || {start: 0, end: 0, name: ""}
                         readonly property bool named: index < render.files
                         readonly property string problem: render.problems[index] || ""
-                        readonly property string given: render.names[index] || ""
+                        readonly property string given: render.typing >= 0 && render.disk.names[index] === part.name ? render.disk.given[index] : ""
                         width: nameColumn.width
                         spacing: 12
                         Picture { at: clip.part.start; rank: 2 + clip.index }
@@ -221,6 +226,7 @@ Item {
                                     onTextEdited: {
                                         render.parts[clip.index].name = text // not a new array: this field would lose the cursor
                                         ++render.typing
+                                        keepNames.restart()
                                     }
                                     onActiveFocusChanged: { if (activeFocus) { render.choosing = false; selectAll() } else render.cut.keep() }
                                     Keys.onReturnPressed: render.forceActiveFocus()
@@ -449,7 +455,7 @@ Item {
             }
             Label {
                 objectName: "cutRoom"
-                readonly property bool bad: !render.disk.ok || render.disk.free <= render.room
+                readonly property bool bad: !render.disk.unknown && (!render.disk.ok || render.disk.free <= render.room)
                 anchors.right: goButton.left
                 anchors.rightMargin: 14
                 anchors.verticalCenter: parent.verticalCenter
@@ -461,7 +467,7 @@ Item {
                 maximumLineCount: 3
                 font.pixelSize: Theme.tokens.type.small
                 color: bad ? render.glass.warning : render.glass.textMuted
-                text: !render.disk.ok ? render.strings.cut_no_folder
+                text: render.disk.unknown ? "" : !render.disk.ok ? render.strings.cut_no_folder
                       : bad ? render.strings.cut_no_room.arg(Format.bytes(render.room)).arg(Format.bytes(render.disk.free))
                       : render.strings.cut_room.arg(Format.bytes(render.size)).arg(Format.bytes(render.disk.free))
             }
@@ -506,7 +512,11 @@ Item {
                         id: folderRow
                         required property var modelData
                         required property int index
-                        readonly property var state_: render.choosing && modelData.value !== null ? CutSaver.folderState(render.folderOf(modelData.value)) : null
+                        readonly property string place: modelData.value === null ? "" : render.folderOf(modelData.value)
+                        readonly property var state_: place !== "" ? CutSaver.folders[place] : null
+                        readonly property bool asked: render.choosing
+                        onAskedChanged: if (asked && place !== "" && place !== render.folder) CutSaver.lookAt(place)
+                        Component.onCompleted: if (asked && place !== "" && place !== render.folder) CutSaver.lookAt(place)
                         objectName: "cutFolderRow-" + index
                         width: folderRows.width
                         height: 42

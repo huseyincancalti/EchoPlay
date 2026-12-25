@@ -2111,6 +2111,7 @@ private slots:
         QTRY_VERIFY(!seen("cutNameNote-0"));
         QTest::qWait(700);
         app.shot("cut-6-render");
+        QTRY_COMPARE(app.item("cutGo")->opacity(), 1.0);
         QVERIFY(app.click("cutGo"));
         finished();
         if (QTest::currentTestFailed()) return;
@@ -2130,6 +2131,7 @@ private slots:
         QVERIFY(app.click("cutTrack-1"));
         QTRY_VERIFY(!seen("cutMixed"));
         app.shot("cut-8-together");
+        QTRY_COMPARE(app.item("cutGo")->opacity(), 1.0);
         QVERIFY(app.click("cutGo"));
         finished();
         if (QTest::currentTestFailed()) return;
@@ -2147,10 +2149,11 @@ private slots:
         QTRY_VERIFY(screen());
         QVERIFY(app.click("cutRender"));
         QTRY_VERIFY(seen("cutSettings"));
+        QTRY_COMPARE(app.item("cutGo")->opacity(), 1.0);
         QVERIFY(QDir().rmdir(usb));
+        QTRY_VERIFY(app.item("cutGo")->opacity() < 1); // it notices by itself
         QVERIFY(app.click("cutGo"));
-        QTest::qWait(300);
-        QVERIFY(app.services.cuts.state() != "saving" && app.services.cuts.state() != "done");
+        QCOMPARE(app.services.cuts.state(), QString("idle"));
         app.shot("cut-9-no-folder");
         QVERIFY(app.click("cutChange"));
         QTRY_VERIFY(seen("cutFolderMenu"));
@@ -2158,6 +2161,7 @@ private slots:
         app.shot("cut-10-folders");
         QVERIFY(app.click("cutFolderRow-0"));
         QTRY_VERIFY(app.services.player.cut().value("folder").toString().isEmpty());
+        QTRY_COMPARE(app.item("cutGo")->opacity(), 1.0);
         QVERIFY(app.click("cutGo"));
         finished();
         if (QTest::currentTestFailed()) return;
@@ -2167,6 +2171,15 @@ private slots:
         QVERIFY(app.click("cutWatch-0"));
         QTRY_VERIFY(!screen());
         QTRY_VERIFY(app.mpv->observed("path").toString().endsWith("ace (3).mp4"));
+        QTRY_COMPARE(app.prop("pause"), QString("no"));
+        // Looked in and out again: nothing was marked, nothing is kept, and it plays on.
+        QTRY_VERIFY(app.item("cutButton")->isVisible());
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(screen());
+        QCOMPARE(count(), 1);
+        app.key(Qt::Key_Escape);
+        QTRY_VERIFY(!screen());
+        QCOMPARE(app.item("cutButton")->property("marked").toInt(), 0);
         QTRY_COMPARE(app.prop("pause"), QString("no"));
 
         QCOMPARE(hash(), before);
@@ -2234,6 +2247,7 @@ private slots:
             }
             QTest::qWait(300);
             app.shot("cut-any-" + QFileInfo(kind.file).baseName() + "-render");
+            QTRY_COMPARE(app.item("cutGo")->opacity(), 1.0);
             QVERIFY(app.click("cutGo"));
             QTRY_VERIFY_WITH_TIMEOUT(app.services.cuts.state() == "done" || app.services.cuts.state() == "failed", 30000);
             QVERIFY2(app.services.cuts.state() == "done", qPrintable(kind.file + ": " + app.services.cuts.error()));

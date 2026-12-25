@@ -10,6 +10,7 @@
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 #include <memory>
+#include <mutex>
 
 struct mpv_handle;
 struct mpv_node;
@@ -36,6 +37,7 @@ class CutSaver : public QObject
     Q_PROPERTY(QStringList outputs READ outputs NOTIFY stateChanged) // after "done": the clips
     Q_PROPERTY(QString problem READ problem NOTIFY stateChanged)     // after "failed": "folder", "full", "source" or "other"
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)         // and mpv's reason
+    Q_PROPERTY(QVariantMap folders READ folders NOTIFY foldersChanged) // lookAt()'s answers, by folder
 
 public:
     explicit CutSaver(QObject *parent); // no default: QML would construct the singleton itself
@@ -62,8 +64,12 @@ public:
     Q_INVOKABLE static QStringList freeNames(const QString &folder, const QStringList &names, const QString &type);
     // Why a file cannot have that name: "" (it can), "empty", "signs" or "long".
     Q_INVOKABLE static QString nameProblem(const QString &name);
-    // {ok: a file can be written there, free: bytes}.
-    Q_INVOKABLE static QVariantMap folderState(const QString &folder);
+    // {ok: a file can be written there, free: bytes}. A sleeping disk or a network folder can take its time.
+    static QVariantMap folderState(const QString &folder);
+    // folderState() on another thread, with `names` (what was asked) and `given` (freeNames of them). Then folders has it.
+    // One at a time per folder: asked again meanwhile, it looks again with the newest names.
+    Q_INVOKABLE void lookAt(const QString &folder, const QStringList &names = {}, const QString &type = {});
+    QVariantMap folders() const { return m_folders; }
     Q_INVOKABLE static double fileSize(const QString &file);
 
     static CutSaver *create(QQmlEngine *, QJSEngine *)
@@ -76,6 +82,7 @@ public:
 signals:
     void stateChanged();
     void progressChanged();
+    void foldersChanged();
 
 private slots:
     void drainEvents();
@@ -107,6 +114,17 @@ private:
     void stop();
     bool exact() const { return m_type != ".mkv"; }
     QString temporary(const QString &name) const { return m_dir->filePath(name); }
+
+    // A look can outlive this object (a network folder that never answers): it asks here whether there is still someone.
+    struct Reader
+    {
+        std::mutex lock;
+        CutSaver *saver = nullptr;
+    };
+    std::shared_ptr<Reader> m_reader = std::make_shared<Reader>();
+    QVariantMap m_folders;
+    QHash<QString, std::pair<QStringList, QString>> m_asked; // what to look for next, by folder being looked at
+    QStringList m_looking;
 
     static inline CutSaver *s_instance = nullptr;
     mpv_handle *m_mpv = nullptr;

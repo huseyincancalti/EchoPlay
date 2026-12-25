@@ -30,6 +30,28 @@ private slots:
         QVERIFY(CutMarks(path).marks("C:/v/b.mp4", 50).isEmpty());
     }
 
+    // A recording that is still being written keeps its marks as it grows; another one under its name has none.
+    void theRecordingItself()
+    {
+        QTemporaryDir dir;
+        const QString recording = dir.filePath("live.mkv");
+        const auto make = [&](const QString &path) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("x");
+        };
+        make(recording);
+        if (!QFileInfo(recording).birthTime().isValid()) QSKIP("this disk does not say when a file was made");
+        CutMarks marks(dir.filePath("cuts.json"));
+        marks.keep(recording, 60, parts(3, 5), false);
+        QVERIFY(!marks.marks(recording, 200).isEmpty());
+        QTest::qWait(20);
+        make(dir.filePath("new.mkv"));
+        QVERIFY(QFile::rename(recording, dir.filePath("old.mkv")) && QFile::rename(dir.filePath("new.mkv"), recording));
+        if (QFileInfo(recording).birthTime() == QFileInfo(dir.filePath("old.mkv")).birthTime()) QSKIP("Windows gives a name its old time back for 15 s");
+        QVERIFY(marks.marks(recording, 60).isEmpty());
+    }
+
     void damagedFilesAndEntriesAreSkipped()
     {
         QTemporaryDir dir;
@@ -41,6 +63,7 @@ private slots:
         };
         write("{\"entries\": {");
         QVERIFY(CutMarks(path).marks("a", 10).isEmpty());
+        QVERIFY(QFileInfo::exists(path + ".bad")); // not thrown away
         CutMarks marks(path);
         marks.keep("a", 10, parts(5, 3) + parts(2, 40) + parts(1, 2), false); // backwards, past the end, right
         QCOMPARE(CutMarks(path).marks("a", 10).value("parts").toList(), parts(1, 2));

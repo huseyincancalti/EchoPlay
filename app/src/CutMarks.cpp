@@ -10,16 +10,39 @@
 #include <cmath>
 #include "ResumeStore.h"
 
-CutMarks::CutMarks(const QString &path, QObject *parent) : QObject(parent), m_path(path)
+namespace {
+// When the file was made. It stays while a recording is still growing. 0: the disk does not say.
+double madeAt(const QString &recording)
 {
-    QFile file(path);
-    if (file.open(QIODevice::ReadOnly)) m_entries = QJsonDocument::fromJson(file.readAll()).object().value("entries").toObject();
+    const QDateTime made = QFileInfo(recording).birthTime();
+    return made.isValid() ? double(made.toMSecsSinceEpoch()) : 0;
+}
+} // namespace
+
+CutMarks::CutMarks(const QString &path, QObject *parent) : QObject(parent), m_path(path) { m_read = load(); }
+
+bool CutMarks::load()
+{
+    QFile file(m_path);
+    if (!file.exists()) return true;
+    if (!file.open(QIODevice::ReadOnly)) return false;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+    file.close();
+    if (!document.isObject()) {
+        QFile::remove(m_path + ".bad");
+        QFile::rename(m_path, m_path + ".bad");
+    }
+    const QJsonObject entries = document.object().value("entries").toObject();
+    for (auto it = entries.begin(); it != entries.end(); ++it)
+        if (!m_entries.contains(it.key())) m_entries.insert(it.key(), it.value());
+    return true;
 }
 
 QVariantMap CutMarks::marks(const QString &recording, double duration) const
 {
     const QJsonObject entry = m_entries.value(ResumeStore::key(recording)).toObject();
-    if (std::abs(entry.value("duration").toDouble(-10) - duration) > 1) return {};
+    const double made = entry.value("made").toDouble(), now = madeAt(recording);
+    if (made > 0 && now > 0 ? made != now : std::abs(entry.value("duration").toDouble(-10) - duration) > 1) return {};
     QVariantList parts;
     for (const QJsonValue &value : entry.value("parts").toArray()) {
         const QJsonObject part = value.toObject();
@@ -33,12 +56,13 @@ QVariantMap CutMarks::marks(const QString &recording, double duration) const
 
 void CutMarks::keep(const QString &recording, double duration, const QVariantList &parts, bool saved)
 {
+    if (!m_read) m_read = load(); // the rest of it, before this is written
     const QString key = ResumeStore::key(recording);
     if (parts.isEmpty()) {
         if (!m_entries.contains(key)) return;
         m_entries.remove(key);
     } else {
-        m_entries.insert(key, QJsonObject{{"parts", QJsonArray::fromVariantList(parts)}, {"saved", saved}, {"duration", duration},
+        m_entries.insert(key, QJsonObject{{"parts", QJsonArray::fromVariantList(parts)}, {"saved", saved}, {"duration", duration}, {"made", madeAt(recording)},
                                           {"at", QDateTime::currentSecsSinceEpoch()}});
     }
     while (m_entries.size() > MaxEntries) { // the oldest goes
@@ -50,6 +74,7 @@ void CutMarks::keep(const QString &recording, double duration, const QVariantLis
         }
         m_entries.remove(oldest);
     }
+    if (!m_read) return; // still locked: here in memory, written with the next change
     QDir().mkpath(QFileInfo(m_path).absolutePath());
     QSaveFile file(m_path); // a temporary file, then a rename: a power cut keeps the old one
     if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(QJsonObject{{"schema", 1}, {"entries", m_entries}}).toJson(QJsonDocument::Compact)) < 0

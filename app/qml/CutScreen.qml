@@ -51,8 +51,10 @@ Item {
     // --- the marks
     function ranges() { return JSON.stringify(parts.map(p => [p.start, p.end])) }
     function snapshot() { return JSON.stringify([parts, current]) }
-    function keep() { CutMarks.keep(ui.cutPath, duration, parts, savedAs !== "" && savedAs === ranges()) }
+    property bool own: false // the clip that is ready at the start is nobody's work yet: not kept, and nothing is written over
+    function keep() { if (own) CutMarks.keep(ui.cutPath, duration, parts, savedAs !== "" && savedAs === ranges()) }
     function change(edit) { // one step to undo
+        own = true
         history = history.concat([snapshot()]).slice(-200)
         undone = []
         removed = ""
@@ -219,9 +221,11 @@ Item {
 
     // --- opening and leaving
     property bool wasPaused: true
+    property var loop: [] // the A-B loop's ends, given back when this closes
     property var trackOff: [] // the tracks left out of the clips: for this visit only, so none goes missing unnoticed later
     Component.onCompleted: {
         wasPaused = ui.paused
+        loop = [ui.loopA, ui.loopB]
         mpv.observeProperty("eof-reached")
         // The clip's end may be the recording's: neither the next video nor a loop while cutting.
         mpv.setProperty("keep-open", "always")
@@ -233,14 +237,14 @@ Item {
         const marks = CutMarks.marks(ui.cutPath, duration)
         if (marks.parts) {
             parts = JSON.parse(JSON.stringify(marks.parts)) // our own objects: what C++ hands out is copied on every read
-            touched = true
+            touched = own = true
             if (marks.saved) savedAs = ranges()
             const here = parts.findIndex(p => at >= p.start && at <= p.end)
             current = Math.max(0, here)
         } else {
-            add(at - 5, at + 5)
-            history = []
-            go(Math.min(at + 5, duration)) // the moment they came for stays in sight
+            own = false
+            setParts([{start: Math.max(0, at - 5), end: Math.min(duration, at + 5), name: freshName()}], null)
+            go(at) // the moment they came for stays in sight
         }
         viewFrom = 0
         viewTo = duration
@@ -249,10 +253,11 @@ Item {
     }
     Component.onDestruction: {
         for (const name of ["keep-open", "loop-file"]) if (window.appliedOptions[name] !== undefined) mpv.setProperty(name, window.appliedOptions[name])
+        if ((mpv.observed("path") || "") === ui.cutPath) ["ab-loop-a", "ab-loop-b"].forEach((name, i) => { if (loop[i] >= 0) mpv.setProperty(name, String(loop[i])) })
         if (!wasPaused) mpv.setProperty("pause", false)
     }
     function leave() {
-        if (parts.length > 0 && savedAs !== ranges()) window.showToast(strings.cut_kept, 4000)
+        if (own && parts.length > 0 && savedAs !== ranges()) window.showToast(strings.cut_kept, 4000)
         ui.cutOpen = false
     }
     // The top thing closes first.
@@ -307,7 +312,9 @@ Item {
 
     MouseArea { // the picture: a click plays the clip or pauses it, or closes a menu
         anchors.fill: parent
-        onClicked: {
+        acceptedButtons: Qt.LeftButton | Qt.RightButton // the player's right-click menu would open underneath
+        onClicked: mouse => {
+            if (mouse.button === Qt.RightButton) return
             const menu = cutter.popup !== ""
             cutter.act(() => { if (!menu) cutter.togglePlay() })
         }
@@ -739,6 +746,7 @@ Item {
                             strip.fine = false
                             if (cutter.snapshot() !== before) {
                                 cutter.touched = true
+                                cutter.own = true
                                 cutter.history = cutter.history.concat([before]).slice(-200)
                                 cutter.undone = []
                                 cutter.setParts(cutter.parts.slice(), cutter.part)

@@ -7,6 +7,7 @@
 #include <QRegularExpression>
 #include <QStorageInfo>
 #include <mpv/client.h>
+#include <thread>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -53,9 +54,16 @@ double number(mpv_handle *mpv, const char *name)
 }
 } // namespace
 
-CutSaver::CutSaver(QObject *parent) : QObject(parent) {}
+CutSaver::CutSaver(QObject *parent) : QObject(parent) { m_reader->saver = this; }
 
-CutSaver::~CutSaver() { cancel(); }
+CutSaver::~CutSaver()
+{
+    {
+        const std::lock_guard guard(m_reader->lock);
+        m_reader->saver = nullptr;
+    }
+    cancel();
+}
 
 QString CutSaver::typeFor(const QString &file)
 {
@@ -97,6 +105,32 @@ QVariantMap CutSaver::folderState(const QString &folder)
     // Tried, not asked: Windows' answer about rights is often wrong.
     const bool ok = QFileInfo(folder).isDir() && QTemporaryDir(QDir(folder).filePath(TemporaryName + "XXXXXX")).isValid();
     return {{"ok", ok}, {"free", ok ? double(QStorageInfo(folder).bytesAvailable()) : 0.0}};
+}
+
+void CutSaver::lookAt(const QString &folder, const QStringList &names, const QString &type)
+{
+    if (m_looking.contains(folder)) {
+        m_asked[folder] = {names, type};
+        return;
+    }
+    m_looking.append(folder);
+    std::thread([reader = m_reader, folder, names, type] {
+        QVariantMap state = folderState(folder);
+        state["names"] = names;
+        state["given"] = state.value("ok").toBool() ? freeNames(folder, names, type) : names;
+        const std::lock_guard guard(reader->lock);
+        if (!reader->saver) return;
+        QMetaObject::invokeMethod(reader->saver, [saver = reader->saver, folder, state] {
+            saver->m_looking.removeAll(folder);
+            if (saver->m_folders.value(folder).toMap() != state) {
+                saver->m_folders[folder] = state;
+                emit saver->foldersChanged();
+            }
+            if (!saver->m_asked.contains(folder)) return;
+            const auto [names, type] = saver->m_asked.take(folder);
+            saver->lookAt(folder, names, type);
+        }, Qt::QueuedConnection);
+    }).detach();
 }
 
 double CutSaver::fileSize(const QString &file) { return double(QFileInfo(file).size()); }

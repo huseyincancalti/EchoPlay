@@ -193,14 +193,14 @@ void PlayerSettings::setFirstRunHintDone(bool done)
     emit changed();
 }
 
-bool PlayerSettings::cutMixed() const { return m_state->cutMixed(); }
+QVariantMap PlayerSettings::cut() const { return m_state->cut(); }
 
-void PlayerSettings::setCutMixed(bool on)
+void PlayerSettings::setCut(const QString &name, const QVariant &value)
 {
-    if (on == cutMixed()) return;
-    m_state->setCutMixed(on);
-    emit changed();
+    if (m_state->setCut(name, value)) emit changed();
 }
+
+QString PlayerSettings::desktopFolder() { return QStandardPaths::writableLocation(QStandardPaths::DesktopLocation); }
 
 bool PlayerSettings::clickPauses() const { return m_state->clickPauses(); }
 

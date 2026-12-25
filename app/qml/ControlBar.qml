@@ -41,8 +41,6 @@ GlassPanel {
         hasVideo: bar.ui.hasVideo
         loopA: bar.ui.loopA
         loopB: bar.ui.loopB
-        cutParts: bar.ui.cutParts
-        cutStart: bar.ui.cutStart
         chapters: bar.ui.chapterList
         bounds: bar.parent
         onSeekRequested: (seconds, exact) => bar.ui.seekTo(seconds, exact)
@@ -127,6 +125,23 @@ GlassPanel {
         y: 35
         height: 44
         spacing: 2
+        TextButton { // clips out of this recording; says when some are marked already
+            objectName: "cutButton"
+            readonly property int marked: (bar.ui.cutMarks.parts || []).length
+            anchors.verticalCenter: parent.verticalCenter
+            visible: bar.ui.canCut
+            width: text === "" ? 44 : implicitWidth
+            radius: height / 2
+            style: "plain"
+            icon: "content_cut"
+            iconSize: 20
+            text: bar.width < 960 ? "" : label
+            Accessible.name: label
+            readonly property string label: marked === 0 ? I18n.strings.cut_title
+                             : (bar.ui.cutMarks.saved ? I18n.strings.cut_button_saved : I18n.strings.cut_button_marked).arg(marked)
+            onClicked: bar.ui.openCut()
+        }
+        Item { width: 4; height: 1 }
         Item { // the mixer chip: the reason EchoPlay exists, always in sight
             id: chip
             objectName: "mixerChip"

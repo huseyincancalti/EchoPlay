@@ -31,6 +31,7 @@ add_executable(setup_on_close setup_on_close.cpp ../src/SetupLock.h ../src/Setup
 target_include_directories(setup_on_close PRIVATE ../src)
 target_link_libraries(setup_on_close PRIVATE Qt6::Core)
 echoplay_test(resumestore ../src/ResumeStore.h ../src/ResumeStore.cpp)
+echoplay_test(cutmarks ../src/CutMarks.h ../src/CutMarks.cpp ../src/ResumeStore.h ../src/ResumeStore.cpp)
 echoplay_test(mediafiles ../src/MediaFiles.h ../src/MediaFiles.cpp)
 target_compile_definitions(tst_mediafiles PRIVATE ECHOPLAY_INSTALLER_ISS="${CMAKE_SOURCE_DIR}/../installer/windows/v2/EchoPlay.iss")
 echoplay_test(errorreport ../src/ErrorReport.h ../src/ErrorReport.cpp)
@@ -81,12 +82,11 @@ target_compile_definitions(tst_clipinfo PRIVATE ECHOPLAY_CLIPINFO_TWO="${CLIPINF
                            ECHOPLAY_CLIPINFO_VIDEO="${CLIPINFO_VIDEO}" ECHOPLAY_CLIPINFO_AUDIO="${CLIPINFO_AUDIO}")
 set_tests_properties(clipinfo PROPERTIES FIXTURES_REQUIRED "clipinfo-clips;${HDR_TESTS}")
 
-# CutSaver saves parts of the two-track clip; ffprobe and ffmpeg read the result back.
+# CutSaver saves parts of a clip the test makes; ffprobe and ffmpeg read the result back.
 find_program(FFPROBE ffprobe REQUIRED)
 echoplay_test(cutsaver ../src/CutSaver.h ../src/CutSaver.cpp ../src/Mp4TrackNames.h ../src/Mp4TrackNames.cpp)
 target_link_libraries(tst_cutsaver PRIVATE Qt6::Quick libmpv)
-target_compile_definitions(tst_cutsaver PRIVATE ECHOPLAY_CLIPINFO_TWO="${CLIPINFO_TWO}" ECHOPLAY_FFPROBE="${FFPROBE}" ECHOPLAY_FFMPEG="${FFMPEG}")
-set_tests_properties(cutsaver PROPERTIES FIXTURES_REQUIRED clipinfo-clips)
+target_compile_definitions(tst_cutsaver PRIVATE ECHOPLAY_FFPROBE="${FFPROBE}" ECHOPLAY_FFMPEG="${FFMPEG}")
 
 echoplay_test(thumbnailer ../src/Thumbnailer.h ../src/Thumbnailer.cpp)
 target_link_libraries(tst_thumbnailer PRIVATE Qt6::Quick libmpv)
@@ -108,6 +108,11 @@ echoplay_test(silencecheck ../src/SilenceCheck.h ../src/SilenceCheck.cpp)
 target_link_libraries(tst_silencecheck PRIVATE libmpv)
 target_compile_definitions(tst_silencecheck PRIVATE ECHOPLAY_SILENCE_CLIP="${SILENCE_CLIP}")
 set_tests_properties(silencecheck PROPERTIES FIXTURES_REQUIRED silencecheck-clip)
+
+echoplay_test(cutstrips ../src/FilmStrip.h ../src/FilmStrip.cpp ../src/SoundWave.h ../src/SoundWave.cpp ../src/Thumbnailer.h ../src/Thumbnailer.cpp)
+target_link_libraries(tst_cutstrips PRIVATE Qt6::Quick libmpv)
+target_compile_definitions(tst_cutstrips PRIVATE ECHOPLAY_THUMB_CLIP="${THUMB_CLIP}" ECHOPLAY_SILENCE_CLIP="${SILENCE_CLIP}")
+set_tests_properties(cutstrips PROPERTIES FIXTURES_REQUIRED "thumbnailer-clip;silencecheck-clip")
 
 # End-to-end: the real player window on a two-track clip, driven by synthetic keys and clicks. It opens a
 # window, so it is labeled e2e: tools/e2e.sh runs it, tools/check.sh (headless) leaves it out.

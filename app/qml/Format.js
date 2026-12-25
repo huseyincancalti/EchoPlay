@@ -33,3 +33,27 @@ function chip(tracks, strings) {
     if (on.length === tracks.length) return strings.all_tracks.arg(tracks.length)
     return strings.n_of_m.arg(on.length).arg(tracks.length)
 }
+
+// 47.5 -> "0:47.50", with the language's decimal sign: the cut screen's times.
+function exact(seconds, strings) {
+    const hundredths = Math.round(Math.max(0, seconds || 0) * 100)
+    const rest = hundredths % 100
+    return time(Math.floor(hundredths / 100)) + strings.decimal + (rest < 10 ? "0" : "") + rest
+}
+
+// What someone typed for a time, in seconds: "47.5", "0:47,5", "1:02:03". -1: not a time.
+function seconds(text) {
+    const parts = text.trim().replace(",", ".").split(":")
+    if (parts.length > 3 || !parts.every((part, i) => i === parts.length - 1 ? /^\d+(\.\d*)?$/.test(part) : /^\d+$/.test(part))) return -1
+    return parts.reduce((sum, part) => sum * 60 + parseFloat(part), 0)
+}
+
+// "12.8 s", from a minute on "1:24".
+function length(seconds, strings) {
+    return seconds >= 59.95 ? time(Math.round(seconds)) : strings.cut_s.arg(seconds.toFixed(1).replace(".", strings.decimal))
+}
+
+function bytes(count) {
+    return count >= 10 * 1073741824 ? Math.round(count / 1073741824) + " GB" : count >= 1073741824 ? (count / 1073741824).toFixed(1) + " GB"
+           : Math.max(1, Math.round(count / 1048576)) + " MB"
+}

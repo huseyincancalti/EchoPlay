@@ -1,0 +1,696 @@
+import QtQuick
+import EchoPlay
+import "Format.js" as Format
+
+// "Render settings" over the cut screen, then the save itself (CutSaver): how far it is, why it failed and what to do about
+// it, or the finished clips. The marks and the choices stay whatever happens, so trying again is one click.
+Item {
+    id: render
+
+    required property var cut // CutScreen
+    readonly property var glass: Theme.tokens.glass
+    readonly property var strings: I18n.strings
+    readonly property var ui: cut.ui
+    readonly property var parts: cut.parts
+    readonly property string phase: CutSaver.state // "idle": the settings
+    readonly property var choice: PlayerSettings.cut
+    readonly property bool wide: width >= 860
+
+    // --- what will be written
+    readonly property var tracks: ui.tracks
+    readonly property var kept: tracks.filter(t => !cut.trackOff.includes(t.id))
+    readonly property bool join: choice.join && parts.length > 1
+    readonly property bool mixed: choice.mixed && kept.length > 1
+    readonly property int files: join ? 1 : parts.length
+    readonly property real seconds: parts.reduce((sum, p) => sum + p.end - p.start, 0)
+    readonly property string type: CutSaver.typeFor(ui.cutPath)
+    readonly property string beside: ui.cutPath.replace(/\\/g, "/").replace(/\/[^\/]*$/, "/").replace(/(.)\/$/, "$1").replace(/^([A-Za-z]:)$/, "$1/")
+    readonly property string folder: folderOf(choice.folder)
+    readonly property real perSecond: CutSaver.fileSize(ui.cutPath) / Math.max(0.1, ui.duration)
+    readonly property real size: seconds * perSecond
+    // While it writes there are two copies of it for a moment.
+    readonly property real room: size * 2.1 + 50e6
+    property int look: 0 // raised when the disk may have changed
+    readonly property var disk: look >= 0 && visible ? CutSaver.folderState(folder) : {ok: true, free: 0}
+    property int typing: 0 // raised with every letter of a name
+    readonly property var problems: typing >= 0 ? parts.slice(0, files).map(p => CutSaver.nameProblem(p.name)) : []
+    readonly property var names: typing >= 0 && look >= 0 && visible ? CutSaver.freeNames(folder, parts.slice(0, files).map(p => p.name), type) : []
+    readonly property bool ready: disk.ok && disk.free > room && problems.every(p => p === "")
+    property bool choosing: false // the folder menu
+    property var written: []      // {start, end} of the clips just saved, for their pictures
+
+    function folderOf(value) { return value === "" ? beside : value === "desktop" ? PlayerSettings.desktopFolder() : value }
+    function shownPath(path) { return Qt.platform.os === "windows" ? path.replace(/\//g, "\\") : path }
+    function start() {
+        CutSaver.dismiss()
+        ++look
+        if (!ready) return
+        written = parts.map(p => ({start: p.start, end: p.end}))
+        const ids = kept.map(t => t.id)
+        cut.keep() // the names too
+        CutSaver.save(ui.cutPath, parts, {folder: folder, tracks: ids, mix: mixed ? MixerController.mixOf(ids) : "", join: join})
+    }
+    function toggleTrack(id) { cut.trackOff = cut.trackOff.includes(id) ? cut.trackOff.filter(t => t !== id) : cut.trackOff.concat([id]) }
+    // Here and not in their rows: what these do takes the rows away, and a row's own code ends with it.
+    function chooseFolder(value) {
+        choosing = false
+        PlayerSettings.setCut("folder", value)
+        ++look
+    }
+    function watch(clip) {
+        const window = cut.window
+        cut.wasPaused = false
+        CutSaver.dismiss()
+        window.openPath(clip) // the cut screen closes with its recording
+    }
+    function pickFolder() {
+        choosing = false
+        cut.window.chooser().pickFolder(url => { PlayerSettings.setCut("folder", MediaFiles.localPath(url)); ++render.look })
+    }
+    function closeTop() { // true: something here closed
+        if (choosing) { choosing = false; return true }
+        return false
+    }
+    onVisibleChanged: {
+        choosing = false
+        if (visible) ++look
+    }
+    Timer { running: render.visible && render.phase === "idle"; interval: 2000; repeat: true; onTriggered: ++render.look } // a disk filled or unplugged meanwhile
+    Connections {
+        target: CutSaver
+        function onStateChanged() {
+            if (CutSaver.state !== "done") return
+            render.cut.savedAs = render.cut.ranges()
+            render.cut.keep()
+        }
+    }
+
+    Rectangle { // the cut screen behind it
+        anchors.fill: parent
+        color: Qt.alpha(render.glass.fill, 0.78)
+        MouseArea { anchors.fill: parent; hoverEnabled: true; onClicked: render.choosing = false; onWheel: wheel => wheel.accepted = true }
+    }
+
+    component Dialog: Rectangle {
+        anchors.centerIn: parent
+        radius: Theme.tokens.radius.xl
+        color: Qt.tint(render.glass.fill, Qt.alpha(render.glass.text, 0.05))
+        border.width: 1
+        border.color: render.glass.border
+        clip: true
+        MouseArea { anchors.fill: parent; onClicked: { render.choosing = false; render.forceActiveFocus() } }
+    }
+    component Heading: Label {
+        color: render.glass.text
+        font.pixelSize: Theme.tokens.type.label
+        font.weight: Font.Bold
+    }
+    component Muted: Label { color: render.glass.textMuted; wrapMode: Text.WordWrap }
+    component Warning: Label { color: render.glass.warning; wrapMode: Text.WordWrap; font.pixelSize: Theme.tokens.type.small; font.weight: Font.Medium }
+    component Foot: Rectangle {
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: 1
+        height: 64
+        color: render.glass.fill
+        bottomLeftRadius: Theme.tokens.radius.xl - 1
+        bottomRightRadius: Theme.tokens.radius.xl - 1
+    }
+    component Picture: Rectangle { // a moment of the recording
+        property real at
+        property int rank
+        width: 104
+        height: 58
+        radius: 8
+        color: "black"
+        clip: true
+        FilmStrip { visible: render.ui.hasVideo; anchors.fill: parent; frames: render.cut.film; from: parent.at; to: parent.at + 1; rank: parent.rank }
+        Icon { visible: !render.ui.hasVideo; anchors.centerIn: parent; name: "graphic_eq"; size: 28; color: render.glass.textMuted }
+    }
+
+    // --- the settings
+    Dialog {
+        id: settings
+        objectName: "cutSettings"
+        visible: render.phase === "idle"
+        width: Math.min(1040, render.width - 24)
+        height: Math.min(render.height - 16, head.height + body.contentHeight + 24 + 64)
+
+        Item {
+            id: head
+            width: parent.width
+            height: 60
+            Heading { x: 22; anchors.verticalCenter: parent.verticalCenter; text: render.strings.cut_render; font.pixelSize: Theme.tokens.type.heading }
+            Row {
+                anchors.right: parent.right
+                anchors.rightMargin: 22
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+                TextButton {
+                    objectName: "cutDefaults"
+                    visible: render.choice.join || render.choice.mixed || render.choice.folder !== ""
+                    style: "plain"
+                    icon: "restart_alt"
+                    text: render.strings.cut_defaults
+                    onClicked: { for (const [name, value] of [["join", false], ["mixed", false], ["folder", ""]]) PlayerSettings.setCut(name, value) }
+                }
+                Muted { visible: settings.width >= 720; anchors.verticalCenter: parent.verticalCenter; text: render.strings.cut_remembered }
+            }
+        }
+        Flickable {
+            id: body
+            y: head.height
+            width: parent.width
+            height: parent.height - y - 64
+            contentHeight: render.wide ? Math.max(nameColumn.height, choiceColumn.height) : nameColumn.height + 20 + choiceColumn.height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+            MouseArea { width: parent.width; height: Math.max(body.height, body.contentHeight); onClicked: { render.choosing = false; render.forceActiveFocus() } }
+
+            Column {
+                id: nameColumn
+                x: 22
+                width: render.wide ? (settings.width - 72) * 0.46 : settings.width - 44
+                spacing: 10
+                Heading { text: render.files > 1 ? render.strings.cut_names : render.strings.cut_name }
+                Repeater {
+                    model: render.parts.length
+                    Row {
+                        id: clip
+                        required property int index
+                        readonly property var part: render.parts[index] || {start: 0, end: 0, name: ""}
+                        readonly property bool named: index < render.files
+                        readonly property string problem: render.problems[index] || ""
+                        readonly property string given: render.names[index] || ""
+                        width: nameColumn.width
+                        spacing: 12
+                        Picture { at: clip.part.start; rank: 2 + clip.index }
+                        Column {
+                            width: parent.width - 116
+                            spacing: 3
+                            Rectangle {
+                                visible: clip.named
+                                width: parent.width
+                                height: 34
+                                radius: 9
+                                color: render.glass.controlSubtle
+                                border.width: nameInput.activeFocus ? 2 : 1
+                                border.color: clip.problem ? render.glass.warning : nameInput.activeFocus ? Theme.accent : render.glass.border
+                                Icon { x: 9; anchors.verticalCenter: parent.verticalCenter; name: "edit"; size: 17; color: render.glass.textMuted }
+                                TextInput {
+                                    id: nameInput
+                                    objectName: "cutName-" + clip.index
+                                    x: 33
+                                    width: parent.width - x - suffix.width - 16
+                                    height: parent.height
+                                    verticalAlignment: TextInput.AlignVCenter
+                                    clip: true
+                                    color: render.glass.text
+                                    selectionColor: Theme.accent
+                                    selectedTextColor: Theme.onAccent
+                                    selectByMouse: true
+                                    activeFocusOnTab: true
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.tokens.type.body
+                                    font.weight: Font.DemiBold
+                                    Accessible.role: Accessible.EditableText
+                                    Accessible.name: render.strings.cut_name
+                                    text: clip.part.name
+                                    onTextEdited: {
+                                        render.parts[clip.index].name = text // not a new array: this field would lose the cursor
+                                        ++render.typing
+                                    }
+                                    onActiveFocusChanged: { if (activeFocus) { render.choosing = false; selectAll() } else render.cut.keep() }
+                                    Keys.onReturnPressed: render.forceActiveFocus()
+                                    Keys.onEnterPressed: render.forceActiveFocus()
+                                }
+                                Muted { id: suffix; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: render.type }
+                            }
+                            Heading { visible: !clip.named; text: render.strings.cut_nth.arg(clip.index + 1) }
+                            Muted {
+                                width: parent.width
+                                text: Format.exact(clip.part.start, render.strings) + " – " + Format.exact(clip.part.end, render.strings) + ", " + Format.length(clip.part.end - clip.part.start, render.strings)
+                                font.pixelSize: Theme.tokens.type.small
+                                font.features: {"tnum": 1}
+                            }
+                            Warning {
+                                objectName: "cutNameNote-" + clip.index
+                                visible: text !== ""
+                                width: parent.width
+                                text: {
+                                    if (!clip.named || render.typing < 0) return "" // typing: the name changes in place
+                                    if (clip.problem === "empty") return render.strings.cut_name_empty
+                                    if (clip.problem === "long") return render.strings.cut_name_long
+                                    if (clip.problem) return render.strings.cut_name_signs.arg("\\ / : * ? \" < > |")
+                                    return clip.given !== "" && clip.given !== clip.part.name.trim() ? render.strings.cut_name_taken.arg(clip.given) : ""
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Column {
+                id: choiceColumn
+                x: render.wide ? nameColumn.x + nameColumn.width + 28 : 22
+                y: render.wide ? 0 : nameColumn.height + 20
+                width: render.wide ? settings.width - x - 22 : settings.width - 44
+                spacing: 16
+
+                Column {
+                    visible: render.parts.length > 1
+                    width: parent.width
+                    spacing: 7
+                    Heading { text: render.strings.cut_how }
+                    Row {
+                        width: parent.width
+                        spacing: 8
+                        CutChoice {
+                            objectName: "cutApart"
+                            width: (parent.width - 8) / 2
+                            height: Math.max(implicitHeight, together.implicitHeight)
+                            bars: render.parts.length
+                            chosen: !render.choice.join
+                            title: render.strings.cut_apart.arg(render.parts.length)
+                            note: render.strings.cut_apart_note
+                            onClicked: PlayerSettings.setCut("join", false)
+                        }
+                        CutChoice {
+                            id: together
+                            objectName: "cutTogether"
+                            width: (parent.width - 8) / 2
+                            seams: true
+                            chosen: render.choice.join
+                            title: render.strings.cut_together
+                            note: render.strings.cut_together_note
+                            onClicked: PlayerSettings.setCut("join", true)
+                        }
+                    }
+                }
+                Column {
+                    width: parent.width
+                    spacing: 7
+                    Item {
+                        width: parent.width
+                        height: 22
+                        Heading {
+                            id: soundHeading
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: render.tracks.length === 0 ? render.strings.cut_sounds : render.tracks.length === 1 ? render.strings.cut_sound_one : render.strings.cut_sound_which
+                        }
+                        Muted {
+                            visible: render.tracks.length > 1
+                            x: soundHeading.width + 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            wrapMode: Text.NoWrap
+                            width: Math.min(implicitWidth, parent.width - x - allNone.width - 8)
+                            text: render.strings.n_of_m.arg(render.kept.length).arg(render.tracks.length)
+                        }
+                        Row {
+                            id: allNone
+                            visible: render.tracks.length > 2
+                            width: visible ? implicitWidth : 0
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 4
+                            TextButton { objectName: "cutAllTracks"; implicitHeight: 26; padding: 9; fontSize: Theme.tokens.type.small; text: render.strings.cut_all; onClicked: render.cut.trackOff = [] }
+                            TextButton { objectName: "cutNoTracks"; implicitHeight: 26; padding: 9; fontSize: Theme.tokens.type.small; text: render.strings.cut_none; onClicked: render.cut.trackOff = render.tracks.map(t => t.id) }
+                        }
+                    }
+                    Muted { visible: render.tracks.length === 0; width: parent.width; text: render.strings.cut_sound_empty }
+                    GridView {
+                        id: trackGrid
+                        visible: render.tracks.length > 0
+                        width: parent.width + 8
+                        height: visible ? Math.min(contentHeight, 4.5 * cellHeight) : 0
+                        cellWidth: width / (render.tracks.length > 1 && width > 380 ? 2 : 1)
+                        cellHeight: 44
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        interactive: contentHeight > height
+                        model: render.tracks.length
+                        delegate: Item {
+                            id: track
+                            required property int index
+                            readonly property var info: render.tracks[index] || {id: 0, name: ""}
+                            readonly property bool on: !render.cut.trackOff.includes(info.id)
+                            objectName: "cutTrack-" + index
+                            width: trackGrid.cellWidth
+                            height: trackGrid.cellHeight
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.CheckBox
+                            Accessible.name: trackName.text
+                            Accessible.checked: on
+                            Keys.onReturnPressed: render.toggleTrack(info.id)
+                            Rectangle {
+                                id: trackBox
+                                width: parent.width - 8
+                                height: 36
+                                radius: 10
+                                color: Qt.alpha(render.glass.text, trackMouse.containsMouse ? 0.16 : track.on ? 0.10 : 0.05)
+                                CheckMark { x: 10; anchors.verticalCenter: parent.verticalCenter; on: track.on }
+                                Label {
+                                    id: trackName
+                                    x: 40
+                                    width: parent.width - x - (silent.visible ? silent.width + 18 : 10)
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: Format.trackName(track.info, render.strings)
+                                    color: track.on ? render.glass.text : render.glass.textMuted
+                                    font.weight: Font.DemiBold
+                                }
+                                Muted { id: silent; visible: SilenceCheck.silent.includes(track.info.id); anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: render.strings.cut_silent; font.pixelSize: Theme.tokens.type.small }
+                                FocusRing { target: track; targetRadius: 10 }
+                            }
+                            MouseArea { id: trackMouse; anchors.fill: trackBox; hoverEnabled: true; onClicked: render.toggleTrack(track.info.id) }
+                        }
+                    }
+                    Warning { visible: render.tracks.length > 0 && render.kept.length === 0; width: parent.width; text: render.strings.cut_sound_none }
+                }
+                Column {
+                    visible: render.kept.length > 1
+                    width: parent.width
+                    spacing: 7
+                    Heading { text: render.strings.cut_sound_how }
+                    Row {
+                        width: parent.width
+                        spacing: 8
+                        CutChoice {
+                            id: separate
+                            objectName: "cutSeparate"
+                            width: (parent.width - 8) / 2
+                            height: Math.max(implicitHeight, oneSound.implicitHeight)
+                            stacked: true
+                            bars: render.kept.length
+                            chosen: !render.choice.mixed
+                            title: render.strings.cut_separate.arg(render.kept.length)
+                            note: render.strings.cut_separate_note.arg(render.kept.length > 0 ? Format.trackName(render.kept[0], render.strings) : "")
+                            onClicked: PlayerSettings.setCut("mixed", false)
+                        }
+                        CutChoice {
+                            id: oneSound
+                            objectName: "cutMixed"
+                            width: (parent.width - 8) / 2
+                            height: Math.max(implicitHeight, separate.implicitHeight)
+                            stacked: true
+                            chosen: render.choice.mixed
+                            title: render.strings.cut_mixed
+                            note: render.strings.cut_mixed_note
+                            onClicked: PlayerSettings.setCut("mixed", true)
+                        }
+                    }
+                }
+                Column {
+                    width: parent.width
+                    spacing: 7
+                    Heading { text: render.strings.cut_where }
+                    Rectangle {
+                        id: folderBox
+                        width: parent.width
+                        height: 48
+                        radius: 11
+                        color: render.glass.control
+                        Icon { x: 13; anchors.verticalCenter: parent.verticalCenter; name: "folder"; filled: true; size: 21; color: render.glass.text }
+                        Label {
+                            objectName: "cutFolder"
+                            x: 44
+                            width: parent.width - x - changeFolder.width - 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            elide: Text.ElideMiddle
+                            text: render.shownPath(render.folder)
+                            color: render.glass.text
+                        }
+                        TextButton {
+                            id: changeFolder
+                            objectName: "cutChange"
+                            anchors.right: parent.right
+                            anchors.rightMargin: 6
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: render.strings.cut_change
+                            onClicked: { render.forceActiveFocus(); render.choosing = !render.choosing }
+                        }
+                    }
+                    Muted { visible: !CutSaver.exactStart(render.ui.cutPath); width: parent.width; text: render.strings.cut_early; font.pixelSize: Theme.tokens.type.small }
+                }
+            }
+        }
+        Foot {
+            TextButton {
+                id: backButton
+                objectName: "cutSettingsBack"
+                x: 12
+                anchors.verticalCenter: parent.verticalCenter
+                style: "plain"
+                icon: "arrow_back"
+                iconSize: 20
+                text: settings.width < 700 ? "" : render.strings.cut_edit
+                Accessible.name: render.strings.cut_edit
+                onClicked: render.cut.back()
+            }
+            Label {
+                objectName: "cutRoom"
+                readonly property bool bad: !render.disk.ok || render.disk.free <= render.room
+                anchors.right: goButton.left
+                anchors.rightMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, goButton.x - backButton.x - backButton.width - 22)
+                height: parent.height
+                verticalAlignment: Text.AlignVCenter
+                horizontalAlignment: Text.AlignRight
+                wrapMode: Text.WordWrap
+                maximumLineCount: 3
+                font.pixelSize: Theme.tokens.type.small
+                color: bad ? render.glass.warning : render.glass.textMuted
+                text: !render.disk.ok ? render.strings.cut_no_folder
+                      : bad ? render.strings.cut_no_room.arg(Format.bytes(render.room)).arg(Format.bytes(render.disk.free))
+                      : render.strings.cut_room.arg(Format.bytes(render.size)).arg(Format.bytes(render.disk.free))
+            }
+            TextButton {
+                id: goButton
+                objectName: "cutGo"
+                anchors.right: parent.right
+                anchors.rightMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                implicitHeight: 40
+                style: "primary"
+                opacity: render.ready ? 1 : 0.4
+                text: render.strings.cut_go.arg(render.files)
+                onClicked: { render.forceActiveFocus(); render.start() }
+            }
+        }
+        Rectangle { // where to: over everything, or the body would cut it off
+            objectName: "cutFolderMenu"
+            visible: render.choosing
+            readonly property point at: visible && body.contentY + settings.height + choiceColumn.height + body.width >= 0 ? folderBox.mapToItem(settings, 0, 0) : Qt.point(0, 0)
+            x: at.x + folderBox.width - width
+            y: Math.max(8, at.y - height - 6)
+            width: Math.min(380, folderBox.width)
+            height: folderRows.height + 12
+            radius: 14
+            color: render.cut.raised
+            border.width: 1
+            border.color: render.glass.border
+            MouseArea { anchors.fill: parent }
+            Column {
+                id: folderRows
+                x: 6
+                y: 6
+                width: parent.width - 12
+                Repeater {
+                    model: {
+                        const list = [{value: "", icon: "video_file", text: render.strings.cut_beside}, {value: "desktop", icon: "desktop_windows", text: render.strings.cut_desktop}]
+                        if (render.choice.folder !== "" && render.choice.folder !== "desktop") list.push({value: render.choice.folder, icon: "folder", text: render.shownPath(render.choice.folder)})
+                        return list.concat([{value: null, icon: "folder_open", text: render.strings.cut_other}])
+                    }
+                    Item {
+                        id: folderRow
+                        required property var modelData
+                        required property int index
+                        readonly property var state_: render.choosing && modelData.value !== null ? CutSaver.folderState(render.folderOf(modelData.value)) : null
+                        objectName: "cutFolderRow-" + index
+                        width: folderRows.width
+                        height: 42
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.MenuItem
+                        Accessible.name: modelData.text
+                        Keys.onReturnPressed: choose()
+                        function choose() {
+                            if (modelData.value === null) { render.pickFolder(); return }
+                            render.chooseFolder(modelData.value)
+                        }
+                        Rectangle { anchors.fill: parent; radius: 10; color: render.glass.control; opacity: folderMouse.containsMouse ? 1 : 0 }
+                        FocusRing { target: folderRow; targetRadius: 10 }
+                        Icon { x: 11; anchors.verticalCenter: parent.verticalCenter; name: folderRow.modelData.value === render.choice.folder ? "check" : folderRow.modelData.icon; size: 21; color: render.glass.textMuted }
+                        Label { x: 42; width: parent.width - x - freeText.width - 20; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideMiddle; text: folderRow.modelData.text; color: render.glass.text; font.weight: Font.DemiBold }
+                        Muted { id: freeText; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: Theme.tokens.type.small; text: !folderRow.state_ ? "" : folderRow.state_.ok ? render.strings.cut_free.arg(Format.bytes(folderRow.state_.free)) : render.strings.cut_unreachable }
+                        MouseArea { id: folderMouse; anchors.fill: parent; hoverEnabled: true; onClicked: folderRow.choose() }
+                    }
+                }
+            }
+        }
+    }
+
+    // --- writing
+    Dialog {
+        objectName: "cutSaving"
+        visible: render.phase === "saving"
+        width: Math.min(560, render.width - 24)
+        height: savingColumn.height + 40 + 64
+        Column {
+            id: savingColumn
+            x: 22
+            y: 20
+            width: parent.width - 44
+            spacing: 16
+            Heading { width: parent.width; text: render.strings.cut_saving; font.pixelSize: Theme.tokens.type.heading }
+            Rectangle {
+                width: parent.width
+                height: 6
+                radius: 3
+                color: render.glass.track
+                Rectangle {
+                    width: parent.width * CutSaver.progress
+                    height: parent.height
+                    radius: 3
+                    color: Theme.accent
+                    Behavior on width { NumberAnimation { duration: 150 } }
+                }
+            }
+            Muted { width: parent.width; text: render.strings.cut_only_read }
+        }
+        Foot {
+            TextButton {
+                objectName: "cutStop"
+                anchors.right: parent.right
+                anchors.rightMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                text: render.strings.cut_stop
+                onClicked: { CutSaver.cancel(); render.cut.window.showToast(render.strings.cut_stopped, 4000) }
+            }
+        }
+    }
+
+    // --- it failed
+    Dialog {
+        objectName: "cutFailed"
+        visible: render.phase === "failed"
+        width: Math.min(660, render.width - 24)
+        height: failedColumn.height + 40 + failedFoot.height
+        Column {
+            id: failedColumn
+            x: 22
+            y: 20
+            width: parent.width - 44
+            spacing: 12
+            Row {
+                spacing: 10
+                Icon { name: "warning"; filled: true; size: 28; color: render.glass.warning }
+                Heading { anchors.verticalCenter: parent.verticalCenter; text: render.strings.cut_failed; font.pixelSize: Theme.tokens.type.heading }
+            }
+            Label {
+                objectName: "cutWhy"
+                width: parent.width
+                wrapMode: Text.WordWrap
+                color: render.glass.text
+                text: CutSaver.problem === "folder" ? render.strings.cut_why_folder.arg(render.shownPath(render.folder))
+                      : CutSaver.problem === "full" ? render.strings.cut_why_full.arg(render.shownPath(render.folder))
+                      : CutSaver.problem === "source" ? render.strings.cut_why_source : render.strings.cut_why_other.arg(CutSaver.error)
+            }
+            Muted { width: parent.width; text: render.strings.cut_safe }
+        }
+        Foot {
+            id: failedFoot
+            height: failedButtons.height + 28
+            Flow {
+                id: failedButtons
+                x: 14
+                y: 14
+                width: parent.width - 28
+                spacing: 8
+                layoutDirection: Qt.RightToLeft
+                TextButton { objectName: "cutOtherFolder"; implicitHeight: 40; style: CutSaver.problem === "source" || CutSaver.problem === "other" ? "control" : "primary"; text: render.strings.cut_other; onClicked: { CutSaver.dismiss(); render.pickFolder() } }
+                TextButton { objectName: "cutRetry"; implicitHeight: 40; style: CutSaver.problem === "source" || CutSaver.problem === "other" ? "primary" : "control"; icon: "refresh"; text: render.strings.cut_retry; onClicked: render.start() }
+                TextButton { objectName: "cutFailedBack"; implicitHeight: 40; style: "plain"; icon: "arrow_back"; text: render.strings.cut_edit; onClicked: render.cut.back() }
+            }
+        }
+    }
+
+    // --- done
+    Dialog {
+        objectName: "cutDone"
+        visible: render.phase === "done"
+        width: Math.min(760, render.width - 24)
+        height: Math.min(render.height - 16, 64 + doneList.contentHeight + doneNote.height + 24 + 64)
+        Row {
+            x: 22
+            y: 18
+            spacing: 10
+            Icon { name: "check_circle"; filled: true; size: 28; color: render.glass.success }
+            Heading { anchors.verticalCenter: parent.verticalCenter; text: render.strings.cut_saved.arg(CutSaver.outputs.length); font.pixelSize: Theme.tokens.type.heading }
+        }
+        ListView {
+            id: doneList
+            x: 22
+            y: 60
+            width: parent.width - 44
+            height: parent.height - y - doneNote.height - 20 - 64
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+            model: render.phase === "done" ? CutSaver.outputs : []
+            delegate: Item {
+                id: made
+                required property string modelData
+                required property int index
+                readonly property var range: render.written[index] || {start: 0, end: 0}
+                readonly property real length: CutSaver.outputs.length === 1 ? render.written.reduce((sum, p) => sum + p.end - p.start, 0) : range.end - range.start
+                objectName: "cutMade-" + index
+                width: doneList.width
+                height: 68
+                Picture { anchors.verticalCenter: parent.verticalCenter; at: made.range.start; rank: 2 + made.index }
+                Column {
+                    x: 116
+                    width: parent.width - x - watch.width - 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    Label { width: parent.width; elide: Text.ElideMiddle; text: made.modelData.split(/[\\/]/).pop(); color: render.glass.text; font.weight: Font.DemiBold }
+                    Muted { width: parent.width; font.pixelSize: Theme.tokens.type.small; text: Format.length(made.length, render.strings) + ", " + Format.bytes(CutSaver.fileSize(made.modelData)) + ", " + render.strings.cut_checked }
+                }
+                TextButton {
+                    id: watch
+                    objectName: "cutWatch-" + made.index
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "play_arrow"
+                    iconFilled: true
+                    text: render.strings.cut_watch
+                    onClicked: render.watch(made.modelData)
+                }
+            }
+        }
+        Muted { id: doneNote; x: 22; anchors.bottom: doneFoot.top; anchors.bottomMargin: 12; width: parent.width - 44; text: render.strings.cut_untouched; font.pixelSize: Theme.tokens.type.small }
+        Foot {
+            id: doneFoot
+            TextButton {
+                objectName: "cutDoneBack"
+                x: 12
+                anchors.verticalCenter: parent.verticalCenter
+                style: "plain"
+                icon: "arrow_back"
+                iconSize: 20
+                text: render.strings.cut_back
+                onClicked: { CutSaver.dismiss(); render.cut.leave() }
+            }
+            TextButton {
+                objectName: "cutShowInFolder"
+                anchors.right: parent.right
+                anchors.rightMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                implicitHeight: 40
+                style: "primary"
+                icon: "folder_open"
+                text: render.strings.show_in_folder
+                onClicked: MediaFiles.showInFolder(CutSaver.outputs[0])
+            }
+        }
+    }
+}

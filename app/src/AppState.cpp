@@ -169,11 +169,18 @@ void AppState::setFirstRunHintDone(bool done)
     changed();
 }
 
-void AppState::setCutMixed(bool on)
+bool AppState::setCut(const QString &name, const QVariant &value)
 {
-    if (on == m_cutMixed) return;
-    m_cutMixed = on;
+    const auto it = m_cut.find(name);
+    QVariant checked = value;
+    if (it == m_cut.end() || (it->typeId() == QMetaType::Bool) != (value.typeId() == QMetaType::Bool)
+        || (it->typeId() == QMetaType::QString) != (value.typeId() == QMetaType::QString) || !checked.convert(it->metaType()))
+        return false;
+    if (name == "seconds") checked = std::clamp(checked.toInt(), 5, 120);
+    if (*it == checked) return false;
+    *it = checked;
     changed();
+    return true;
 }
 
 void AppState::setClickPauses(bool on)
@@ -348,7 +355,9 @@ void AppState::load()
     if (subtitlePosition >= 0 && subtitlePosition <= SubtitlePositionMax) m_subtitlePosition = subtitlePosition;
 
     m_firstRunHintDone = s.value("first_run_hint_done").toBool();
-    m_cutMixed = s.value("cut_mixed").toBool();
+    const QVariantMap cut = s.value("cut").toObject().toVariantMap();
+    for (auto it = cut.begin(); it != cut.end(); ++it) setCut(it.key(), it.value());
+    m_saveTimer.stop(); // nothing new
     const QJsonObject shortcuts = s.value("shortcuts").toObject();
     for (auto it = shortcuts.begin(); it != shortcuts.end(); ++it)
         if (it.value().isString()) m_shortcuts.insert(it.key(), it.value().toString());
@@ -403,7 +412,7 @@ void AppState::save()
         {"picture", QJsonObject::fromVariantMap(m_picture)},
         {"subtitles", QJsonObject{{"scale", m_subtitleScale}, {"position", m_subtitlePosition}}},
         {"first_run_hint_done", m_firstRunHintDone},
-        {"cut_mixed", m_cutMixed},
+        {"cut", QJsonObject::fromVariantMap(m_cut)},
         {"shortcuts", QJsonObject::fromVariantMap(m_shortcuts)},
         {"screenshots", QJsonObject{{"folder", m_screenshotFolder}, {"custom", m_screenshotCustomPath}}},
         {"appearance", QJsonObject{{"mode", m_themeMode}, {"accent", m_accentColor}, {"bar", m_barStyle},

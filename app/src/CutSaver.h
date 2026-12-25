@@ -1,36 +1,41 @@
 #pragma once
 
 #include <QObject>
-#include <QQmlEngine>
 #include <QPair>
+#include <QQmlEngine>
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QVariantList>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 #include <memory>
 
 struct mpv_handle;
 struct mpv_node;
 
-// Saves parts of a clip as clips of their own, exactly as they were recorded, with every audio track: nothing is encoded
-// again. A second, hidden libmpv reads a part into its cache, on disk so a long part costs no memory, and writes it out from
-// there (mpv's dump-cache). No ffmpeg to ship. Video can only start at a key frame, so a file starts at the last one before
-// the start: up to 0.5 s early in NVIDIA's recordings, a few seconds in some others.
-// With a mix, the clip has one audio track instead: the picture still goes over untouched, only the sound is encoded. Three
-// steps: the part as above, its mix (mpv's encode mode), then both together (an EDL, dumped the same way).
-// The files land next to the source: "<name> 1.05-1.35.mp4". One save at a time. All parts or none: Cancel, closing
-// EchoPlay or an error removes what this save wrote.
+// Saves parts of a recording as clips of their own, exactly as they were recorded: nothing is encoded again, except the
+// sound when several tracks become one. The recording is only read. No ffmpeg to ship: a second, hidden libmpv does each step.
+//   Read      a part into mpv's cache, on disk so a long part costs no memory, and out into a file (mpv's dump-cache)
+//   Together  all parts one after the other in one file (an EDL, dumped the same way)
+//   Mix       the chosen tracks as one (mpv's encode mode)
+//   Join      the untouched picture with that sound (an EDL again)
+//   Look      opens what was written: where its picture starts, how long it is, which tracks it has
+// Video can only start at a key frame, so a written part starts at the last one before the start: up to 0.5 s early in
+// NVIDIA's recordings, a few seconds in some others. In MP4 and MOV an edit list hides those frames: the clip plays from the
+// exact start. Matroska has nothing like it: there the clip starts early (exactStart).
+// Everything is written in a temporary folder inside the chosen one. Only when every clip opened again and holds what it
+// should do they get their names, never one that is taken. All or none: an error, cancel() or closing EchoPlay leaves nothing.
 class CutSaver : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    Q_PROPERTY(QString state READ state NOTIFY stateChanged)       // "idle", "saving", "done", "failed"
+    Q_PROPERTY(QString state READ state NOTIFY stateChanged)         // "idle", "saving", "done", "failed"
     Q_PROPERTY(double progress READ progress NOTIFY progressChanged) // 0..1 while saving
-    Q_PROPERTY(QString file READ file NOTIFY stateChanged)         // the recording the parts come from
-    Q_PROPERTY(QStringList outputs READ outputs NOTIFY stateChanged) // the files written so far, the one being written last
-    Q_PROPERTY(QString error READ error NOTIFY stateChanged)       // mpv's reason after "failed"
+    Q_PROPERTY(QStringList outputs READ outputs NOTIFY stateChanged) // after "done": the clips
+    Q_PROPERTY(QString problem READ problem NOTIFY stateChanged)     // after "failed": "folder", "full", "source" or "other"
+    Q_PROPERTY(QString error READ error NOTIFY stateChanged)         // and mpv's reason
 
 public:
     explicit CutSaver(QObject *parent); // no default: QML would construct the singleton itself
@@ -38,19 +43,28 @@ public:
 
     QString state() const { return m_state; }
     double progress() const { return m_progress; }
-    QString file() const { return m_file; }
     QStringList outputs() const { return m_outputs; }
+    QString problem() const { return m_problem; }
     QString error() const { return m_error; }
 
-    // parts: [{start, end}] in seconds. audioTracks: how many the file itself has. mix: empty, or the lavfi-complex graph that
-    // makes one track of them. False when a save already runs or there is nothing to save.
-    Q_INVOKABLE bool save(const QString &file, const QVariantList &parts, int audioTracks, const QString &mix = {});
+    // parts: [{start, end, name}], seconds and a file name without its type. options: folder; tracks, the audio tracks to keep
+    // (mpv's ids, any number of them); mix, empty or the graph that makes one track of those, counted from 1
+    // (MixerController::mixOf); join, all parts in one clip under the first name. False when a save already runs or there is
+    // nothing to save.
+    Q_INVOKABLE bool save(const QString &file, const QVariantList &parts, const QVariantMap &options);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void dismiss(); // "done" or "failed" back to "idle"
 
-    // "<dir>/<name> 1.05-1.35.mp4", " (2)" and on when that exists. The source's own container where mpv can write it, else
-    // Matroska, which takes every codec. Pure: unit-tested.
-    static QString outputPath(const QString &file, double start, double end);
+    // The clips' type: the recording's own where mpv can write it, else Matroska, which takes every codec.
+    Q_INVOKABLE static QString typeFor(const QString &file);
+    Q_INVOKABLE static bool exactStart(const QString &file) { return typeFor(file) != ".mkv"; }
+    // The names the clips will get in that folder: " (2)" and on for one that is taken, there or earlier in the list.
+    Q_INVOKABLE static QStringList freeNames(const QString &folder, const QStringList &names, const QString &type);
+    // Why a file cannot have that name: "" (it can), "empty", "signs" or "long".
+    Q_INVOKABLE static QString nameProblem(const QString &name);
+    // {ok: a file can be written there, free: bytes}.
+    Q_INVOKABLE static QVariantMap folderState(const QString &folder);
+    Q_INVOKABLE static double fileSize(const QString &file);
 
     static CutSaver *create(QQmlEngine *, QJSEngine *)
     {
@@ -67,30 +81,55 @@ private slots:
     void drainEvents();
 
 private:
-    enum class Step { Read, Mix, Join }; // the part, its mixed sound, both in one file
-    void startPart();
-    void run(Step step);
+    enum class Step { Read, Together, Mix, Join, Look };
+    struct Part
+    {
+        double start = 0, end = 0;
+        QString name;
+    };
+    // A file in the temporary folder.
+    struct Piece
+    {
+        QString path;
+        double fileStart = 0, pictureStart = 0, length = 0; // on its own clock
+        QList<QPair<double, double>> shown;                 // what of it the clip shows
+    };
+
+    void run(Step step, const QString &source);
     void stepDone(const QString &error); // empty: it went well
+    void written();
+    void looked();
     void cacheGrew(const mpv_node &state);
+    void dump();
     void finish(const QString &error); // empty: done
+    bool giveNames();
     void setProgress(double ofStep);
     void stop();
-    void removeOutputs();
-    QString temporary(const char *name) const { return m_cache->filePath(name); }
+    bool exact() const { return m_type != ".mkv"; }
+    QString temporary(const QString &name) const { return m_dir->filePath(name); }
 
     static inline CutSaver *s_instance = nullptr;
     mpv_handle *m_mpv = nullptr;
-    std::unique_ptr<QTemporaryDir> m_cache;
+    std::unique_ptr<QTemporaryDir> m_dir;
     QString m_state = QStringLiteral("idle");
     double m_progress = 0;
-    QString m_file, m_mix, m_error, m_lastLog;
+    QString m_file, m_folder, m_type, m_mix, m_problem, m_error, m_lastLog;
     QStringList m_outputs;
-    QList<QPair<double, double>> m_parts;
+    QList<Part> m_parts;
+    QList<int> m_tracks;
+    bool m_join = false;
+
     int m_part = 0;
-    int m_audioTracks = 0;
+    int m_stepsDone = 0, m_steps = 1;
+    QList<Piece> m_pieces;   // Read, waiting for Together; or the one being worked on
+    QList<Piece> m_clips;    // finished, waiting for their names
     Step m_step = Step::Read;
+    Step m_wrote = Step::Read; // what Look looks at
+    bool m_checking = false;   // Look at a finished clip
     double m_start = 0, m_end = 0; // what this step reads
+    double m_keyFrame = 0;         // where the part really starts in the recording
+    double m_sourceEnd = 0;        // the last second of it, as far as it was read
     QString m_target;              // where it writes
-    bool m_writing = false;        // all of it is read: dump-cache runs
+    bool m_restarted = false, m_cached = false, m_seeking = false;
     bool m_writeFailed = false;    // a full disk, for one: dump-cache itself does not say
 };

@@ -1,8 +1,11 @@
 #include "CutSaver.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
+#include <QStorageInfo>
 #include <mpv/client.h>
 #include <algorithm>
 #include <cmath>
@@ -11,16 +14,10 @@
 #include "Mp4TrackNames.h"
 
 namespace {
-constexpr quint64 DumpReply = 1;
+constexpr quint64 DumpReply = 1, SeekReply = 2;
 constexpr double KeyFrameRoom = 12; // s read before the start, so the key frame before it is in the cache
-
-// 95 s -> "1.35", 3725 s -> "1.02.05": a time in a file name (Windows forbids ':').
-QString nameTime(double seconds)
-{
-    const qint64 s = qint64(std::floor(std::max(0.0, seconds)));
-    const QString ms = QString("%1.%2").arg(s / 60 % 60).arg(s % 60, 2, 10, QChar('0'));
-    return s >= 3600 ? QString("%1.%2").arg(s / 3600).arg(ms.rightJustified(5, '0')) : ms;
-}
+constexpr double EndRoom = 0.5;     // s written after the end where an edit list hides them: B-frames are not in time order
+const QString TemporaryName = QStringLiteral(".echoplay-cut-");
 
 const mpv_node *entry(const mpv_node &map, const char *key)
 {
@@ -41,115 +38,187 @@ bool flag(const mpv_node &map, const char *key)
     const mpv_node *node = entry(map, key);
     return node && node->format == MPV_FORMAT_FLAG && node->u.flag;
 }
+
+// A path in an EDL, whatever signs it has.
+QByteArray quoted(const QString &path)
+{
+    const QByteArray utf8 = path.toUtf8();
+    return '%' + QByteArray::number(utf8.size()) + '%' + utf8;
+}
+
+double number(mpv_handle *mpv, const char *name)
+{
+    double value = 0;
+    return mpv_get_property(mpv, name, MPV_FORMAT_DOUBLE, &value) < 0 ? 0 : value;
+}
 } // namespace
 
 CutSaver::CutSaver(QObject *parent) : QObject(parent) {}
 
 CutSaver::~CutSaver() { cancel(); }
 
-QString CutSaver::outputPath(const QString &file, double start, double end)
+QString CutSaver::typeFor(const QString &file)
 {
-    const QFileInfo source(file);
-    const QString type = source.suffix().toLower();
-    const QString suffix = type == "mp4" || type == "m4v" ? ".mp4" : type == "mov" ? ".mov" : ".mkv";
-    const QString stem = source.dir().filePath(source.completeBaseName() + ' ' + nameTime(start) + '-' + nameTime(end));
-    QString path = stem + suffix;
-    for (int n = 2; QFileInfo::exists(path); ++n) path = QString("%1 (%2)%3").arg(stem).arg(n).arg(suffix);
-    return path;
+    const QString type = QFileInfo(file).suffix().toLower();
+    return type == "mp4" || type == "m4v" ? ".mp4" : type == "mov" ? ".mov" : ".mkv";
 }
 
-bool CutSaver::save(const QString &file, const QVariantList &parts, int audioTracks, const QString &mix)
+QStringList CutSaver::freeNames(const QString &folder, const QStringList &names, const QString &type)
+{
+    QStringList given;
+    for (const QString &wanted : names) {
+        const QString name = wanted.trimmed();
+        QString free = name;
+        for (int n = 2; given.contains(free, Qt::CaseInsensitive) || QFileInfo::exists(QDir(folder).filePath(free + type)); ++n)
+            free = QString("%1 (%2)").arg(name).arg(n);
+        given.append(free);
+    }
+    return given;
+}
+
+QString CutSaver::nameProblem(const QString &name)
+{
+    const QString plain = name.trimmed();
+    if (plain.isEmpty()) return "empty";
+    // Windows' rules everywhere: a clip made on Linux may end up on a Windows disk.
+    static const QRegularExpression signs(R"([\\/:*?"<>|\x00-\x1f]|[. ]$|^\.)");
+    static const QRegularExpression devices("^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\\..*)?$", QRegularExpression::CaseInsensitiveOption);
+    if (signs.match(plain).hasMatch() || devices.match(plain).hasMatch()) return "signs";
+#ifdef Q_OS_WIN
+    const qsizetype size = plain.size();
+#else
+    const qsizetype size = plain.toUtf8().size();
+#endif
+    return size > 240 ? "long" : ""; // of 255, with room for " (12).mp4"
+}
+
+QVariantMap CutSaver::folderState(const QString &folder)
+{
+    // Tried, not asked: Windows' answer about rights is often wrong.
+    const bool ok = QFileInfo(folder).isDir() && QTemporaryDir(QDir(folder).filePath(TemporaryName + "XXXXXX")).isValid();
+    return {{"ok", ok}, {"free", ok ? double(QStorageInfo(folder).bytesAvailable()) : 0.0}};
+}
+
+double CutSaver::fileSize(const QString &file) { return double(QFileInfo(file).size()); }
+
+bool CutSaver::save(const QString &file, const QVariantList &parts, const QVariantMap &options)
 {
     if (m_state == "saving") return false;
     m_parts.clear();
     for (const QVariant &part : parts) {
         const QVariantMap map = part.toMap();
-        const double start = map.value("start").toDouble(), end = map.value("end").toDouble();
-        if (end > start) m_parts.append({start, end});
+        const Part p{map.value("start").toDouble(), map.value("end").toDouble(), map.value("name").toString().trimmed()};
+        if (p.end > p.start) m_parts.append(p);
     }
     if (m_parts.isEmpty()) return false;
     m_file = file;
-    m_audioTracks = audioTracks;
-    m_mix = audioTracks > 1 ? mix : QString(); // one track is its own mix
-    m_part = 0;
+    m_folder = options.value("folder").toString();
+    if (m_folder.isEmpty()) m_folder = QFileInfo(file).absolutePath();
+    m_type = typeFor(file);
+    m_tracks.clear();
+    for (const QVariant &id : options.value("tracks").toList()) m_tracks.append(id.toInt());
+    std::sort(m_tracks.begin(), m_tracks.end());
+    m_mix = m_tracks.size() > 1 ? options.value("mix").toString() : QString(); // one track is its own mix
+    m_join = options.value("join").toBool() && m_parts.size() > 1;
+    m_part = m_stepsDone = 0;
+    const int perClip = m_mix.isEmpty() ? 0 : 2;
+    m_steps = int(m_parts.size()) + (m_join ? 1 + perClip : perClip * int(m_parts.size()));
+    m_pieces.clear();
+    m_clips.clear();
     m_outputs.clear();
     m_error.clear();
+    m_problem.clear();
     m_progress = 0;
     m_state = "saving";
-    startPart();
-    emit stateChanged();
-    emit progressChanged();
+    // What a power cut left behind here, long ago.
+    for (const QFileInfo &old : QDir(m_folder).entryInfoList({TemporaryName + "*"}, QDir::Dirs | QDir::Hidden))
+        if (old.lastModified().daysTo(QDateTime::currentDateTime()) > 1) QDir(old.filePath()).removeRecursively();
+    m_dir = std::make_unique<QTemporaryDir>(QDir(m_folder).filePath(TemporaryName + "XXXXXX"));
+    if (!m_dir->isValid()) finish("cannot write to the folder");
+    else run(Step::Read, m_file);
+    if (m_state == "saving") {
+        emit stateChanged();
+        emit progressChanged();
+    }
     return true;
 }
 
-void CutSaver::startPart()
-{
-    m_cache = std::make_unique<QTemporaryDir>();
-    if (!m_cache->isValid()) return finish("no temporary folder");
-    m_outputs.append(outputPath(m_file, m_parts[m_part].first, m_parts[m_part].second));
-    run(Step::Read);
-}
-
-void CutSaver::run(Step step)
+void CutSaver::run(Step step, const QString &source)
 {
     m_step = step;
-    m_writing = m_writeFailed = false;
+    if (step != Step::Look) m_wrote = step;
+    m_restarted = m_cached = m_seeking = m_writeFailed = false;
     m_lastLog.clear();
     m_mpv = mpv_create();
     if (!m_mpv) return finish("mpv_create failed");
-    const QString suffix = '.' + QFileInfo(m_outputs.last()).suffix();
-    const QByteArray part = temporary("part").toUtf8() + suffix.toUtf8(), sound = temporary("mix.m4a").toUtf8(),
-                     cacheDir = m_cache->path().toUtf8();
-    QByteArray load = part, graph, from = "0", ahead = "1000000", aid = "auto";
+    QByteArray load = source.toUtf8(), graph, from = "0", ahead = "1000000", aid = "no";
     std::vector<std::pair<const char *, QByteArray>> options = {
         {"hwdec", "no"}, {"idle", "yes"}, // idle=no: on a busy PC mpv quit, with nothing to play yet, before loadfile came
         {"sid", "no"}, {"sub-auto", "no"}, {"audio-file-auto", "no"}, {"ytdl", "no"}, {"load-scripts", "no"},
         {"input-default-bindings", "no"}, {"load-stats-overlay", "no"}, {"load-console", "no"},
         {"load-osd-console", "no"}, {"load-auto-profiles", "no"}, {"load-select", "no"}, {"load-positioning", "no"},
         {"load-commands", "no"}};
+    // Only a graph selects more than one audio track at once. Nobody hears it: it is there for the cache.
+    const auto select = [&](const QList<int> &ids) {
+        if (ids.size() == 1) aid = QByteArray::number(ids.first());
+        if (ids.size() < 2) return;
+        for (int id : ids) graph += "[aid" + QByteArray::number(id) + ']';
+        graph += "amix=inputs=" + QByteArray::number(ids.size()) + "[ao]";
+    };
+    QList<int> all; // the chosen tracks in a file that holds only them
+    for (int i = 1; i <= m_tracks.size(); ++i) all.append(i);
+    const int serial = m_stepsDone;
+    m_start = 0;
     switch (step) {
     case Step::Read:
-        load = m_file.toUtf8();
-        m_target = m_mix.isEmpty() ? m_outputs.last() : QString::fromUtf8(part);
-        m_start = m_parts[m_part].first;
-        m_end = m_parts[m_part].second;
+        m_target = temporary(QString("part%1").arg(serial) + m_type);
+        m_start = m_parts[m_part].start;
+        m_end = m_parts[m_part].end + (exact() ? EndRoom : 0);
         from = QByteArray::number(std::max(0.0, m_start - KeyFrameRoom), 'f', 3);
         ahead = QByteArray::number(m_end - m_start + 2 * KeyFrameRoom, 'f', 0);
-        // Only a graph selects more than one audio track at once. Nobody hears it: it is there for the cache.
-        if (m_audioTracks > 1) {
-            for (int i = 1; i <= m_audioTracks; ++i) graph += "[aid" + QByteArray::number(i) + ']';
-            graph += "amix=inputs=" + QByteArray::number(m_audioTracks) + "[ao]";
-        } else if (m_audioTracks == 0) aid = "no";
+        select(m_tracks);
+        break;
+    case Step::Together:
+        m_target = temporary(QString("part%1").arg(serial) + m_type);
+        load = "edl://";
+        m_end = 60;
+        for (const Piece &piece : std::as_const(m_pieces)) {
+            load += quoted(piece.path) + ",length=" + QByteArray::number(piece.length, 'f', 6) + ';';
+            m_end += piece.length;
+        }
+        select(all);
         break;
     case Step::Mix:
-        m_target = QString::fromUtf8(sound);
+        m_target = temporary(QString("mix%1.m4a").arg(serial));
         graph = m_mix.toUtf8();
         break;
-    case Step::Join: {
-        // The part's picture and the mix as one source. mpv counts the part's own audio tracks first.
-        const auto quoted = [](const QByteArray &path) { return '%' + QByteArray::number(path.size()) + '%' + path; };
-        load = "edl://!no_clip;" + quoted(part) + ";!new_stream;!no_clip;" + quoted(sound);
-        m_target = m_outputs.last();
-        aid = QByteArray::number(m_audioTracks + 1);
-        m_start = 0;
-        m_end = m_parts[m_part].second - m_parts[m_part].first + 60; // all of it, the early start too
+    case Step::Join: // the picture and the mix as one source; mpv counts the picture file's own audio tracks first
+        load = "edl://!no_clip;" + quoted(m_pieces.first().path) + ";!new_stream;!no_clip;" + quoted(source);
+        m_target = temporary(QString("part%1").arg(serial) + m_type);
+        aid = QByteArray::number(m_tracks.size() + 1);
+        m_end = m_pieces.first().length + 60;
+        break;
+    case Step::Look:
+        m_target.clear();
+        aid = m_tracks.isEmpty() ? "no" : "1";
         break;
     }
-    }
-    const QByteArray target = QDir::toNativeSeparators(m_target).toUtf8();
+    const QByteArray target = QDir::toNativeSeparators(m_target).toUtf8(), cacheDir = m_dir->path().toUtf8();
     if (step == Step::Mix) {
         options.insert(options.end(), {{"o", target}, {"vid", "no"}, {"oac", "aac"}, {"oacopts", "b=256k"}});
     } else {
-        options.insert(options.end(), {{"vo", "null"}, {"ao", "null"}, {"pause", "yes"}, {"start", from}, {"cache", "yes"},
-                                       {"cache-on-disk", "yes"}, {"demuxer-cache-dir", cacheDir}, {"cache-secs", ahead},
-                                       // on disk: what is in memory is only the index
-                                       {"demuxer-max-bytes", "1TiB"}, {"demuxer-max-back-bytes", "1TiB"}, {"aid", aid}});
+        options.insert(options.end(), {{"vo", "null"}, {"ao", "null"}, {"pause", "yes"}, {"aid", aid}});
+        if (step == Step::Look) options.push_back({"rebase-start-time", "no"}); // the file's own clock
+        else options.insert(options.end(), {{"start", from}, {"cache", "yes"}, {"cache-on-disk", "yes"},
+                                            {"demuxer-cache-dir", cacheDir}, {"cache-secs", ahead},
+                                            // on disk: what is in memory is only the index
+                                            {"demuxer-max-bytes", "1TiB"}, {"demuxer-max-back-bytes", "1TiB"}});
     }
     options.push_back({"lavfi-complex", graph});
     for (const auto &[name, value] : options) mpv_set_option_string(m_mpv, name, value.constData());
     if (mpv_initialize(m_mpv) < 0) return finish("mpv_initialize failed");
     mpv_request_log_messages(m_mpv, "error");
-    if (step != Step::Mix) mpv_observe_property(m_mpv, 0, "demuxer-cache-state", MPV_FORMAT_NODE);
+    if (step != Step::Mix && step != Step::Look) mpv_observe_property(m_mpv, 0, "demuxer-cache-state", MPV_FORMAT_NODE);
     mpv_set_wakeup_callback(
         m_mpv, [](void *ctx) { QMetaObject::invokeMethod(static_cast<CutSaver *>(ctx), "drainEvents", Qt::QueuedConnection); },
         this);
@@ -157,35 +226,49 @@ void CutSaver::run(Step step)
     mpv_command_async(m_mpv, 0, command);
 }
 
-// Reading a part is most of the work; the mix and the join are short.
 void CutSaver::setProgress(double ofStep)
 {
-    const double from = m_step == Step::Read ? 0 : m_step == Step::Mix ? 0.5 : 0.8;
-    const double to = m_mix.isEmpty() ? 1 : m_step == Step::Read ? 0.5 : m_step == Step::Mix ? 0.8 : 1;
-    const double all = (m_part + from + (to - from) * ofStep) / m_parts.size();
+    const double all = std::min(1.0, (m_stepsDone + ofStep) / m_steps);
     if (all <= m_progress) return;
     m_progress = all;
     emit progressChanged();
 }
 
-// The part is read once one cached range holds all of it. Then it is written out.
+// It is read once one cached range holds all of it. Then it is written out.
 void CutSaver::cacheGrew(const mpv_node &state)
 {
     const mpv_node *ranges = entry(state, "seekable-ranges");
-    if (m_writing || !ranges || ranges->format != MPV_FORMAT_NODE_ARRAY) return;
+    if (m_cached || !ranges || ranges->format != MPV_FORMAT_NODE_ARRAY) return;
     for (int i = 0; i < ranges->u.list->num; ++i) {
         const mpv_node &range = ranges->u.list->values[i];
         const double from = number(range, "start"), to = number(range, "end");
         if (from > m_start && !flag(state, "bof-cached")) continue;
         setProgress(std::clamp((to - m_start) / (m_end - m_start), 0.0, 1.0) * 0.9); // writing is the rest
         if (to < m_end && !flag(state, "eof-cached")) continue;
-        m_writing = true;
-        const QByteArray start = QByteArray::number(m_start, 'f', 3), end = QByteArray::number(m_end, 'f', 3),
-                         out = QDir::toNativeSeparators(m_target).toUtf8();
-        const char *dump[] = {"dump-cache", start.constData(), end.constData(), out.constData(), nullptr};
-        mpv_command_async(m_mpv, DumpReply, dump);
+        m_cached = true;
+        m_sourceEnd = to;
+        dump();
         return;
     }
+}
+
+// Which key frame does the part start at? mpv says it itself: a key frame seek to the start, in the cache, lands on the one
+// dump-cache takes. Not before the file's own first frame is there, or that would be taken for the seek's.
+void CutSaver::dump()
+{
+    if (!m_cached || !m_restarted) return;
+    const QByteArray start = QByteArray::number(m_start, 'f', 6), end = QByteArray::number(m_end, 'f', 6),
+                     out = QDir::toNativeSeparators(m_target).toUtf8();
+    if (m_step == Step::Read && !m_seeking) {
+        m_seeking = true;
+        m_restarted = false;
+        const char *seek[] = {"seek", start.constData(), "absolute+keyframes", nullptr};
+        mpv_command_async(m_mpv, SeekReply, seek);
+        return;
+    }
+    m_keyFrame = number(m_mpv, "time-pos");
+    const char *dump[] = {"dump-cache", start.constData(), end.constData(), out.constData(), nullptr};
+    mpv_command_async(m_mpv, DumpReply, dump);
 }
 
 void CutSaver::drainEvents()
@@ -201,8 +284,14 @@ void CutSaver::drainEvents()
         } else if (e->event_id == MPV_EVENT_PROPERTY_CHANGE) {
             const auto *p = static_cast<mpv_event_property *>(e->data);
             if (p->format == MPV_FORMAT_NODE) cacheGrew(*static_cast<mpv_node *>(p->data));
+        } else if (e->event_id == MPV_EVENT_PLAYBACK_RESTART) {
+            m_restarted = true;
+            if (m_step == Step::Look) stepDone({});
+            else if (m_step != Step::Mix) dump();
         } else if (e->event_id == MPV_EVENT_COMMAND_REPLY && e->reply_userdata == DumpReply) {
             stepDone(e->error < 0 ? QString::fromUtf8(mpv_error_string(e->error)) : QString());
+        } else if (e->event_id == MPV_EVENT_COMMAND_REPLY && e->reply_userdata == SeekReply && e->error < 0) {
+            stepDone(QString::fromUtf8(mpv_error_string(e->error)));
         } else if (e->event_id == MPV_EVENT_END_FILE) {
             const auto *end = static_cast<mpv_event_end_file *>(e->data);
             if (m_step == Step::Mix && end->reason == MPV_END_FILE_REASON_EOF) stepDone({}); // encoded to its end
@@ -221,50 +310,121 @@ void CutSaver::stop()
 
 void CutSaver::stepDone(const QString &error)
 {
+    if (error.isEmpty() && m_step == Step::Look) return looked();
     stop();
     QString why = error;
     if (why.isEmpty() && (m_writeFailed || QFileInfo(m_target).size() <= 0)) why = m_lastLog.isEmpty() ? "no output" : m_lastLog;
     if (!why.isEmpty()) return finish(why);
-    if (m_step == Step::Read && !m_mix.isEmpty()) return run(Step::Mix);
-    if (m_step == Step::Mix) return run(Step::Join);
-    if (m_mix.isEmpty()) {
-        // The recorder's names ("System sounds", "Microphone") do not go through mpv: without them only Track 1, Track 2.
-        const QStringList names = Mp4TrackNames::read(m_file).audio;
-        if (!names.join(QString()).isEmpty()) Mp4TrackNames::writeAudio(m_target, names);
+    ++m_stepsDone;
+    setProgress(0);
+    if (m_step == Step::Mix) return run(Step::Join, m_target);
+    m_checking = false;
+    const QString file = m_target;
+    m_target.clear();
+    m_pieces.append({file, 0, 0, 0, {}}); // the last one, until looked() knows it
+    run(Step::Look, file);
+}
+
+// A written file is open: its clock, and with that what of it the clip shows. Or a finished clip: is all of it there?
+void CutSaver::looked()
+{
+    const double fileStart = number(m_mpv, "demuxer-start-time"), pictureStart = number(m_mpv, "time-pos"), length = number(m_mpv, "duration");
+    int audio = 0;
+    for (int i = 0, n = int(number(m_mpv, "track-list/count")); i < n; ++i) {
+        char *type = mpv_get_property_string(m_mpv, QString("track-list/%1/type").arg(i).toUtf8().constData());
+        audio += type && !strcmp(type, "audio");
+        mpv_free(type);
     }
-    if (++m_part == m_parts.size()) return finish({});
-    startPart();
-    emit stateChanged(); // outputs
+    stop();
+    if (audio != (m_mix.isEmpty() || (!m_checking && (m_wrote == Step::Read || m_wrote == Step::Together)) ? m_tracks.size() : 1))
+        return finish(QString("the clip has %1 audio tracks").arg(audio));
+
+    if (m_checking) {
+        double wanted = 0;
+        for (const auto &[from, to] : std::as_const(m_clips.last().shown)) wanted += to - from;
+        if (length < wanted - 0.5) return finish(QString("the clip is %1 s long, not %2 s").arg(length).arg(wanted));
+        if (m_join || ++m_part == m_parts.size()) return finish(giveNames() ? QString() : "the clip could not get its name");
+        m_pieces.clear();
+        return run(Step::Read, m_file);
+    }
+
+    Piece piece = m_pieces.takeLast();
+    piece.fileStart = fileStart;
+    piece.pictureStart = pictureStart;
+    piece.length = length;
+    if (m_wrote == Step::Read) {
+        const Part &part = m_parts[m_part];
+        const double from = std::max(fileStart, pictureStart + part.start - m_keyFrame);
+        piece.shown = {{from, from + std::min(part.end, m_sourceEnd) - part.start}};
+        m_pieces.append(piece);
+        if (m_join && ++m_part < m_parts.size()) return run(Step::Read, m_file);
+        if (m_join) return run(Step::Together, {});
+    } else {
+        // Made of the pieces one after the other. The first frame tells how far mpv moved all of it.
+        double at = 0;
+        const double moved = pictureStart - (m_pieces.first().pictureStart - m_pieces.first().fileStart);
+        for (const Piece &source : std::as_const(m_pieces)) {
+            for (const auto &[from, to] : source.shown)
+                piece.shown.append({at + from - source.fileStart + moved, at + to - source.fileStart + moved});
+            at += source.length;
+        }
+        for (const Piece &source : std::as_const(m_pieces)) QFile::remove(source.path); // the room they take
+        m_pieces = {piece};
+    }
+    if (!m_mix.isEmpty() && m_wrote != Step::Join) return run(Step::Mix, piece.path);
+
+    // The recorder's names ("System sounds", "Microphone") do not go through mpv: without them only Track 1, Track 2.
+    QStringList names;
+    if (m_mix.isEmpty()) {
+        const QStringList all = Mp4TrackNames::read(m_file).audio;
+        for (int id : std::as_const(m_tracks)) names.append(all.value(id - 1));
+    }
+    if (exact() && !Mp4TrackNames::writeAudio(piece.path, names, piece.shown)) return finish("the clip's start could not be written");
+    m_clips.append(piece);
+    m_checking = true;
+    run(Step::Look, piece.path);
+}
+
+// Same disk, so a rename: a clip is there whole or not at all. QFile::rename never replaces a file.
+bool CutSaver::giveNames()
+{
+    QStringList names;
+    for (const Part &part : std::as_const(m_parts)) names.append(part.name);
+    names = freeNames(m_folder, names.mid(0, m_clips.size()), m_type);
+    for (int i = 0; i < m_clips.size(); ++i) {
+        const QString output = QDir(m_folder).filePath(names[i] + m_type);
+        if (!QFile::rename(m_clips[i].path, output)) return false;
+        m_outputs.append(output);
+    }
+    return true;
 }
 
 void CutSaver::finish(const QString &error)
 {
     stop();
-    m_cache.reset(); // after mpv let go of its files
+    m_dir.reset(); // after mpv let go of its files
     m_error = error;
     if (error.isEmpty()) {
         m_state = "done";
         m_progress = 1;
     } else {
-        removeOutputs();
+        for (const QString &output : std::as_const(m_outputs)) QFile::remove(output); // this save's own
+        m_outputs.clear();
+        const QVariantMap folder = folderState(m_folder);
+        QFile source(m_file);
+        m_problem = !source.open(QIODevice::ReadOnly) ? "source" : !folder.value("ok").toBool() ? "folder"
+                    : folder.value("free").toDouble() < 64e6 ? "full" : "other";
         m_state = "failed";
     }
     emit progressChanged();
     emit stateChanged();
 }
 
-void CutSaver::removeOutputs()
-{
-    for (const QString &output : std::as_const(m_outputs)) QFile::remove(output);
-    m_outputs.clear();
-}
-
 void CutSaver::cancel()
 {
     if (m_state != "saving") return;
     stop();
-    m_cache.reset();
-    removeOutputs();
+    m_dir.reset();
     m_state = "idle";
     emit stateChanged();
 }

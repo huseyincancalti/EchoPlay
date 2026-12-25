@@ -37,12 +37,17 @@ void MixerController::setTrackList(const QVariantList &trackList)
     emit tracksChanged();
 }
 
-QString MixerController::fullMix() const
+QString MixerController::mixOf(const QVariantList &ids) const
 {
-    if (m_mixer.tracks().size() < 2) return {};
-    Mixer all = m_mixer;
-    all.setAllEnabled(true);
-    return all.output().lavfiComplex;
+    Mixer chosen = m_mixer;
+    chosen.setAllEnabled(false);
+    for (const QVariant &id : ids) chosen.setEnabled(id.toInt(), true);
+    const QList<int> on = chosen.enabledTracks();
+    if (on.size() < 2) return {};
+    QString graph = chosen.output().lavfiComplex;
+    for (int i = 0; i < on.size(); ++i) // in track order a new number is never above its old one: no two meet
+        graph.replace(QString("[aid%1]").arg(on[i]), QString("[aid%1]").arg(i + 1));
+    return graph;
 }
 
 void MixerController::toggle(int id)

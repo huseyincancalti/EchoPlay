@@ -203,6 +203,8 @@ Window {
         // do, Qt creates it for a hidden item too.
         anchors.fill: root.painted ? parent : undefined
         anchors.margins: chrome.inset // maximized, part of the window is off the screen
+        anchors.topMargin: chrome.inset + (ui.item ? ui.item.cutTop : 0) // the cut screen's own place for the picture
+        anchors.bottomMargin: chrome.inset + (ui.item ? ui.item.cutBottom : 0)
         Component.onCompleted: {
             root.startup.qml_ms = processAgeMs()
             Object.assign(root.startup, startupMarks())
@@ -397,7 +399,24 @@ Window {
         repeat: true
         onTriggered: root.rememberPosition()
     }
-    onClosing: {
+    readonly property bool cutting: !!ui.item && ui.item.cutOpen
+    // Clips being written: closing waits for them, and says so. Asked again, it stops them; no half-written file stays.
+    property bool closeWhenSaved: false
+    Connections {
+        target: CutSaver
+        function onStateChanged() {
+            if (!root.closeWhenSaved || CutSaver.state === "saving") return
+            root.closeWhenSaved = false
+            if (CutSaver.state === "done") root.close() // failed: it stays and shows why
+        }
+    }
+    onClosing: close => {
+        if (CutSaver.state === "saving" && !root.closeWhenSaved) {
+            root.closeWhenSaved = true
+            close.accepted = false
+            toast.show(I18n.strings.cut_close_waits, 6000)
+            return
+        }
         rememberPosition()
         if (!root.measuring) PlayerSettings.windowPlacement = chrome.placement()
     }
@@ -447,7 +466,7 @@ Window {
         {id: "chapter_next", key: "PgUp", run: () => { if (ui.item) ui.item.stepChapter(1) }}, // mpv's own keys
         {id: "chapter_previous", key: "PgDown", run: () => { if (ui.item) ui.item.stepChapter(-1) }},
         {id: "ab_loop", key: "L", run: () => { if (ui.item) ui.item.cycleLoop() }},
-        {id: "save_cut", key: "Ctrl+E", run: () => { if (ui.item) ui.item.cutHere() }},
+        {id: "save_cut", key: "Ctrl+E", run: () => { if (ui.item) ui.item.openCut() }},
         {id: "track_1", key: "Ctrl+1", run: () => MixerController.toggle(1)},
         {id: "track_2", key: "Ctrl+2", run: () => MixerController.toggle(2)},
         {id: "track_3", key: "Ctrl+3", run: () => MixerController.toggle(3)},
@@ -484,7 +503,8 @@ Window {
         delegate: Shortcut {
             required property var modelData
             context: Qt.ApplicationShortcut
-            enabled: root.restarted && !root.fileError // with nothing open, a key would only change what the next file opens with
+            // The cut screen has its own keys. These few mean the same there.
+            enabled: root.restarted && !root.fileError && (!root.cutting || ["mute", "volume_up", "volume_down", "fullscreen", "always_on_top"].includes(modelData.id)) // with nothing open, a key would only change what the next file opens with
             sequence: PlayerSettings.shortcuts[modelData.id] || modelData.key
             onActivated: modelData.run()
         }
@@ -496,7 +516,7 @@ Window {
         delegate: Shortcut {
             required property int index
             context: Qt.ApplicationShortcut
-            enabled: root.restarted && !root.fileError && !Object.values(PlayerSettings.shortcuts).includes(String(index))
+            enabled: root.restarted && !root.fileError && !root.cutting && !Object.values(PlayerSettings.shortcuts).includes(String(index))
             sequence: String(index)
             onActivated: {
                 root.resumeOffer = null
@@ -654,11 +674,11 @@ Window {
         target: Updater
         function onQuitRequested() { root.close() } // the setup is running and replaces the files
     }
-    readonly property bool cardShown: updateNotice.active || whatsNew.active || cutCard.active // they outlast the chrome: PlayerUi's glass stays live
+    readonly property bool cardShown: updateNotice.active || whatsNew.active // they outlast the chrome: PlayerUi's glass stays live
     Loader { // bottom right, above the bar when there is one; not over settings, whose About has it too
         id: updateNotice
         readonly property var player: ui.item
-        active: Theme.fontsReady && !root.measuring && !root.fileError && !root.updateDismissed && !(player && player.settingsOpen)
+        active: Theme.fontsReady && !root.measuring && !root.fileError && !root.updateDismissed && !root.cutting && !(player && player.settingsOpen)
                 && (UpdateCheck.updateAvailable || Updater.state === "downloading" || Updater.state === "installing" || Updater.state === "failed")
         x: parent.width - chrome.inset - (item ? item.width : 0) - 16
         y: (item && player ? chrome.inset + player.bar.y - item.height - 12 : parent.height - chrome.inset - (item ? item.height : 0) - 16)
@@ -667,26 +687,17 @@ Window {
     Loader { // after an update: what changed, in the same corner
         id: whatsNew
         readonly property var player: ui.item
-        active: Theme.fontsReady && !root.measuring && !root.fileError && !updateNotice.active && !(player && player.settingsOpen)
+        active: Theme.fontsReady && !root.measuring && !root.fileError && !updateNotice.active && !root.cutting && !(player && player.settingsOpen)
                 && UpdateCheck.whatsNew !== ""
         x: parent.width - chrome.inset - (item ? item.width : 0) - 16
         y: (item && player ? chrome.inset + player.bar.y - item.height - 12 : parent.height - chrome.inset - (item ? item.height : 0) - 16)
         onActiveChanged: if (active) setSource("WhatsNewCard.qml", {player: Qt.binding(() => player), backdrop: Qt.binding(() => player ? player.backdrop : null)})
     }
-    Loader { // a part being saved: the same corner, above the cards there
-        id: cutCard
-        readonly property var player: ui.item
-        readonly property var below: updateNotice.active ? updateNotice : whatsNew.active ? whatsNew : null
-        active: !root.measuring && !root.fileError && !(player && player.settingsOpen) && !!player && (player.cutting || CutSaver.state !== "idle")
-        x: parent.width - chrome.inset - (item ? item.width : 0) - 16
-        y: below ? below.y - (item ? item.height : 0) - 8
-                 : (item && player ? chrome.inset + player.bar.y - item.height - 12 : parent.height - chrome.inset - (item ? item.height : 0) - 16)
-        onActiveChanged: if (active) setSource("CutCard.qml", {player: ui.item, window: root, backdrop: Qt.binding(() => player ? player.backdrop : null)})
-    }
     Toast {
         id: toast
+        z: 1
         anchors.horizontalCenter: parent.horizontalCenter
-        y: chrome.inset + 56
+        y: chrome.inset + Math.max(56, (ui.item ? ui.item.cutTop : 0) + 14)
     }
     Loader {
         anchors.fill: parent

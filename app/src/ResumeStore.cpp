@@ -17,15 +17,15 @@ namespace {
 constexpr double MinResumePos = 15;  // seconds; before this there is nothing worth resuming
 constexpr double FinishedMargin = 20; // seconds from the end; after this the file counts as watched
 
+} // namespace
+
 // One key per file: Explorer hands over C:\Videos\a.mp4, a second launch C:/Videos/a.mp4. URLs stay as they are.
 // A hash, so resume.json is no list of what someone watched.
-QString key(const QString &path)
+QString ResumeStore::key(const QString &path)
 {
     const QString plain = path.contains("://") ? path : QDir::cleanPath(QDir::fromNativeSeparators(path));
     return QString::fromLatin1(QCryptographicHash::hash(plain.toUtf8(), QCryptographicHash::Sha256).toHex());
 }
-
-} // namespace
 
 ResumeStore::ResumeStore(const QString &path, QObject *parent) : QObject(parent), m_path(path)
 {

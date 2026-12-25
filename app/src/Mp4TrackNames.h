@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QList>
+#include <QPair>
 #include <QString>
 #include <QStringList>
 
@@ -15,6 +17,8 @@ struct Mp4TrackNames
 
     static Mp4TrackNames read(const QString &path);
     // Writes the audio names into an MP4 or MOV whose moov box comes last, as libmpv's recorder leaves it. False: file unchanged.
-    static bool writeAudio(const QString &path, const QStringList &audio);
+    // shown: only these parts of the file play, one after the other ({from, to} in seconds, empty = all of it). An edit list in
+    // every track: the frames before a start stay in the file for the decoder, and players do not show them.
+    static bool writeAudio(const QString &path, const QStringList &audio, const QList<QPair<double, double>> &shown = {});
     static Mp4TrackNames parseMoov(const QByteArray &moov); // the moov box's payload; for the unit test
 };

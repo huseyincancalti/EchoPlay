@@ -16,6 +16,7 @@
 #include <cmath>
 #include <functional>
 #include <thread>
+#include "Mp4TrackNames.h"
 #include "MpvItem.h"
 #include "Services.h"
 #include "WindowChrome.h"
@@ -1961,11 +1962,12 @@ private slots:
         QCOMPARE(shot.size(), QSize(1280, 720));
     }
 
-    // Save part: from the start marked to the end marked, with every audio track, next to the clip, which plays on.
-    void saveCut()
+    // The cut screen the way a person uses it: two clips marked with the mouse and typed times, undo, the marks still there
+    // after leaving, then one save apart and one together. The recording is never touched.
+    void cutScreen()
     {
-        const QString state = QDir(m_path).filePath("cut");
-        const QString clips = QDir(m_path).filePath("cut-clips");
+        const QString state = QDir(m_path).filePath("cut"), clips = QDir(m_path).filePath("cut-clips");
+        QDir(state).removeRecursively();
         QVERIFY(QDir().mkpath(state));
         QDir(clips).removeRecursively();
         QVERIFY(QDir().mkpath(clips));
@@ -1973,100 +1975,356 @@ private slots:
         QProcess ffmpeg;
         ffmpeg.start("ffmpeg", {"-v", "error", "-y", "-i", m_clip, "-t", "20", "-map", "0", "-c", "copy", clip});
         QVERIFY2(ffmpeg.waitForFinished(30000) && ffmpeg.exitCode() == 0, ffmpeg.readAllStandardError().constData());
+        const auto hash = [&] {
+            QFile file(clip);
+            return file.open(QIODevice::ReadOnly) ? QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha1) : QByteArray();
+        };
+        const QByteArray before = hash();
+        QStringList warnings; // outlives the engine
         Launch app(state, clip, QDir(m_path).filePath("cut.log"));
         QVERIFY(app.mpv);
+        QObject::connect(&app.engine, &QQmlEngine::warnings, &app.engine, [&](const QList<QQmlError> &all) { for (const QQmlError &e : all) warnings << e.toString(); });
         QVERIFY2(app.playing(), "the clip did not start playing");
-        QTRY_VERIFY(app.item("controlBar"));
-        const auto text = [&](const char *key) { return app.services.i18n.strings().value(key).toString(); };
-        const auto toast = [&] { return app.item("toastText")->property("text").toString(); };
-
-        const auto state_ = [&] { return app.services.cuts.state(); };
-        const auto goTo = [&](double seconds) {
-            app.mpv->command({"seek", seconds, "absolute+exact"});
-            QTRY_VERIFY(std::abs(app.number("time-pos") - seconds) < 0.1);
-        };
-        const auto rowText = [&] {
-            QTest::mouseClick(app.window, Qt::RightButton, Qt::NoModifier, QPoint(app.window->width() / 4, app.window->height() / 2));
-            QTest::qWait(200);
-            QQuickItem *menu = app.item("contextMenu");
-            QQuickItem *row = menu ? Launch::search(menu, "menuSaveCut") : nullptr;
-            return row ? row->property("text").toString() : QString();
-        };
         const auto seen = [&](const char *name) { return Launch::searchVisible(app.window->contentItem(), name) != nullptr; };
-        app.mpv->setProperty("pause", true);
+        const auto screen = [&] { return app.item("cutScreen"); };
+        const auto part = [&](int i) { return screen()->property("parts").value<QVariant>().toList().value(i).toMap(); };
+        const auto count = [&] { return screen()->property("parts").toList().size(); };
+        const auto type = [&](const char *field, const QString &text) {
+            QVERIFY(app.click(field));
+            QTRY_VERIFY(app.item(field)->hasActiveFocus());
+            app.key(Qt::Key_A, Qt::ControlModifier);
+            for (const QChar c : text) QTest::keyClick(app.window, c.toLatin1());
+            app.key(Qt::Key_Return);
+        };
+        const auto center = [&](const char *name) {
+            QQuickItem *item = app.item(name);
+            return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+        };
 
-        // The first part: its start from the menu, its end by the key. Nothing is saved by that.
-        goTo(4);
-        QCOMPARE(rowText(), text("cut_menu_start"));
-        app.shot("cut-menu");
-        QVERIFY(app.click("menuSaveCut"));
-        QTRY_VERIFY(seen("cutToEnd"));
-        QVERIFY(!seen("cutSave"));
-        goTo(6);
-        app.shot("cut-open");
-        QCOMPARE(rowText(), text("cut_menu_end"));
+        // In by the key: a clip round the moment is ready, the player's bar is gone, the picture stands above.
+        app.mpv->command({"seek", 8, "absolute+exact"});
+        QTRY_VERIFY(std::abs(app.number("time-pos") - 8) < 0.5);
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(screen());
+        QTRY_COMPARE(count(), 1);
+        QTRY_COMPARE(app.prop("pause"), QString("yes"));
+        QTRY_VERIFY(!app.item("controlBar")->isVisible());
+        QVERIFY(app.mpv->height() < app.window->height() - 250);
+        QVERIFY(!seen("cutLane-0")); // the sounds are not shown until asked for
+        QTRY_VERIFY(screen()->property("film").value<QObject *>()->property("ready").toBool());
+        QTest::qWait(600);
+        app.shot("cut-1-open");
+
+        // Exact times, typed; an impossible one changes nothing. A frame on.
+        type("startTime", "0:04.5");
+        type("endTime", "6,25");
+        QTRY_COMPARE(part(0).value("start").toDouble(), 4.5);
+        QCOMPARE(part(0).value("end").toDouble(), 6.25);
+        type("endTime", "abc");
+        QCOMPARE(part(0).value("end").toDouble(), 6.25);
+        QVERIFY(app.click("endOn"));
+        QVERIFY(part(0).value("end").toDouble() > 6.25 && part(0).value("end").toDouble() < 6.30);
+        app.key(Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(part(0).value("end").toDouble(), 6.25);
+
+        // The end is dragged with the mouse, then held still: the view comes closer. One step to undo.
+        QTest::qWait(400);
+        const QPoint grip = center("cutHandleEnd");
+        QTest::mousePress(app.window, Qt::LeftButton, Qt::NoModifier, grip);
+        QTest::mouseMove(app.window, grip + QPoint(30, 0));
+        QTest::mouseMove(app.window, grip + QPoint(60, 0));
+        const double dragged = part(0).value("end").toDouble();
+        QVERIFY2(dragged > 6.3, qPrintable(QString::number(dragged)));
+        QTRY_VERIFY(screen()->property("viewTo").toDouble() - screen()->property("viewFrom").toDouble() < 3.05);
+        app.shot("cut-2-fine");
+        QTest::mouseRelease(app.window, Qt::LeftButton, Qt::NoModifier, grip + QPoint(60, 0));
+        QTRY_VERIFY(screen()->property("viewTo").toDouble() - screen()->property("viewFrom").toDouble() > 3.5);
+        app.key(Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(part(0).value("end").toDouble(), 6.25);
+
+        // The clip plays to its end and stops there.
+        app.key(Qt::Key_Space);
+        QTRY_VERIFY(screen()->property("playing").toBool());
+        QTRY_VERIFY_WITH_TIMEOUT(!screen()->property("playing").toBool(), 6000);
+        QTRY_VERIFY(std::abs(screen()->property("at").toDouble() - 6.25) < 0.1);
+
+        // A second one: the recording's last seconds. Off the list, and back.
+        QVERIFY(app.click("cutAdd"));
+        QTRY_VERIFY(seen("cutAddLast"));
+        QVERIFY(app.click("cutShorter"));
+        QVERIFY(app.click("cutShorter"));
+        QVERIFY(app.click("cutShorter"));
+        app.shot("cut-3-add");
+        QVERIFY(app.click("cutAddLast"));
+        QTRY_COMPARE(count(), 2);
+        QVERIFY(std::abs(part(1).value("start").toDouble() - 15) < 0.2);
+        QVERIFY(app.click("cutRemove"));
+        QTRY_COMPARE(count(), 1);
+        QVERIFY(app.click("cutRemovedUndo"));
+        QTRY_COMPARE(count(), 2);
+
+        // One click shows the sounds, one hides them; remembered.
+        QVERIFY(app.click("cutSounds"));
+        QTRY_VERIFY(seen("cutLane-1"));
+        QTest::qWait(1500);
+        app.shot("cut-4-sounds");
+        QVERIFY(app.services.player.cut().value("waves").toBool());
+        QVERIFY(app.click("cutSounds"));
+        QTRY_VERIFY(!seen("cutLane-0"));
+
+        // Out and in again: nothing asked, nothing lost.
         app.key(Qt::Key_Escape);
-        app.key(Qt::Key_E, Qt::ControlModifier);
-        QTRY_VERIFY(seen("cutSave"));
-        QVERIFY(seen("cutPart-0"));
-        // The second: marked, then taken back. The third: the clip's last seconds.
-        goTo(8);
-        app.key(Qt::Key_E, Qt::ControlModifier);
-        goTo(9);
-        app.key(Qt::Key_E, Qt::ControlModifier);
-        QTRY_VERIFY(seen("cutPart-1"));
-        QVERIFY(app.click("cutRemove-1"));
-        QTRY_VERIFY(!seen("cutPart-1"));
-        goTo(17);
-        app.key(Qt::Key_E, Qt::ControlModifier);
-        QVERIFY(app.click("cutToEnd"));
-        QTRY_VERIFY(seen("cutPart-1"));
-        app.shot("cut-parts");
-        QCOMPARE(state_(), QString("idle"));
-        QCOMPARE(QDir(clips).entryList(QDir::Files), QStringList{"clip.mp4"});
+        QTRY_VERIFY(!screen());
+        QTRY_VERIFY(app.item("controlBar")->isVisible());
+        QTRY_COMPARE(app.mpv->height(), app.window->contentItem()->height());
+        app.shot("cut-5-player");
+        QVERIFY(app.click("cutButton"));
+        QTRY_VERIFY(screen());
+        QCOMPARE(count(), 2);
+        QCOMPARE(part(0).value("start").toDouble(), 4.5);
 
-        const auto saveAndRead = [&](QStringList *kinds) {
-            QVERIFY(app.click("cutSave"));
-            QTRY_VERIFY_WITH_TIMEOUT(state_() == "done" || state_() == "failed", 30000);
-            QVERIFY2(state_() == "done", qPrintable(app.services.cuts.error()));
+        // Two clips apart, one renamed, both sounds.
+        const auto kinds = [&] {
+            QStringList all;
             for (const QString &output : app.services.cuts.outputs()) {
                 QProcess probe;
                 probe.start("ffprobe", {"-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", output});
-                QVERIFY(probe.waitForFinished(30000));
+                probe.waitForFinished(30000);
                 QStringList lines = QString::fromUtf8(probe.readAllStandardOutput()).split('\n', Qt::SkipEmptyParts);
                 for (QString &line : lines) line = line.trimmed();
                 lines.sort();
-                *kinds << lines.join(' ');
+                all << lines.join(' ');
             }
+            return all;
         };
-        QStringList kinds;
-        saveAndRead(&kinds);
+        const auto finished = [&] {
+            QTRY_VERIFY_WITH_TIMEOUT(app.services.cuts.state() == "done" || app.services.cuts.state() == "failed", 30000);
+            QVERIFY2(app.services.cuts.state() == "done", qPrintable(app.services.cuts.error()));
+        };
+        QVERIFY(app.click("cutRender"));
+        QTRY_VERIFY(seen("cutSettings"));
+        type("cutName-0", "ace/");
+        QTRY_VERIFY(seen("cutNameNote-0"));
+        QVERIFY(app.click("cutGo")); // not with such a name
+        QCOMPARE(app.services.cuts.state(), QString("idle"));
+        type("cutName-0", "ace");
+        QTRY_VERIFY(!seen("cutNameNote-0"));
+        QTest::qWait(700);
+        app.shot("cut-6-render");
+        QVERIFY(app.click("cutGo"));
+        finished();
         if (QTest::currentTestFailed()) return;
-        QCOMPARE(kinds, (QStringList{"audio audio video", "audio audio video"}));
-        QCOMPARE(app.services.cuts.outputs(), (QStringList{clips + "/clip 0.04-0.06.mp4", clips + "/clip 0.17-0.20.mp4"}));
-        QTRY_VERIFY(seen("cutShowInFolder"));
-        QVERIFY(seen("cutTrash"));
-        app.shot("cut-saved");
-        QVERIFY(app.click("cutClose"));
-        QTRY_VERIFY(!app.item("cutCard")); // the marks are gone too
+        QCOMPARE(app.services.cuts.outputs(), (QStringList{clips + "/ace.mp4", clips + "/" + app.services.i18n.strings().value("cut_clip_name").toString().arg("clip").arg(2) + ".mp4"}));
+        QCOMPARE(kinds(), (QStringList{"audio audio video", "audio audio video"}));
+        QTRY_VERIFY(seen("cutMade-1"));
+        app.shot("cut-7-done");
+        QVERIFY(app.click("cutDoneBack"));
+        QTRY_VERIFY(!screen());
 
-        // One mixed track. The choice is remembered.
-        goTo(2);
-        app.key(Qt::Key_E, Qt::ControlModifier);
-        goTo(3);
-        app.key(Qt::Key_E, Qt::ControlModifier);
-        QTRY_VERIFY(seen("cutSave"));
-        QVERIFY(app.click("segment-true"));
-        QTRY_VERIFY(app.services.player.cutMixed());
-        kinds.clear();
-        saveAndRead(&kinds);
+        // Again, one video with one of the sounds: the name is taken, so it gets another. The choice is remembered.
+        QVERIFY(app.click("cutButton"));
+        QTRY_VERIFY(screen());
+        QVERIFY(app.click("cutRender"));
+        QTRY_VERIFY(seen("cutNameNote-0"));
+        QVERIFY(app.click("cutTogether"));
+        QVERIFY(app.click("cutTrack-1"));
+        QTRY_VERIFY(!seen("cutMixed"));
+        app.shot("cut-8-together");
+        QVERIFY(app.click("cutGo"));
+        finished();
         if (QTest::currentTestFailed()) return;
-        QCOMPARE(kinds, QStringList{"audio video"});
-#ifdef Q_OS_WIN // elsewhere the test has no way to take it back out of the trash
-        QVERIFY(app.click("cutTrash"));
-        QTRY_VERIFY(!QFileInfo::exists(clip));
-        QCOMPARE(removeFromTrash(clips), 1);
-#endif
+        QCOMPARE(app.services.cuts.outputs(), QStringList{clips + "/ace (2).mp4"});
+        QCOMPARE(kinds(), QStringList{"audio video"});
+        QVERIFY(app.services.player.cut().value("join").toBool());
+
+        // The folder is gone when it starts: says so, keeps everything, and works from another folder.
+        QVERIFY(app.click("cutDoneBack"));
+        QTRY_VERIFY(!screen());
+        const QString usb = clips + "/usb";
+        QVERIFY(QDir().mkpath(usb));
+        app.services.player.setCut("folder", usb);
+        QVERIFY(app.click("cutButton"));
+        QTRY_VERIFY(screen());
+        QVERIFY(app.click("cutRender"));
+        QTRY_VERIFY(seen("cutSettings"));
+        QVERIFY(QDir().rmdir(usb));
+        QVERIFY(app.click("cutGo"));
+        QTest::qWait(300);
+        QVERIFY(app.services.cuts.state() != "saving" && app.services.cuts.state() != "done");
+        app.shot("cut-9-no-folder");
+        QVERIFY(app.click("cutChange"));
+        QTRY_VERIFY(seen("cutFolderMenu"));
+        QTest::qWait(200);
+        app.shot("cut-10-folders");
+        QVERIFY(app.click("cutFolderRow-0"));
+        QTRY_VERIFY(app.services.player.cut().value("folder").toString().isEmpty());
+        QVERIFY(app.click("cutGo"));
+        finished();
+        if (QTest::currentTestFailed()) return;
+        QCOMPARE(app.services.cuts.outputs(), QStringList{clips + "/ace (3).mp4"});
+
+        // Watch: the clip opens in the player.
+        QVERIFY(app.click("cutWatch-0"));
+        QTRY_VERIFY(!screen());
+        QTRY_VERIFY(app.mpv->observed("path").toString().endsWith("ace (3).mp4"));
+        QTRY_COMPARE(app.prop("pause"), QString("no"));
+
+        QCOMPARE(hash(), before);
+        QCOMPARE(QDir(clips).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), 5); // it and four clips
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
+    // Whatever was recorded: ten sounds (some named), none, only sound, upright. The screen offers what is there, and the clip
+    // holds what was chosen.
+    void cutScreenAnyRecording()
+    {
+        const QString dir = QDir(m_path).filePath("cut-any");
+        QDir(dir).removeRecursively();
+        struct Kind { QString file; QStringList make; int tracks; bool picture; };
+        const QStringList quick{"-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-t", "12"};
+        QStringList ten{"-f", "lavfi", "-i", "testsrc2=s=640x360:r=30"}, tenMaps{"-map", "0"};
+        for (int i = 1; i <= 10; ++i) {
+            ten << "-f" << "lavfi" << "-i" << QString("sine=frequency=%1").arg(200 * i);
+            tenMaps << "-map" << QString::number(i);
+        }
+        const QList<Kind> kinds{{"ten.mp4", ten + tenMaps + quick, 10, true},
+                                {"none.mp4", QStringList{"-f", "lavfi", "-i", "testsrc2=s=640x360:r=30"} + quick, 0, true},
+                                {"sound.m4a", {"-f", "lavfi", "-i", "sine=frequency=300", "-t", "12", "-c:a", "aac"}, 1, false},
+                                {"upright.mkv", QStringList{"-f", "lavfi", "-i", "testsrc2=s=360x640:r=30", "-f", "lavfi", "-i", "sine=frequency=300"} + quick, 1, true}};
+        for (const Kind &kind : kinds) {
+            const QString folder = dir + '/' + QFileInfo(kind.file).baseName(), state = folder + "-state", file = folder + '/' + kind.file;
+            QVERIFY(QDir().mkpath(folder) && QDir().mkpath(state));
+            QProcess ffmpeg;
+            ffmpeg.start("ffmpeg", QStringList{"-v", "error", "-y"} + kind.make + QStringList{file});
+            QVERIFY2(ffmpeg.waitForFinished(60000) && ffmpeg.exitCode() == 0, ffmpeg.readAllStandardError().constData());
+            if (kind.tracks == 10) QVERIFY(Mp4TrackNames::writeAudio(file, {"System sounds", "", "Discord", "", "Spotify", "", "", "Kulaklık mikrofonu (Realtek High Definition Audio, USB)", "", "Microphone"}));
+            QStringList warnings;
+            Launch app(state, file, folder + ".log");
+            QVERIFY(app.mpv);
+            QObject::connect(&app.engine, &QQmlEngine::warnings, &app.engine, [&](const QList<QQmlError> &all) { for (const QQmlError &e : all) warnings << e.toString(); });
+            QTRY_VERIFY_WITH_TIMEOUT(app.uiLoaded() && app.number("time-pos") > 0.3, 20000);
+            const auto seen = [&](const char *name) { return Launch::searchVisible(app.window->contentItem(), name) != nullptr; };
+            app.key(Qt::Key_E, Qt::ControlModifier);
+            QTRY_VERIFY(seen("cutScreen"));
+            QCOMPARE(seen("cutSounds"), kind.tracks > 0);
+            if (kind.tracks > 0) {
+                QVERIFY(app.click("cutSounds"));
+                QTRY_VERIFY(seen("cutLane-0"));
+                QCOMPARE(seen("cutLane-3"), kind.tracks > 3);
+                QVERIFY(!seen("cutLane-4")); // four at most
+            }
+            if (kind.tracks == 10) { // another one in the place of the first
+                QVERIFY(app.click("cutMore"));
+                QTRY_VERIFY(seen("cutLaneRow-4"));
+                QVERIFY(app.click("cutLaneRow-4"));
+                QTest::qWait(1200);
+                app.shot("cut-any-ten-menu");
+                QVERIFY(seen("cutLane-3") && !seen("cutLane-4"));
+                app.key(Qt::Key_Escape);
+            }
+            QTest::qWait(500);
+            app.shot("cut-any-" + QFileInfo(kind.file).baseName());
+            QVERIFY(app.click("cutRender"));
+            QTRY_VERIFY(seen("cutGo"));
+            if (kind.tracks == 10) {
+                QVERIFY(app.click("cutNoTracks"));
+                for (const char *track : {"cutTrack-2", "cutTrack-1", "cutTrack-4"}) QVERIFY(app.click(track));
+            }
+            QTest::qWait(300);
+            app.shot("cut-any-" + QFileInfo(kind.file).baseName() + "-render");
+            QVERIFY(app.click("cutGo"));
+            QTRY_VERIFY_WITH_TIMEOUT(app.services.cuts.state() == "done" || app.services.cuts.state() == "failed", 30000);
+            QVERIFY2(app.services.cuts.state() == "done", qPrintable(kind.file + ": " + app.services.cuts.error()));
+            const QString output = app.services.cuts.outputs().value(0);
+            QProcess probe;
+            probe.start("ffprobe", {"-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", output});
+            QVERIFY(probe.waitForFinished(30000));
+            const QByteArray streams = probe.readAllStandardOutput();
+            QCOMPARE(streams.count("audio"), std::min(3, kind.tracks));
+            QCOMPARE(streams.count("video"), kind.picture ? 1 : 0);
+            if (kind.tracks == 10) QCOMPARE(Mp4TrackNames::read(output).audio, (QStringList{"", "Discord", "Spotify"}));
+            QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+        }
+    }
+
+    // Dragging an edge, the playhead over the whole recording, the zoom, playing: how long the longest gap between two frames
+    // is while the pointer moves. Logged; a freeze anyone would see fails.
+    void cutScreenSmooth()
+    {
+        const QString state = QDir(m_path).filePath("cut-smooth");
+        QVERIFY(QDir().mkpath(state));
+        Launch app(state, m_clip, QDir(m_path).filePath("cut-smooth.log"));
+        QVERIFY(app.mpv);
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        app.services.player.setCut("waves", true);
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(app.item("cutScreen"));
+        QTest::qWait(1500);
+        QElapsedTimer clock;
+        QList<qint64> gaps;
+        QObject::connect(app.window, &QQuickWindow::frameSwapped, app.window, [&] { gaps << clock.restart(); });
+        const auto measure = [&](const char *what, const std::function<void()> &run) {
+            QTest::qWait(400);
+            gaps.clear();
+            clock.start();
+            run();
+            QList<qint64> sorted = gaps;
+            std::sort(sorted.begin(), sorted.end());
+            QVERIFY2(!sorted.isEmpty(), what);
+            qInfo("%s: %d frames, middle %lld ms, 95 %% within %lld ms, longest %lld ms", what, int(sorted.size()), sorted[sorted.size() / 2],
+                  sorted[sorted.size() * 95 / 100], sorted.last());
+            QVERIFY2(sorted.last() < 400, what);
+        };
+        const auto drag = [&](const char *name, int distance, double at = 0.5) {
+            QQuickItem *item = app.item(name);
+            const QPoint from = item->mapToScene(QPointF(item->width() * at, item->height() / 2)).toPoint();
+            QTest::mousePress(app.window, Qt::LeftButton, Qt::NoModifier, from);
+            for (int i = 1; i <= 90; ++i) {
+                QTest::mouseMove(app.window, from + QPoint(distance * i / 90, 0));
+                QTest::qWait(8);
+            }
+            QTest::mouseRelease(app.window, Qt::LeftButton, Qt::NoModifier, from + QPoint(distance, 0));
+        };
+        measure("an edge dragged", [&] { drag("cutHandleEnd", 150); });
+        measure("the view follows", [&] { QTest::qWait(350); app.key(Qt::Key_Z, Qt::ControlModifier); QTest::qWait(350); });
+        measure("over the whole recording", [&] { drag("cutMap", 700, 0.3); });
+        measure("playing", [&] { app.key(Qt::Key_Space); QTest::qWait(1200); app.key(Qt::Key_Space); });
+        app.window->disconnect(app.window);
+    }
+
+    // The same screen at every size a window can have: nothing hangs over the edge, the picture keeps a place.
+    void cutScreenSizes()
+    {
+        const QString state = QDir(m_path).filePath("cut-sizes");
+        QVERIFY(QDir().mkpath(state));
+        Launch app(state, m_clip, QDir(m_path).filePath("cut-sizes.log"));
+        QVERIFY(app.mpv);
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        app.services.player.setCut("waves", true);
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(app.item("cutScreen"));
+        for (const QSize size : {QSize(1280, 720), QSize(1000, 600), QSize(760, 560), QSize(500, 480)}) {
+            app.window->resize(size);
+            QTRY_COMPARE(app.window->contentItem()->width(), size.width());
+            QTest::qWait(400);
+            app.shot(QString("cut-size-%1").arg(size.width()));
+            for (const char *name : {"cutBack", "cutRender", "cutAdd", "cutSounds", "cutUndo", "cutMore", "startBack", "startTime", "startHere", "cutPlay", "endTime", "endHere"}) {
+                QQuickItem *item = Launch::searchVisible(app.window->contentItem(), name);
+                QVERIFY2(item, name);
+                const QRectF r = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+                QVERIFY2(QRectF(0, 0, size.width(), size.height()).contains(r), qPrintable(QString("%1 at %2").arg(name).arg(size.width())));
+            }
+            const auto left = [&](const char *name) { return app.item(name)->mapToScene(QPointF(0, 0)).x(); };
+            QVERIFY(left("startHere") + app.item("startHere")->width() <= left("cutPlay"));
+            QVERIFY(left("cutPlay") + app.item("cutPlay")->width() <= left("endBack"));
+            QVERIFY2(app.mpv->height() > 90, qPrintable(QString::number(app.mpv->height())));
+            QVERIFY(app.click("cutRender"));
+            QTRY_VERIFY(Launch::searchVisible(app.window->contentItem(), "cutGo"));
+            QTest::qWait(300);
+            app.shot(QString("cut-size-%1-render").arg(size.width()));
+            app.key(Qt::Key_Escape);
+            QTRY_VERIFY(!Launch::searchVisible(app.window->contentItem(), "cutGo"));
+        }
     }
 
     // Looks with no behavior of their own, only for ECHOPLAY_E2E_SHOTS: compare them by eye with the design boards.

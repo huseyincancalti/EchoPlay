@@ -3,6 +3,7 @@
 #include <QString>
 #include "AppState.h"
 #include "ClipInfo.h"
+#include "CutMarks.h"
 #include "CutSaver.h"
 #include "I18n.h"
 #include "MixerController.h"
@@ -20,7 +21,7 @@
 // after: the destructors write pending state.
 struct Services
 {
-    // configDir holds state.json and resume.json; appDir holds lang/ and theme.json (next to the exe).
+    // configDir holds state.json, resume.json and cuts.json; appDir holds lang/ and theme.json (next to the exe).
     Services(const QString &configDir, const QString &appDir, const QString &version);
 
     AppState state;
@@ -36,4 +37,5 @@ struct Services
     ClipInfo clipInfo;
     SilenceCheck silence;
     CutSaver cuts;
+    CutMarks cutMarks;
 };

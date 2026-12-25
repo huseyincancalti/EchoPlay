@@ -35,6 +35,9 @@ public:
     // Keeps the newest MaxEntries and writes now. The UI calls it when a file ends.
     Q_INVOKABLE void save();
 
+    // One key per file, however its path is written. A hash: the files here are no list of what someone watched.
+    static QString key(const QString &path);
+
     static ResumeStore *create(QQmlEngine *, QJSEngine *)
     {
         QJSEngine::setObjectOwnership(s_instance, QJSEngine::CppOwnership);

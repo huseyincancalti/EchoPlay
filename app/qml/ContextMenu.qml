@@ -156,10 +156,10 @@ Popover {
             objectName: "menuSaveCut"
             visible: !menu.forRow
             icon: "content_cut"
-            text: menu.ui.cutStart < 0 ? menu.strings.cut_menu_start : menu.strings.cut_menu_end
+            text: menu.strings.action_save_cut
             key: menu.keyOf("save_cut")
-            available: menu.local && CutSaver.state !== "saving"
-            onClicked: menu.run(() => menu.ui.cutHere())
+            available: menu.ui.canCut
+            onClicked: menu.run(() => menu.ui.openCut())
         }
         MenuRow {
             objectName: "menuCopyFrame"

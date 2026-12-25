@@ -2,6 +2,8 @@
 
 #include <QFile>
 #include <QtEndian>
+#include <algorithm>
+#include <cmath>
 
 namespace {
 
@@ -45,6 +47,73 @@ QByteArray box(const QByteArray &type, const QByteArray &payload)
     QByteArray out(4, '\0');
     qToBigEndian(quint32(payload.size() + 8), out.data());
     return out + type + payload;
+}
+
+template <typename T> T number(const QByteArray &data, qsizetype at)
+{
+    return at + qsizetype(sizeof(T)) <= data.size() ? qFromBigEndian<T>(data.constData() + at) : T(0);
+}
+
+template <typename T> void put(QByteArray &data, qsizetype at, T value)
+{
+    if (at + qsizetype(sizeof(T)) <= data.size()) qToBigEndian(value, data.data() + at);
+}
+
+// mvhd and mdhd: version and flags, two times (4 or 8 bytes each), the time scale, the duration.
+quint32 timeScale(const QByteArray &header) { return number<quint32>(header, header.startsWith('\1') ? 20 : 12); }
+
+// The box again with another duration. at0, at1: where it is in version 0 (32 bit) and version 1 (64 bit).
+QByteArray withDuration(QByteArray header, qint64 duration, qsizetype at0, qsizetype at1)
+{
+    if (header.startsWith('\1')) put<quint64>(header, at1, quint64(duration));
+    else put<quint32>(header, at0, quint32(std::min<qint64>(duration, 0xFFFFFFFF)));
+    return header;
+}
+
+// The track with an edit list that plays only the shown ranges. The list it has says how its media lies on the file's
+// clock: an empty stretch first, maybe, then the media from some time on (AAC's priming, the delay of B-frames).
+QByteArray withEdits(const QByteArray &trak, quint32 movieScale, const QList<QPair<double, double>> &shown)
+{
+    const quint32 scale = timeScale(child(child(trak, "mdia"), "mdhd"));
+    if (!scale || !movieScale) return trak;
+    const QByteArray old = child(child(trak, "edts"), "elst");
+    const bool wide = old.startsWith('\1');
+    double lead = 0, media = 0; // s before the media starts; where in the media it starts
+    for (quint32 i = 0, n = number<quint32>(old, 4); i < n && i < 2; ++i) {
+        const qsizetype at = 8 + i * (wide ? 20 : 12);
+        const qint64 length = wide ? number<qint64>(old, at) : number<quint32>(old, at);
+        const qint64 from = wide ? number<qint64>(old, at + 8) : number<qint32>(old, at + 4);
+        if (from < 0) lead += double(length) / movieScale;
+        else { media = double(from) / scale; break; }
+    }
+    QByteArray list;
+    quint32 count = 0;
+    const auto add = [&](double seconds, qint64 from) {
+        QByteArray entry(20, '\0');
+        put<qint64>(entry, 0, std::llround(seconds * movieScale));
+        put<qint64>(entry, 8, from);
+        put<quint16>(entry, 16, 1); // normal speed
+        list += entry;
+        ++count;
+    };
+    qint64 total = 0;
+    for (const auto &[from, to] : shown) {
+        const double late = std::clamp(lead - from, 0.0, to - from);
+        if (late > 0) add(late, -1);
+        if (to - from > late) add(to - from - late, std::llround((media + from + late - lead) * scale));
+        total += std::llround((to - from) * movieScale);
+    }
+    QByteArray head(8, '\0');
+    head[0] = 1;
+    put<quint32>(head, 4, count);
+    const QByteArray edits = box("edts", box("elst", head + list));
+    QByteArray out;
+    for (const Box &part : children(trak)) {
+        if (part.type == "edts") continue;
+        out += box(part.type, part.type == "tkhd" ? withDuration(part.payload, total, 20, 28) : part.payload);
+        if (part.type == "tkhd") out += edits;
+    }
+    return out;
 }
 
 struct MoovAt
@@ -113,7 +182,7 @@ Mp4TrackNames Mp4TrackNames::read(const QString &path)
     return parseMoov(file.read(moov.size - moov.header));
 }
 
-bool Mp4TrackNames::writeAudio(const QString &path, const QStringList &audio)
+bool Mp4TrackNames::writeAudio(const QString &path, const QStringList &audio, const QList<QPair<double, double>> &shown)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadWrite)) return false;
@@ -122,8 +191,14 @@ bool Mp4TrackNames::writeAudio(const QString &path, const QStringList &audio)
     if (moov.at < 0 || moov.at + moov.size != file.size() || !file.seek(moov.at + moov.header)) return false;
     QByteArray payload;
     int track = 0;
-    for (const Box &part : children(file.read(moov.size - moov.header))) {
+    const QByteArray old = file.read(moov.size - moov.header);
+    const quint32 scale = timeScale(child(old, "mvhd"));
+    double length = 0;
+    for (const auto &[from, to] : shown) length += to - from;
+    for (const Box &part : children(old)) {
         QByteArray inside = part.payload;
+        if (part.type == "trak" && !shown.isEmpty()) inside = withEdits(inside, scale, shown);
+        if (part.type == "mvhd" && !shown.isEmpty()) inside = withDuration(inside, std::llround(length * scale), 16, 24);
         if (part.type == "trak" && child(child(inside, "mdia"), "hdlr").mid(8, 4) == "soun") {
             const QString name = audio.value(track++);
             if (!name.isEmpty()) inside += box("udta", box("name", name.toUtf8()));

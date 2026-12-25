@@ -253,7 +253,11 @@ private slots:
         m_settings->setSubtitleScale(1.3);
         m_settings->setSubtitlePosition(85);
         m_settings->setFirstRunHintDone(true);
-        m_settings->setCutMixed(true);
+        m_settings->setCut("mixed", true);
+        m_settings->setCut("folder", "D:/Klipler");
+        m_settings->setCut("seconds", 600);
+        m_settings->setCut("waves", "yes"); // not what it is: ignored
+        m_settings->setCut("nothing", true);
         m_settings->setClickPauses(false);
         m_settings->setShowRemaining(true);
         m_settings->setAlwaysOnTop(true);
@@ -281,7 +285,7 @@ private slots:
         QCOMPARE(loaded.subtitleScale(), 1.3);
         QCOMPARE(loaded.subtitlePosition(), 85);
         QVERIFY(loaded.firstRunHintDone());
-        QVERIFY(loaded.cutMixed());
+        QCOMPARE(loaded.cut(), (QVariantMap{{"mixed", true}, {"join", false}, {"folder", "D:/Klipler"}, {"seconds", 120}, {"waves", false}}));
         QVERIFY(!loaded.clickPauses());
         QVERIFY(loaded.showRemaining());
         QVERIFY(loaded.alwaysOnTop());

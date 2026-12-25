@@ -105,6 +105,7 @@ Item {
     }
     // The top thing closes first. False: nothing was open.
     function closeTop() {
+        if (cutLoader.item) { cutLoader.item.closeTop(); return true }
         if (settings.item) return settings.item.closeTop()
         if (settingsOpen) { settingsOpen = false; return true } // still being built (asynchronous): Esc closes it all the same
         if (popover !== "") { popover = ""; return true }
@@ -122,42 +123,29 @@ Item {
         wake()
         mpv.command(["ab-loop"])
     }
-    // Parts of this clip to save as clips of their own (CutCard). The key marks a part's start, then its end, as often as
-    // wanted; nothing is written before Save.
-    property var cutParts: [] // [{start, end}] in seconds, in time order
-    property real cutStart: -1 // a part's start whose end is not marked yet
-    property string cutPath: "" // the clip they belong to
-    readonly property bool cutting: cutStart >= 0 || cutParts.length > 0
-    readonly property string cutKey: PlayerSettings.shortcuts.save_cut || "Ctrl+E"
-    function cutHere() {
-        const path = mpv.observed("path") || ""
-        if (path === "" || /^[a-z][a-z0-9+.-]+:\/\//i.test(path)) return // a link has no folder to save next to
-        if (CutSaver.state === "saving") { window.showToast(I18n.strings.cut_busy, 2500); return }
-        CutSaver.dismiss() // the last save's card
-        const now = mpv.observed("time-pos") || 0
-        wake() // the marks are on the seek bar
-        if (cutStart >= 0) { cutTo(now); return }
-        cutPath = path
-        cutStart = now
+    // Clips taken out of this recording: CutScreen, over everything. Their marks stay with the recording (CutMarks).
+    property bool cutOpen: false
+    property string cutPath: "" // the recording it is about
+    property var cutMarks: ({}) // this recording's, for the bar's button
+    property real framesPerSecond: 0
+    readonly property bool canCut: duration > 0.4 && cutPath !== "" && !/^[a-z][a-z0-9+.-]+:\/\//i.test(cutPath) // a link has no file to cut
+    readonly property real cutTop: cutLoader.item ? cutLoader.item.videoTop : 0 // what it covers of the picture's place
+    readonly property real cutBottom: cutLoader.item ? cutLoader.item.videoBottom : 0
+    function readCutMarks() { cutMarks = duration > 0 ? CutMarks.marks(cutPath, duration) : {} }
+    function openCut() {
+        if (!canCut) return
+        popover = ""
+        playlistOpen = settingsOpen = false
+        window.resumeOffer = null
+        cutOpen = true
     }
-    function cutTo(end) {
-        if (Math.abs(end - cutStart) < 0.1) return // still at its start
-        const part = {start: Math.min(cutStart, end), end: Math.max(cutStart, end)}
-        cutParts = cutParts.concat([part]).sort((a, b) => a.start - b.start)
-        cutStart = -1
-    }
-    function removeCut(index) { cutParts = cutParts.filter((part, i) => i !== index) }
-    function clearCut() {
-        cutParts = []
-        cutStart = -1
-    }
-    function saveCut() {
-        CutSaver.save(cutPath, cutParts, trackList.filter(t => t.type === "audio" && !t.external).length,
-                      PlayerSettings.cutMixed ? MixerController.fullMix() : "")
-    }
+    onCutOpenChanged: if (!cutOpen) readCutMarks()
     Connections {
         target: CutSaver
-        function onStateChanged() { if (CutSaver.state === "done") ui.clearCut() }
+        function onStateChanged() { // the recording was changed for another one while the clips were written
+            if (ui.cutOpen || (CutSaver.state !== "done" && CutSaver.state !== "failed")) return
+            ui.window.showToast(CutSaver.state === "done" ? I18n.strings.cut_saved.arg(CutSaver.outputs.length) : I18n.strings.cut_failed, 5000)
+        }
     }
     // mpv's own step: back within 5 s of a chapter's start goes to the one before. The bar comes up to show where it
     // landed, and a toast names it.
@@ -171,12 +159,18 @@ Item {
 
     function observe(name, value) {
         switch (name) {
-        case "path": if (cutting && value !== cutPath && CutSaver.state !== "saving") clearCut(); break // another clip
+        case "path":
+            if ((value || "") === cutPath) break
+            cutOpen = false
+            cutPath = value || ""
+            readCutMarks()
+            break
         case "pause": paused = value === true; break
         case "mute": muted = value === true; break
         case "volume": volume = value || 0; break
         case "speed": speed = value || 1; break
-        case "duration": duration = value || 0; break
+        case "duration": duration = value || 0; readCutMarks(); break
+        case "container-fps": framesPerSecond = value || 0; break
         case "track-list": trackList = value || []; break
         case "sid": subtitleTrack = value; break
         case "ab-loop-a": loopA = typeof value === "number" ? value : -1; break // "no" while not set
@@ -193,7 +187,7 @@ Item {
         }
     }
     Component.onCompleted: {
-        for (const name of ["pause", "mute", "volume", "speed", "duration", "track-list", "sid", "ab-loop-a", "ab-loop-b", "chapter-list", "chapter", "video-zoom", "video-rotate",
+        for (const name of ["path", "container-fps", "pause", "mute", "volume", "speed", "duration", "track-list", "sid", "ab-loop-a", "ab-loop-b", "chapter-list", "chapter", "video-zoom", "video-rotate",
                             "video-aspect-override", "sub-delay", "audio-delay"]) {
             mpv.observeProperty(name)
             observe(name, mpv.observed(name))
@@ -223,7 +217,7 @@ Item {
     // The maximize button is Windows' (non-client, for snap layouts): QML sees no hover there, WindowChrome does.
     readonly property bool overControls: controlBar.hovered || (titleBar.visible && (titleBar.hovered || ui.chrome.maximizeHovered))
                                        || (fullScreenButtons.visible && fullScreenButtons.hovered)
-    readonly property bool chromeUp: forceChrome || pointerMoving || paused || popover !== "" || playlistOpen || settingsOpen || hintShown || overControls || cutting
+    readonly property bool chromeUp: forceChrome || pointerMoving || paused || popover !== "" || playlistOpen || settingsOpen || hintShown || overControls || cutOpen
 
     function wake() {
         pointerMoving = true
@@ -413,7 +407,7 @@ Item {
         ui: ui
         readonly property real inset: flush ? 0 : ui.fullScreen ? 24 : Theme.tokens.bar.inset
         visible: opacity > 0
-        opacity: ui.chromeUp && !ui.settingsOpen ? 1 : 0
+        opacity: ui.chromeUp && !ui.settingsOpen && !ui.cutOpen ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.tokens.motion.base } }
         x: flush ? -1 : inset
         y: parent.height - height - inset + (flush ? 1 : 0)
@@ -511,7 +505,7 @@ Item {
 
     AnchoredLoader {
         anchorX: controlBar.chipCenter
-        active: ui.hintShown && ui.popover === "" && !ui.settingsOpen
+        active: ui.hintShown && ui.popover === "" && !ui.settingsOpen && !ui.cutOpen
         sourceComponent: HintCard {
             ui: player
             pointerX: controlBar.chipCenter - x - parent.x
@@ -520,7 +514,7 @@ Item {
     }
     AnchoredLoader {
         anchorX: controlBar.chipCenter
-        active: ui.noSound && ui.chromeUp && ui.popover === "" && !ui.settingsOpen && !ui.hintShown
+        active: ui.noSound && ui.chromeUp && ui.popover === "" && !ui.settingsOpen && !ui.cutOpen && !ui.hintShown
         sourceComponent: NoSoundCard {
             ui: player
             pointerX: controlBar.chipCenter - x - parent.x
@@ -548,8 +542,17 @@ Item {
         onActiveChanged: if (active) setSource("SettingsOverlay.qml", {ui: ui})
     }
 
+    Loader {
+        id: cutLoader
+        z: 1 // below the title bar
+        anchors.fill: parent
+        active: ui.cutOpen
+        onActiveChanged: if (active) setSource("CutScreen.qml", {ui: ui})
+    }
+
     VolumeFlash {
         id: flash
+        z: 2
         volume: ui.volume
         maxVolume: PlayerSettings.volumeMax
         backdrop: glassBackdrop

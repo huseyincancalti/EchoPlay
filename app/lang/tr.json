@@ -216,6 +216,7 @@
   "cut_button_marked": "Klipler (%1 işaretli)",
   "cut_button_saved": "Klipler (%1 kaydedildi)",
   "cut_title": "Klip çıkar",
+  "cut_experimental": "Deneysel",
   "cut_back": "Oynatıcıya dön",
   "cut_edit": "Kliplere dön",
   "cut_render": "Render ayarları",

@@ -216,6 +216,7 @@
   "cut_button_marked": "Clips (%1 marked)",
   "cut_button_saved": "Clips (%1 saved)",
   "cut_title": "Take out clips",
+  "cut_experimental": "Experimental",
   "cut_back": "Back to the player",
   "cut_edit": "Back to the clips",
   "cut_render": "Render settings",

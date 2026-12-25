@@ -113,7 +113,7 @@ EchoPlay your "Open with" player.
 ### A player, not a toy
 
 - **Fast:** starts in under a second and plays 4K60 recordings without dropped frames.
-- **Clips without quality loss:** `Ctrl`+`E` takes the good moments out of a long recording, exact to the frame and in about a
+- **Clips without quality loss (experimental):** `Ctrl`+`E` takes the good moments out of a long recording, exact to the frame and in about a
   second: any of its audio tracks, separate or mixed into one, as videos of their own or joined into one. The recording is
   never changed, and your marks are kept until you come back.
 - **Everything a player should have:** seek-bar previews, chapters, A-B loop, frame step, press and hold for fast

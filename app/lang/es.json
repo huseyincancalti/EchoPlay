@@ -204,6 +204,7 @@
   "cut_button_marked": "Clips (%1 marcados)",
   "cut_button_saved": "Clips (%1 guardados)",
   "cut_title": "Sacar clips",
+  "cut_experimental": "Experimental",
   "cut_back": "Volver al reproductor",
   "cut_edit": "Volver a los clips",
   "cut_render": "Ajustes de render",

@@ -204,6 +204,7 @@
   "cut_button_marked": "クリップ（%1 件指定）",
   "cut_button_saved": "クリップ（%1 件保存済み）",
   "cut_title": "クリップを切り出す",
+  "cut_experimental": "試験運用",
   "cut_back": "プレーヤーに戻る",
   "cut_edit": "クリップに戻る",
   "cut_render": "書き出し設定",

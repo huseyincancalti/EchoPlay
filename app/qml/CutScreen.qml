@@ -342,13 +342,35 @@ Item {
             text: cutter.strings.cut_back
             onClicked: cutter.act(cutter.leave)
         }
-        Label {
-            visible: cutter.width >= 640
+        Row {
+            visible: cutter.width >= 700
             anchors.centerIn: parent
-            text: cutter.strings.cut_title
-            color: cutter.glass.text
-            font.pixelSize: Theme.tokens.type.title
-            font.weight: Font.Bold
+            spacing: 10
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                text: cutter.strings.cut_title
+                color: cutter.glass.text
+                font.pixelSize: Theme.tokens.type.title
+                font.weight: Font.Bold
+            }
+            Rectangle { // new in 2.3
+                objectName: "cutExperimental"
+                anchors.verticalCenter: parent.verticalCenter
+                width: experimental.width + 16
+                height: 22
+                radius: 11
+                color: "transparent"
+                border.width: 1
+                border.color: cutter.glass.warning
+                Label {
+                    id: experimental
+                    anchors.centerIn: parent
+                    text: cutter.strings.cut_experimental
+                    color: cutter.glass.warning
+                    font.pixelSize: Theme.tokens.type.caption
+                    font.weight: Font.DemiBold
+                }
+            }
         }
         TextButton {
             objectName: "cutRender"

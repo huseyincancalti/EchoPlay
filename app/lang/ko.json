@@ -204,6 +204,7 @@
   "cut_button_marked": "클립 (%1개 표시됨)",
   "cut_button_saved": "클립 (%1개 저장됨)",
   "cut_title": "클립 만들기",
+  "cut_experimental": "실험적",
   "cut_back": "플레이어로 돌아가기",
   "cut_edit": "클립으로 돌아가기",
   "cut_render": "내보내기 설정",

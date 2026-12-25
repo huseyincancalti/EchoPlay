@@ -204,6 +204,7 @@
   "cut_button_marked": "片段（已标记 %1）",
   "cut_button_saved": "片段（已保存 %1）",
   "cut_title": "截取片段",
+  "cut_experimental": "实验性",
   "cut_back": "返回播放器",
   "cut_edit": "返回片段",
   "cut_render": "导出设置",

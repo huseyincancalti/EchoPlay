@@ -2331,6 +2331,8 @@ private slots:
                 if (language == "en" || size.width() == 1280 || size.width() == 1000) looks.append({language, size});
         for (const auto &[language, size] : looks) {
             app.services.i18n.setLanguage(language);
+            // CI's screen is 1024 wide: Windows lets a window start wider than that, but not grow to it again.
+            if (app.window->width() != size.width() && app.window->screen()->size().width() < size.width()) continue;
             app.window->resize(size);
             QTRY_COMPARE(app.window->contentItem()->width(), size.width());
             QTest::qWait(400);

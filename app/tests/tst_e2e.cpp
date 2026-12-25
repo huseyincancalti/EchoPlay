@@ -2215,8 +2215,10 @@ private slots:
             }
             if (kind.tracks == 10) { // another one in the place of the first
                 QVERIFY(app.click("cutMore"));
-                QTRY_VERIFY(seen("cutLaneRow-4"));
-                QVERIFY(app.click("cutLaneRow-4"));
+                QTRY_VERIFY(seen("cutLanes"));
+                QMetaObject::invokeMethod(app.item("cutLanes"), "positionViewAtEnd");
+                QTRY_VERIFY(seen("cutLaneRow-9"));
+                QVERIFY(app.click("cutLaneRow-9"));
                 QTest::qWait(1200);
                 app.shot("cut-any-ten-menu");
                 QVERIFY(seen("cutLane-3") && !seen("cutLane-4"));
@@ -2325,6 +2327,8 @@ private slots:
             app.key(Qt::Key_Escape);
             QTRY_VERIFY(!Launch::searchVisible(app.window->contentItem(), "cutGo"));
         }
+        QVERIFY(app.click("cutRender")); // the window closes with the settings open: nothing hangs
+        QTest::qWait(300);
     }
 
     // Looks with no behavior of their own, only for ECHOPLAY_E2E_SHOTS: compare them by eye with the design boards.

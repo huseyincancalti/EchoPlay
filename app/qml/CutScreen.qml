@@ -1080,9 +1080,10 @@ Item {
         }
         ListView {
             id: laneList
+            objectName: "cutLanes"
             visible: PlayerSettings.cut.waves && cutter.ui.tracks.length > 1
             width: parent.width
-            height: visible ? Math.min(contentHeight, Math.max(42, Math.min(5 * 42, dock.y - 190))) : 0
+            height: visible ? Math.min(contentHeight, Math.max(42, Math.min(5 * 42, dock.y - 176))) : 0
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: cutter.ui.tracks

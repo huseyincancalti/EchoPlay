@@ -404,6 +404,20 @@ private slots:
         QCOMPARE(saved(saver, m_moving, part(1, 2, "after"), with(keep(2), "folder", folder)), QStringList{folder + "/after.mp4"}); // and it works again
     }
 
+    // ECHOPLAY_FULL_DISK: a folder on a disk smaller than the clip (CI and WSL: a tmpfs of 1 MB). It fills while writing.
+    void fullDisk()
+    {
+        const QString folder = qEnvironmentVariable("ECHOPLAY_FULL_DISK");
+        if (folder.isEmpty()) QSKIP("ECHOPLAY_FULL_DISK names no small disk");
+        CutSaver saver(nullptr);
+        for (int i = 0; i < 2; ++i) { // and tried again
+            QCOMPARE(saved(saver, m_moving, part(0, 9.5), with(keep(2), "folder", folder)), QStringList());
+            QCOMPARE(saver.state(), QString("failed"));
+            QCOMPARE(saver.problem(), QString("full"));
+            QVERIFY(QDir(folder).isEmpty(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot));
+        }
+    }
+
     // Says why, writes nothing, and can be tried again.
     void failures()
     {

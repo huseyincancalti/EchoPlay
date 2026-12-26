@@ -3,6 +3,7 @@
 
   "play": "Play",
   "pause": "Pause",
+  "play_again": "Play again",
   "mute": "Mute",
   "subtitles": "Subtitles",
   "playlist": "Playlist",
@@ -328,6 +329,8 @@
   "update_on_close": "Installs when you close EchoPlay.",
   "download_progress_close": "%1 of %2 MB. Installs when you close EchoPlay.",
   "whats_new": "What's new in EchoPlay %1",
+  "notes_for": "2.4.0",
+  "notes": "- **When a video ends**, a big button plays it again. You can also loop it or go on to the next clip.\n- **Updates are found while you watch**, also when you open a file from inside EchoPlay.\n- **Glass strength** now shows its effect on the settings window while you change it.\n- **Rotating by 180°** no longer spoils the colors at the Ultra picture quality.\n- **What's new** speaks your language.",
   "close": "Close",
   "downloading": "Downloading EchoPlay %1",
   "download_progress": "%1 of %2 MB. EchoPlay restarts when it is ready.",
@@ -339,7 +342,7 @@
   "source_code": "Source code",
   "licenses": "Licenses",
   "open_licenses": "Open-source licenses",
-  "privacy_line": "Checks GitHub for a new version when EchoPlay starts. Sends nothing else.",
+  "privacy_line": "Checks GitHub for a new version when EchoPlay starts and when you open a clip. Sends nothing else.",
 
   "resume_ask_title": "Resume from %1?",
   "resume_ask_body": "You stopped here on %1.",

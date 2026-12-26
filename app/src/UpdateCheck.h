@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QQmlEngine>
@@ -11,11 +12,11 @@ class AppState;
 class QJsonArray;
 class QNetworkReply;
 
-// Tells the user a newer EchoPlay exists: one GET to GitHub's latest release when EchoPlay starts and on
-// Check now, no query string, no IDs. A dev build (0.0.0-dev) never checks. Every failure is silent. The
-// About page reads the properties; newVersionFound fires on every check that finds a newer version. The
-// release's setup asset (setupUrl, setupSha256) is what Updater downloads; Windows only, elsewhere the card opens the
-// release page.
+// Tells the user a newer EchoPlay exists: one GET to GitHub's latest release when EchoPlay starts, when a clip is
+// opened later in the run (at most once an hour) and on Check now, no query string, no IDs. A dev build (0.0.0-dev)
+// never checks. Every failure is silent. The About page reads the properties; newVersionFound fires on every check that
+// finds a newer version. The release's setup asset (setupUrl, setupSha256) is what Updater downloads; Windows only,
+// elsewhere the card opens the release page.
 class UpdateCheck : public QObject
 {
     Q_OBJECT
@@ -50,6 +51,10 @@ public:
     static bool isNewer(const QString &a, const QString &b);
     // Called 4 s after launch (main.cpp): checks, unless this is a dev build.
     void start();
+    // A clip was opened from inside EchoPlay, or handed over by a second launch: checks 4 s later, while it plays,
+    // unless this run has found a new version already or GitHub answered within the last hour.
+    Q_INVOKABLE void clipOpened();
+    bool dueAgain() const; // clipOpened's condition. Public for the tests
     // About's "Check now": same check, still never runs for a dev build.
     Q_INVOKABLE void checkNow();
     // Reads GitHub's release JSON. Public for the tests; anything unexpected changes nothing.
@@ -75,6 +80,7 @@ private:
     QString m_current;
     QString m_latest;
     bool m_updateAvailable = false;
+    QElapsedTimer m_answered; // since GitHub's last usable answer in this run; not valid before the first
     QString m_setupUrl;
     QString m_setupSha256;
     QNetworkAccessManager m_net;

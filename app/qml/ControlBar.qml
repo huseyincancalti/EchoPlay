@@ -53,11 +53,11 @@ GlassPanel {
         spacing: 2
         IconButton {
             objectName: "playButton"
-            icon: bar.ui.paused ? "play_arrow" : "pause"
+            icon: bar.ui.ended ? "replay" : bar.ui.paused ? "play_arrow" : "pause"
             filled: true
             iconSize: Theme.tokens.icon.lg
-            tip: bar.ui.paused ? I18n.strings.play : I18n.strings.pause
-            onClicked: bar.ui.mpv.command(["cycle", "pause"])
+            tip: bar.ui.ended ? I18n.strings.play_again : bar.ui.paused ? I18n.strings.play : I18n.strings.pause
+            onClicked: bar.ui.window.togglePause()
         }
         Item { width: 4; height: 1 }
         IconButton {

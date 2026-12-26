@@ -49,7 +49,7 @@ qt_add_qml_module(echoplay_lib
               qml/StartScreen.qml qml/LoadingScreen.qml qml/DashedFrame.qml qml/DropOverlay.qml qml/OpenDialogs.qml qml/Stepper.qml qml/HoverTip.qml
               qml/QuickSettings.qml qml/PicturePopover.qml qml/MediaInfoPanel.qml qml/ContextMenu.qml qml/SubtitlesPopover.qml qml/SettingRow.qml qml/Dropdown.qml qml/ColorPicker.qml
               qml/SettingsOverlay.qml qml/SettingsContent.qml qml/UpdateCard.qml qml/WhatsNewCard.qml qml/ErrorScreen.qml qml/UpdateNotice.qml
-              qml/Toast.qml qml/ResumeCard.qml qml/HintCard.qml qml/NoSoundCard.qml qml/PlaylistPanel.qml qml/CutScreen.qml qml/CutRender.qml qml/CutChoice.qml qml/CheckMark.qml
+              qml/Toast.qml qml/ResumeCard.qml qml/EndScreen.qml qml/HintCard.qml qml/NoSoundCard.qml qml/PlaylistPanel.qml qml/CutScreen.qml qml/CutRender.qml qml/CutChoice.qml qml/CheckMark.qml
     SOURCES src/MpvItem.h src/MpvItem.cpp src/SingleInstance.h src/SingleInstance.cpp
             src/I18n.h src/I18n.cpp src/Language.h src/Mp4TrackNames.h src/Mp4TrackNames.cpp src/Theme.h src/Theme.cpp src/AppState.h src/AppState.cpp
             src/UpdateCheck.h src/UpdateCheck.cpp src/Updater.h src/Updater.cpp src/SetupLock.h src/SetupLock.cpp

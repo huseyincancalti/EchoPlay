@@ -3,12 +3,14 @@ import EchoPlay
 
 // After an update: what changed in this version, in the corner where the update was offered. Once: the cross ends it,
 // and over a clip so do 15 s without the pointer on it, so it never sits on the picture for a whole clip.
+// In the user's language when the language file has this version's notes (notes_for, notes), else as GitHub has them.
 Popover {
     id: card
 
     property var player: null // PlayerUi while a clip is up; on the start screen it waits for the cross
     property int closeAfter: 15000
     readonly property var glass: Theme.tokens.glass
+    readonly property bool translated: I18n.strings.notes_for === UpdateCheck.currentVersion && !!I18n.strings.notes
 
     objectName: "whatsNewCard"
     pointed: false
@@ -47,7 +49,7 @@ Popover {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 textFormat: Text.MarkdownText
-                text: UpdateCheck.whatsNew
+                text: card.translated ? I18n.strings.notes : UpdateCheck.whatsNew
                 color: card.glass.textMuted
                 font.pixelSize: Theme.tokens.type.small
                 onLinkActivated: link => Qt.openUrlExternally(link)

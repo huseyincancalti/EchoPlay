@@ -150,6 +150,19 @@ private slots:
         QCOMPARE(trKeys, enKeys);
     }
 
+    // The What's new card takes the notes of the file whose notes_for is the running version: all files name the same one.
+    void shippedNotesAreForOneVersionInEveryLanguage()
+    {
+        const QString version = readJson(QString(ECHOPLAY_LANG_DIR) + "/en.json").value("notes_for").toString();
+        QVERIFY(!version.isEmpty());
+        const QFileInfoList files = QDir(ECHOPLAY_LANG_DIR).entryInfoList({"*.json"}, QDir::Files);
+        for (const QFileInfo &file : files) {
+            const QJsonObject strings = readJson(file.filePath());
+            QVERIFY2(strings.value("notes_for").toString() == version, qPrintable(file.fileName()));
+            QVERIFY2(!strings.value("notes").toString().isEmpty(), qPrintable(file.fileName()));
+        }
+    }
+
 private:
     QTemporaryDir m_dir;
     QString m_path;

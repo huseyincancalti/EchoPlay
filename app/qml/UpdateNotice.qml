@@ -2,12 +2,15 @@ import QtQuick
 import EchoPlay
 
 // A new version: bottom right, above the bar. Every start while one exists. Install now, or it installs when EchoPlay
-// closes: Install on close, the cross and 15 s all mean that. While it downloads after Install, or after a failure, it
-// stays until the user answers.
+// closes: Install on close, the cross and 15 s over a clip all mean that. On the start screen it waits, as the What's new
+// card does: the 15 s ran out behind the file dialog, and the clip then played with no word of the update. While it
+// downloads after Install, or after a failure, it stays until the user answers.
 Popover {
     id: notice
 
     required property var window // Main.qml: updateDismissed
+    property var player: null // PlayerUi while a clip is up
+    property int closeAfter: 15000
     readonly property var glass: Theme.tokens.glass
     readonly property var strings: I18n.strings
     readonly property bool downloading: Updater.state === "downloading" || Updater.state === "installing"
@@ -29,8 +32,8 @@ Popover {
     }
 
     Timer {
-        running: !notice.downloading && !notice.failed
-        interval: 15000
+        running: !!notice.player && !notice.downloading && !notice.failed
+        interval: notice.closeAfter
         onTriggered: notice.later()
     }
     Column {

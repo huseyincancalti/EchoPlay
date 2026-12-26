@@ -59,6 +59,7 @@ Item {
     }
     GlassPanel {
         id: panel
+        objectName: "settingsPanel"
         readonly property real areaTop: settings.ui.fullScreen ? 0 : 40
         backdrop: settings.ui.backdrop
         width: Math.min(1000, settings.width - 32)
@@ -67,7 +68,9 @@ Item {
         y: areaTop + (settings.height - areaTop - height) / 2
         radius: Theme.tokens.radius.xl
         fill: settings.colors.panel
-        fillOpacity: settings.colors.panelOpacity
+        // Follows the glass strength like every other panel: it covers the bar while the strength is being changed, so a
+        // fixed one showed no change at all.
+        fillOpacity: Math.min(1, settings.colors.panelOpacity - (Theme.glassStrength - 1) * Theme.tokens.glass.strengthStep)
         borderColor: settings.colors.border
 
         MouseArea { // a click on the panel takes the focus from the search field and closes nothing

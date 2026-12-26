@@ -66,6 +66,21 @@ private slots:
         QCOMPARE(found.at(1).at(0).toString(), QString("2.1.0"));
     }
 
+    void aClipOpenedLaterAsksAgainUnlessGitHubAnswered()
+    {
+        AppState state(m_path);
+        UpdateCheck check(&state, "2.0.0");
+        QVERIFY(check.dueAgain()); // the check at launch failed, or has not run yet
+        check.handleReply("{not json");
+        QVERIFY(check.dueAgain());
+        check.handleReply(R"({"tag_name": "v2.0.0"})");
+        QVERIFY(!check.dueAgain()); // up to date, a moment ago
+
+        UpdateCheck behind(&state, "1.9.0");
+        behind.handleReply(R"({"tag_name": "v2.0.0"})");
+        QVERIFY(!behind.dueAgain()); // its card is up or answered already
+    }
+
     void equalOrOlderTagIsNotAvailable()
     {
         AppState state(m_path);

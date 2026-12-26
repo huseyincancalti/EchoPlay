@@ -20,6 +20,7 @@ class PictureQuality : public QObject
     Q_PROPERTY(QString pref READ pref WRITE setPref NOTIFY changed)  // "auto", "ultra", "normal", "low"
     Q_PROPERTY(QString active READ active NOTIFY changed)            // the tier in effect
     Q_PROPERTY(int pollMs READ pollMs CONSTANT)
+    Q_PROPERTY(int rotation READ rotation WRITE setRotation NOTIFY changed) // the picture's, in degrees: the clip's own plus the user's
 
 public:
     explicit PictureQuality(AppState *state, QObject *parent = nullptr);
@@ -27,11 +28,13 @@ public:
     QString pref() const { return m_pref; }
     void setPref(const QString &pref); // saved; a tier name applies that tier at once
     QString active() const { return m_active; }
+    int rotation() const { return m_rotation; }
+    void setRotation(int degrees);
     int pollMs() const { return 2000; } // the streak lengths below count ticks of this interval
 
     // The mpv properties of a tier. Every tier sets the same keys, so switching never needs a restore step.
     static QVariantMap options(const QString &tier);
-    Q_INVOKABLE QVariantMap activeOptions() const { return options(m_active); } // set before the first file
+    Q_INVOKABLE QVariantMap activeOptions() const; // the tier in effect at this rotation; set before the first file
     Q_INVOKABLE QVariantMap tierOptions(const QString &tier) const { return options(tier); } // nothing saved (bench)
 
     Q_INVOKABLE void fileStarted(); // a new file costs differently: Auto may try every tier again
@@ -50,11 +53,13 @@ signals:
 
 private:
     void setActive(const QString &tier);
+    bool upsideDown() const { return m_rotation == 180; }
 
     static inline PictureQuality *s_instance = nullptr;
     AppState *m_state;
     QString m_pref;
     QString m_active;
+    int m_rotation = 0;
     double m_lastCount = -1; // -1: the next tick only sets the baseline
     int m_badStreak = 0;
     int m_goodStreak = 0;

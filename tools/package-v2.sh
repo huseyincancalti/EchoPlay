@@ -19,6 +19,10 @@ LOG=.out/package-v2.log
 ISCC="${ISCC:-$LOCALAPPDATA/Programs/Inno Setup 6/ISCC.exe}"
 [ -x "$ISCC" ] || { echo "Inno Setup not found: $ISCC (set ISCC=...)"; exit 3; }
 
+# The What's new card speaks the user's language only with this version's notes in the language files.
+[ "$VERSION" = 0.0.0-dev ] || grep -q "\"notes_for\": \"$VERSION\"" app/lang/en.json \
+  || echo "NOTE: app/lang/*.json have no notes for $VERSION (notes_for, notes): What's new will be in English only"
+
 echo "build ($VERSION)"
 cmake -S app -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DECHOPLAY_VERSION="$VERSION" > "$LOG" 2>&1
 # Qt scans the QML files' imports once and never again (its build rule depends on the scanner only), and the

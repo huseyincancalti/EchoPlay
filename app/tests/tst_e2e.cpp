@@ -704,6 +704,90 @@ private slots:
         QTRY_VERIFY(app.item("updateNotice"));
         QVERIFY(app.item("updateInstall"));
         app.shot("update-start");
+
+        // It waits there, and a clip picked from inside EchoPlay still has it; only over the clip does its time run.
+        app.item("updateNotice")->setProperty("closeAfter", 1500);
+        QTest::qWait(2000);
+        QVERIFY(app.item("updateNotice"));
+        QVERIFY(QMetaObject::invokeMethod(app.window, "openPath", Q_ARG(QVariant, m_clip)));
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        QVERIFY(app.item("updateNotice"));
+        app.shot("update-after-pick");
+        QTRY_VERIFY(!app.item("updateNotice"));
+        app.services.updater.cancel();
+    }
+
+    // "Stop" at the end: the end screen, and every way to play again.
+    void endOfVideo()
+    {
+        const QString state = QDir(m_path).filePath("end");
+        QVERIFY(QDir().mkpath(state));
+        const QString dir = QDir(m_path).filePath("end-clips");
+        QVERIFY(QDir().mkpath(dir));
+        for (const char *name : {"a.mp4", "b.mp4"}) {
+            QFile::remove(QDir(dir).filePath(name));
+            QVERIFY(QFile::copy(m_clip, QDir(dir).filePath(name)));
+        }
+        Launch app(state, dir + "/a.mp4", QDir(m_path).filePath("end.log"));
+        QVERIFY(app.mpv);
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        app.services.player.setAudioDevice("null"); // mpv holds the end only once the sound has run out, as every real device's does
+        const auto toEnd = [&app] {
+            app.mpv->command({"seek", app.number("duration") - 0.5, "absolute+exact"});
+            app.mpv->setProperty("pause", false);
+            return QTest::qWaitFor([&app] { return app.item("endScreen") && app.prop("pause") == "yes"; }, 10000);
+        };
+        const auto fromStart = [&app] {
+            return QTest::qWaitFor([&app] { return !app.item("endScreen") && app.prop("pause") == "no"
+                                                   && app.number("time-pos") > 0.1 && app.number("time-pos") < 10; }, 10000);
+        };
+        QVERIFY(toEnd());
+        QCOMPARE(app.item("playButton")->property("icon").toString(), QString("replay"));
+        QVERIFY(app.item("endNext")->isVisible());
+        app.shot("end");
+        QVERIFY(app.click("endReplay"));
+        QVERIFY(fromStart());
+
+        QVERIFY(toEnd());
+        app.key(Qt::Key_Space);
+        QVERIFY(fromStart());
+
+        QVERIFY(toEnd());
+        QVERIFY(app.click("playButton"));
+        QVERIFY(fromStart());
+
+        QVERIFY(toEnd()); // a click on the picture
+        QTest::mouseClick(app.window, Qt::LeftButton, Qt::NoModifier, QPoint(200, 150));
+        QVERIFY(fromStart());
+
+        // A seek back leaves the clip paused where it lands, without the end screen.
+        QVERIFY(toEnd());
+        app.mpv->command({"seek", 20, "absolute+exact"});
+        QTRY_VERIFY(!app.item("endScreen"));
+        QCOMPARE(app.prop("pause"), QString("yes"));
+
+        app.window->resize(app.window->minimumSize());
+        QVERIFY(toEnd());
+        app.shot("end-minimum");
+        app.window->resize(1280, 720);
+
+        // The next clip plays: the end had paused the last one, not the user.
+        QTRY_COMPARE(app.window->width(), 1280);
+        QVERIFY(app.click("endNext"));
+        QTRY_COMPARE(app.window->title(), QString("b.mp4"));
+        QVERIFY(fromStart());
+
+        // The folder's last clip has no next one. Loop is the setting itself.
+        QVERIFY(toEnd());
+        QVERIFY(!app.item("endNext")->isVisible());
+        QVERIFY(app.click("endLoop"));
+        QCOMPARE(app.services.player.endMode(), QString("loop"));
+        QTRY_COMPARE(app.prop("loop-file"), QString("inf"));
+        QVERIFY(fromStart());
+        app.mpv->command({"seek", app.number("duration") - 0.5, "absolute+exact"});
+        QTRY_VERIFY(app.number("time-pos") > 40);
+        QTRY_VERIFY(app.number("time-pos") < 10); // around again
+        QVERIFY(!app.item("endScreen"));
     }
 
     // The window comes first, with the loading screen, and the file loads inside it.
@@ -1190,6 +1274,36 @@ private slots:
         }
     }
 
+    // What's new in the user's language, from the language file, when it has the running version's notes; else GitHub's.
+    void whatsNewInTheLanguage()
+    {
+        const QString state = QDir(m_path).filePath("whats-new");
+        QVERIFY(QDir().mkpath(state));
+        QFile file(QCoreApplication::applicationDirPath() + "/lang/en.json");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QString version = QJsonDocument::fromJson(file.readAll()).object().value("notes_for").toString();
+        {
+            Launch app(state, QString(), QDir(m_path).filePath("whats-new.log"), version);
+            QVERIFY(app.mpv);
+            app.services.state.setReleaseNotes(version, "English, from GitHub");
+            emit app.services.updates.changed();
+            for (const char *language : {"tr", "ja", "en"}) {
+                app.services.i18n.setLanguage(language);
+                QTRY_VERIFY(app.item("whatsNewText"));
+                const QString notes = app.services.i18n.strings().value("notes").toString();
+                QVERIFY(!notes.isEmpty());
+                QCOMPARE(app.item("whatsNewText")->property("text").toString(), notes);
+                app.shot(QString("whats-new-") + language);
+            }
+        }
+        Launch other(state, QString(), QDir(m_path).filePath("whats-new-2.log"), "99.0.0"); // the files' notes are for another version
+        QVERIFY(other.mpv);
+        other.services.state.setReleaseNotes("99.0.0", "English, from GitHub");
+        emit other.services.updates.changed();
+        QTRY_VERIFY(other.item("whatsNewText"));
+        QCOMPARE(other.item("whatsNewText")->property("text").toString(), QString("English, from GitHub"));
+    }
+
     // "Resume from 0:25?": it goes after 10 s or as soon as the person does something else, and the saved spot stays
     // until there is a new one worth saving or they choose Start over.
     void resumeQuestion()
@@ -1508,7 +1622,7 @@ private slots:
         const QString state = QDir(m_path).filePath("picture");
         QVERIFY(QDir().mkpath(state));
         const auto observe = [](Launch &app) {
-            for (const char *name : {"brightness", "contrast", "video-zoom", "video-rotate", "video-aspect-override"})
+            for (const char *name : {"brightness", "contrast", "video-zoom", "video-rotate", "video-aspect-override", "cscale"})
                 app.mpv->observeProperty(name);
         };
         // A click on a -100..100 slider, at a fraction of its length.
@@ -1553,6 +1667,12 @@ private slots:
             // The next file: the rotation is gone, the contrast stays. The quick settings say something changed.
             QVERIFY(app.click("segment-180"));
             QTRY_COMPARE(app.number("video-rotate"), 180.0);
+            QTRY_COMPARE(app.services.quality.rotation(), 180);
+            app.services.quality.setPref("ultra");
+            QTRY_COMPARE(app.prop("cscale"), QString("lanczos")); // not ewa, or blocks of wrong colors (PictureQuality.cpp)
+            QTRY_COMPARE(app.prop("scale"), QString("ewa_lanczossharp"));
+            app.shot("picture-180-ultra");
+            app.services.quality.setPref("auto");
             slide(app, "picture-contrast", 0.25);
             QTRY_COMPARE(app.number("contrast"), -50.0);
             app.mpv->command(QVariantList{"loadfile", m_clip});
@@ -2383,6 +2503,24 @@ private slots:
         QTest::mouseMove(app.window, onSeekBar);
         QTest::qWait(1200);
         app.shot("seek-preview");
+
+        // The glass strength where it is changed: the settings window itself must show it.
+        QVERIFY(QMetaObject::invokeMethod(bar->parentItem(), "openSettings"));
+        QTRY_VERIFY(app.click("settingsTab-appearance"));
+        QList<double> opacity;
+        for (int strength : {0, 1, 2}) {
+            app.services.theme.setGlassStrength(strength);
+            opacity << app.item("settingsPanel")->property("fillOpacity").toDouble();
+            app.shot(QString("glass-%1").arg(strength));
+        }
+        QVERIFY(opacity[0] > opacity[1] && opacity[1] > opacity[2]);
+        app.key(Qt::Key_Escape);
+        QTRY_VERIFY(!app.item("settingsOverlay"));
+        for (int strength : {0, 2, 1}) {
+            app.services.theme.setGlassStrength(strength);
+            app.wake();
+            app.shot(QString("glass-bar-%1").arg(strength));
+        }
 
         app.services.theme.setBarStyle("full");
         app.wake();

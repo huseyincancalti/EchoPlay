@@ -3,6 +3,7 @@
 
   "play": "Oynat",
   "pause": "Duraklat",
+  "play_again": "Yeniden oynat",
   "mute": "Sessize al",
   "subtitles": "Altyazılar",
   "playlist": "Oynatma listesi",
@@ -328,6 +329,8 @@
   "update_on_close": "EchoPlay'i kapatınca kurulur.",
   "download_progress_close": "%1 / %2 MB. EchoPlay'i kapatınca kurulur.",
   "whats_new": "EchoPlay %1 yenilikleri",
+  "notes_for": "2.4.0",
+  "notes": "- **Video bitince** ortadaki büyük düğme onu yeniden oynatır. İstersen tekrara alabilir ya da sonraki klibe geçebilirsin.\n- **Güncellemeler sen izlerken bulunur**, dosyayı EchoPlay'in içinden açtığında da.\n- **Cam gücü** artık değiştirirken ayarlar penceresinde görünüyor.\n- **180° döndürme** Ultra görüntü kalitesinde renkleri artık bozmuyor.\n- **Yenilikler** artık senin dilinde.",
   "close": "Kapat",
   "downloading": "EchoPlay %1 indiriliyor",
   "download_progress": "%1 / %2 MB. Hazır olunca EchoPlay yeniden başlar.",
@@ -339,7 +342,7 @@
   "source_code": "Kaynak kodu",
   "licenses": "Lisanslar",
   "open_licenses": "Açık kaynak lisansları",
-  "privacy_line": "EchoPlay açılınca GitHub'da yeni sürüm olup olmadığına bakar. Başka hiçbir şey göndermez.",
+  "privacy_line": "EchoPlay açılınca ve bir klip açtığında GitHub'da yeni sürüm olup olmadığına bakar. Başka hiçbir şey göndermez.",
 
   "resume_ask_title": "%1 konumundan devam edilsin mi?",
   "resume_ask_body": "%1 tarihinde burada kalmıştın.",

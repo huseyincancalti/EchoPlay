@@ -72,6 +72,24 @@ private slots:
         QCOMPARE(PictureQuality(m_state.get()).active(), QString("ultra")); // next start begins there
     }
 
+    void upsideDownTheColorsTakeAnotherScaler()
+    {
+        QSignalSpy applied(m_quality.get(), &PictureQuality::applyRequested);
+        m_quality->setRotation(180);
+        QCOMPARE(applied.count(), 0); // Normal has no ewa scaler
+        m_quality->setPref("ultra");
+        QCOMPARE(applied.last().at(0).toMap().value("cscale").toString(), QString("lanczos"));
+        QCOMPARE(applied.last().at(0).toMap().value("scale").toString(), QString("ewa_lanczossharp"));
+
+        m_quality->setRotation(90);
+        QCOMPARE(applied.last().at(0).toMap().value("cscale").toString(), QString("ewa_lanczossharp"));
+        m_quality->setRotation(180);
+        QCOMPARE(m_quality->activeOptions().value("cscale").toString(), QString("lanczos"));
+        QCOMPARE(applied.count(), 3);
+        m_quality->setRotation(180);
+        QCOMPARE(applied.count(), 3);
+    }
+
     void everyTierSetsTheSameKeys()
     {
         const QStringList keys = PictureQuality::options("normal").keys();

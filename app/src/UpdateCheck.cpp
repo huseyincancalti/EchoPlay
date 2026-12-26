@@ -6,6 +6,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRegularExpression>
+#include <QTimer>
 #include <array>
 #include <optional>
 #include <utility>
@@ -68,6 +69,18 @@ void UpdateCheck::checkNow()
     if (m_current != DevVersion) check(); // nothing meaningful to compare against, and it would nag
 }
 
+bool UpdateCheck::dueAgain() const
+{
+    return !m_updateAvailable && (!m_answered.isValid() || m_answered.hasExpired(3600 * 1000));
+}
+
+void UpdateCheck::clipOpened()
+{
+    QTimer::singleShot(4000, this, [this] { // as at launch: never next to the clip's first frames
+        if (dueAgain()) checkNow();
+    });
+}
+
 void UpdateCheck::check()
 {
     if (m_reply) return; // one request at a time
@@ -96,6 +109,7 @@ void UpdateCheck::handleReply(const QByteArray &json)
     QString latest = tag.toString();
     if (latest.startsWith('v')) latest.remove(0, 1);
 
+    m_answered.start();
     m_latest = latest;
     m_updateAvailable = isNewer(latest, m_current);
     readSetup(release.value("assets").toArray());

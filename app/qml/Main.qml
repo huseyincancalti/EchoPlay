@@ -93,6 +93,7 @@ Window {
     }
     // Every way of opening after the first start: the start screen, a drop, a second launch's hand-over.
     function openPath(path) {
+        if (!root.measuring) UpdateCheck.clipOpened()
         root.file = path
         root.earlyRestart = root.endedEarly = root.videoRetried = false
         if (root.videoOn) {
@@ -265,6 +266,7 @@ Window {
                 observeProperty("duration")
                 observeProperty("playlist")
                 observeProperty("mpv-version")
+                observeProperty("video-params/rotate")
             } else if (root.benchSeconds > 0) {
                 // Read without blocking: a synchronous get every 100 ms can stall the render loop.
                 observeProperty("frame-drop-count")
@@ -311,6 +313,7 @@ Window {
         // Once video is on, the same can still happen on a slow open (tracks picked before vid=auto): open it once
         // more. Anything else is a file that cannot play.
         onFileEnded: (reason, error, entryId) => {
+            if (ui.item && ui.item.ended) setProperty("pause", false) // the end paused it, not the user: the next clip plays
             if (reason !== "error") return
             if (!root.restarted && !root.videoOn) {
                 if (!root.endedEarly) root.endedEntry = entryId // mpv goes on to the folder's next clip: the first one is ours
@@ -345,6 +348,7 @@ Window {
                 root.speedKeyUsed = false
                 toast.show(I18n.strings.speed_now.arg(Number((value || 1).toFixed(2))), 1500)
             }
+            else if (name === "video-params/rotate") PictureQuality.rotation = value || 0
             else if (name === "media-title") root.mediaTitle = value || ""
             else if (name === "playlist") root.playlist = value || []
             else if (name === "path") { // seek-bar previews and the silent-track check follow the playing file
@@ -447,13 +451,13 @@ Window {
         hasPrevious: root.playlistIndex > 0
         hasNext: root.playlistIndex >= 0 && root.playlistIndex < root.playlist.length - 1
         tips: [I18n.strings.action_previous, paused ? I18n.strings.play : I18n.strings.pause, I18n.strings.action_next]
-        onClicked: button => mpv.command(button === "previous" ? ["playlist-prev"] : button === "next" ? ["playlist-next"] : ["cycle", "pause"])
+        onClicked: button => button === "playPause" ? root.togglePause() : mpv.command([button === "previous" ? "playlist-prev" : "playlist-next"])
     }
 
     // v1's default keys (main.lua KEY_ACTIONS) and the mpv defaults v1 users rely on. Settings > Shortcuts rebinds
     // them by id (PlayerSettings.shortcuts holds only what the user changed).
     readonly property var actions: [
-        {id: "pause", key: "Space", run: () => mpv.command(["cycle", "pause"])},
+        {id: "pause", key: "Space", run: () => root.togglePause()},
         {id: "mute", key: "M", run: () => mpv.command(["cycle", "mute"])},
         {id: "volume_up", key: "Up", run: () => root.changeVolume(5)},
         {id: "volume_down", key: "Down", run: () => root.changeVolume(-5)},
@@ -483,6 +487,15 @@ Window {
         {id: "clip_info", key: "I", run: () => { if (ui.item) ui.item.togglePopover("info") }},
         {id: "always_on_top", key: "T", run: () => root.toggleOnTop()},
     ]
+    // At the end mpv holds the last frame, and unpausing there only pauses again: play means from the start.
+    function togglePause() {
+        if (ui.item && ui.item.ended) playAgain()
+        else mpv.command(["cycle", "pause"])
+    }
+    function playAgain() {
+        mpv.command(["seek", 0, "absolute+exact"])
+        mpv.setProperty("pause", false)
+    }
     function changeVolume(step) {
         if (ui.item) ui.item.flashVolume()
         mpv.command(["add", "volume", step])
@@ -682,7 +695,7 @@ Window {
                 && (UpdateCheck.updateAvailable || Updater.state === "downloading" || Updater.state === "installing" || Updater.state === "failed")
         x: parent.width - chrome.inset - (item ? item.width : 0) - 16
         y: (item && player ? chrome.inset + player.bar.y - item.height - 12 : parent.height - chrome.inset - (item ? item.height : 0) - 16)
-        onActiveChanged: if (active) setSource("UpdateNotice.qml", {window: root, backdrop: Qt.binding(() => player ? player.backdrop : null)})
+        onActiveChanged: if (active) setSource("UpdateNotice.qml", {window: root, player: Qt.binding(() => player), backdrop: Qt.binding(() => player ? player.backdrop : null)})
     }
     Loader { // after an update: what changed, in the same corner
         id: whatsNew

@@ -38,6 +38,26 @@ QVariantMap PictureQuality::options(const QString &tier)
     return o;
 }
 
+// mpv's compute-shader version of the ewa scalers reads outside its buffer when the texture is turned by 180 degrees
+// (video_shaders.c, pass_compute_polar: "rel" goes negative), which puts blocks of wrong colors on the picture. Only
+// the color planes of NV12/P010 frames, what hardware decoding gives, reach a scaler still turned: at 90 and 270 mpv
+// straightens them first, and the main scaler always gets a straight picture. So upside down the colors take lanczos.
+QVariantMap PictureQuality::activeOptions() const
+{
+    QVariantMap o = options(m_active);
+    if (upsideDown() && o["cscale"].toString().startsWith("ewa_")) o["cscale"] = "lanczos";
+    return o;
+}
+
+void PictureQuality::setRotation(int degrees)
+{
+    if (degrees == m_rotation) return;
+    const QVariantMap before = activeOptions();
+    m_rotation = degrees;
+    if (activeOptions() != before) emit applyRequested(activeOptions());
+    emit changed();
+}
+
 void PictureQuality::setPref(const QString &pref)
 {
     if (pref == m_pref || (pref != "auto" && !Tiers.contains(pref))) return;
@@ -88,6 +108,6 @@ void PictureQuality::setActive(const QString &tier)
 {
     if (tier == m_active) return;
     m_active = tier;
-    emit applyRequested(options(tier));
+    emit applyRequested(activeOptions());
     emit changed();
 }

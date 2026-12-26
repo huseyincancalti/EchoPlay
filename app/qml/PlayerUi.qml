@@ -22,6 +22,8 @@ Item {
 
     // mpv's state, as observed.
     property bool paused: false
+    property bool eofReached: false
+    readonly property bool ended: eofReached && paused // "Stop" at the end: mpv holds the last frame, paused
     property bool muted: false
     property real volume: 100
     property real speed: 1
@@ -169,6 +171,7 @@ Item {
             readCutMarks()
             break
         case "pause": paused = value === true; break
+        case "eof-reached": eofReached = value === true; break
         case "mute": muted = value === true; break
         case "volume": volume = value || 0; break
         case "speed": speed = value || 1; break
@@ -190,7 +193,7 @@ Item {
         }
     }
     Component.onCompleted: {
-        for (const name of ["path", "container-fps", "pause", "mute", "volume", "speed", "duration", "track-list", "sid", "ab-loop-a", "ab-loop-b", "chapter-list", "chapter", "video-zoom", "video-rotate",
+        for (const name of ["path", "container-fps", "pause", "eof-reached", "mute", "volume", "speed", "duration", "track-list", "sid", "ab-loop-a", "ab-loop-b", "chapter-list", "chapter", "video-zoom", "video-rotate",
                             "video-aspect-override", "sub-delay", "audio-delay"]) {
             mpv.observeProperty(name)
             observe(name, mpv.observed(name))
@@ -307,8 +310,9 @@ Item {
                 ui.openMenu(mouse.x, mouse.y, ui.mpv.observed("path") || "", false)
                 return
             }
-            pausedByClick = !ui.closeTop() && !ui.window.clickEndedQuestion() && PlayerSettings.clickPauses
-            if (pausedByClick) ui.mpv.command(["cycle", "pause"])
+            const act = !ui.closeTop() && !ui.window.clickEndedQuestion() && PlayerSettings.clickPauses
+            pausedByClick = act && !ui.ended // at the end a click plays again: a double-click has nothing to take back
+            if (act) ui.window.togglePause()
         }
         onDoubleClicked: mouse => {
             if (mouse.button !== Qt.LeftButton) return
@@ -332,6 +336,15 @@ Item {
             height: parent.height
             color: Theme.accent
         }
+    }
+
+    Loader { // under the bars, over the picture; anything opened takes its place
+        id: endLoader
+        anchors.fill: parent
+        active: ui.ended && !ui.forceChrome && ui.popover === "" && !ui.settingsOpen && !ui.cutOpen
+        // By name, not by type: most clips are closed before their end.
+        onActiveChanged: if (active) setSource("EndScreen.qml", {ui: ui, areaTop: Qt.binding(() => ui.fullScreen ? 0 : titleBar.height),
+                                                                 areaBottom: Qt.binding(() => controlBar.y)})
     }
 
     TitleBar {

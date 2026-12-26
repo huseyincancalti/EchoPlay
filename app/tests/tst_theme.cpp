@@ -192,6 +192,20 @@ private slots:
         QCOMPARE(theme.glassStrength(), 2);
     }
 
+    void blurRunsFromNoneToPastTheDesign()
+    {
+        Theme theme(m_state.get(), ECHOPLAY_THEME_JSON, QString(), {});
+        QCOMPARE(theme.glassBlur(), 35);
+        QCOMPARE(theme.blurScale(), 1.0); // the look before the setting existed
+        QSignalSpy changed(&theme, &Theme::glassChanged);
+        theme.setGlassBlur(0);
+        QCOMPARE(theme.blurScale(), 0.0);
+        theme.setGlassBlur(-5);
+        QCOMPARE(changed.count(), 1);
+        theme.setGlassBlur(250);
+        QCOMPARE(theme.glassBlur(), 100);
+    }
+
     void choicesWinOverTokensAndAreSaved()
     {
         write(m_user, R"({"bar": {"style": "full"}, "font": {"family": "Manrope"}})");
@@ -206,6 +220,7 @@ private slots:
             theme.setMode("light");
             theme.setAccentChoice("#3E7BFA");
             theme.setGlassStrength(2);
+            theme.setGlassBlur(0);
             m_state->save();
         }
         AppState again(m_statePath);
@@ -215,11 +230,12 @@ private slots:
         QCOMPARE(theme.mode(), QString("light"));
         QCOMPARE(theme.accent(), QColor("#3E7BFA"));
         QCOMPARE(theme.glassStrength(), 2);
+        QCOMPARE(theme.glassBlur(), 0);
     }
 
     void damagedChoicesKeepDefaults()
     {
-        write(m_statePath, R"({"schema":1,"appearance":{"mode":"neon","accent":"nope","bar":7,"font":["x"],"glass":12}})");
+        write(m_statePath, R"({"schema":1,"appearance":{"mode":"neon","accent":"nope","bar":7,"font":["x"],"glass":12,"blur":-3}})");
         AppState damaged(m_statePath);
         Theme theme(&damaged, ECHOPLAY_THEME_JSON, QString(), {});
         QCOMPARE(theme.mode(), QString("dark"));
@@ -227,6 +243,7 @@ private slots:
         QCOMPARE(theme.barStyle(), QString("island"));
         QCOMPARE(theme.fontFamily(), QString("Geist"));
         QCOMPARE(theme.glassStrength(), 1);
+        QCOMPARE(theme.glassBlur(), 35);
     }
 
 private:

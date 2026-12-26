@@ -209,6 +209,18 @@ void Theme::setGlassStrength(int strength)
     emit glassChanged();
 }
 
+int Theme::glassBlur() const { return m_state->glassBlur(); }
+
+void Theme::setGlassBlur(int percent)
+{
+    percent = qBound(0, percent, 100);
+    if (percent == glassBlur()) return;
+    m_state->setGlassBlur(percent);
+    emit glassChanged();
+}
+
+double Theme::blurScale() const { return double(glassBlur()) / AppState::GlassBlurDefault; }
+
 // Strength 1 is the token's value; more strength shows more of the video, so a lower opacity.
 double Theme::glassOpacity(const char *token) const
 {

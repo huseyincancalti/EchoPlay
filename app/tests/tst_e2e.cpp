@@ -724,7 +724,7 @@ private slots:
         QVERIFY(QDir().mkpath(state));
         const QString dir = QDir(m_path).filePath("end-clips");
         QVERIFY(QDir().mkpath(dir));
-        for (const char *name : {"a.mp4", "b.mp4"}) {
+        for (const char *name : {"a.mp4", "b.mp4", "c.mp4"}) {
             QFile::remove(QDir(dir).filePath(name));
             QVERIFY(QFile::copy(m_clip, QDir(dir).filePath(name)));
         }
@@ -744,7 +744,7 @@ private slots:
         QVERIFY(toEnd());
         QCOMPARE(app.item("playButton")->property("icon").toString(), QString("replay"));
         QVERIFY(app.item("endNext")->isVisible());
-        app.shot("end");
+        QVERIFY(!app.item("endPrevious")->isVisible()); // the folder's first clip
         QVERIFY(app.click("endReplay"));
         QVERIFY(fromStart());
 
@@ -777,17 +777,20 @@ private slots:
         QTRY_COMPARE(app.window->title(), QString("b.mp4"));
         QVERIFY(fromStart());
 
-        // The folder's last clip has no next one. Loop is the setting itself.
         QVERIFY(toEnd());
-        QVERIFY(!app.item("endNext")->isVisible());
-        QVERIFY(app.click("endLoop"));
-        QCOMPARE(app.services.player.endMode(), QString("loop"));
-        QTRY_COMPARE(app.prop("loop-file"), QString("inf"));
+        QVERIFY(app.item("endPrevious")->isVisible() && app.item("endNext")->isVisible());
+        app.shot("end");
+        QVERIFY(app.click("endPrevious"));
+        QTRY_COMPARE(app.window->title(), QString("a.mp4"));
         QVERIFY(fromStart());
-        app.mpv->command({"seek", app.number("duration") - 0.5, "absolute+exact"});
-        QTRY_VERIFY(app.number("time-pos") > 40);
-        QTRY_VERIFY(app.number("time-pos") < 10); // around again
-        QVERIFY(!app.item("endScreen"));
+
+        QVERIFY(toEnd());
+        app.mpv->command({"playlist-play-index", 2}); // as the playlist panel does
+        QTRY_COMPARE(app.window->title(), QString("c.mp4"));
+        QVERIFY(fromStart());
+        QVERIFY(toEnd());
+        QVERIFY(app.item("endPrevious")->isVisible());
+        QVERIFY(!app.item("endNext")->isVisible());
     }
 
     // The window comes first, with the loading screen, and the file loads inside it.
@@ -2514,6 +2517,16 @@ private slots:
             app.shot(QString("glass-%1").arg(strength));
         }
         QVERIFY(opacity[0] > opacity[1] && opacity[1] > opacity[2]);
+        // Blur is right under it.
+        app.item("settingsRows")->setProperty("contentY", app.item("settingsRows")->property("contentHeight").toDouble() - app.item("settingsRows")->height());
+        for (int strength : {1, 2}) {
+            app.services.theme.setGlassStrength(strength);
+            for (int blur : {0, 35, 100}) {
+                app.services.theme.setGlassBlur(blur);
+                app.shot(QString("blur-%1-glass-%2").arg(blur).arg(strength));
+            }
+        }
+        app.services.theme.setGlassBlur(AppState::GlassBlurDefault);
         app.key(Qt::Key_Escape);
         QTRY_VERIFY(!app.item("settingsOverlay"));
         for (int strength : {0, 2, 1}) {
@@ -2521,6 +2534,10 @@ private slots:
             app.wake();
             app.shot(QString("glass-bar-%1").arg(strength));
         }
+        app.services.theme.setGlassBlur(0);
+        app.wake();
+        app.shot("blur-bar-0");
+        app.services.theme.setGlassBlur(AppState::GlassBlurDefault);
 
         app.services.theme.setBarStyle("full");
         app.wake();

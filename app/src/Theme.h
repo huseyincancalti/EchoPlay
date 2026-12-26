@@ -34,6 +34,8 @@ class Theme : public QObject
     Q_PROPERTY(QString barStyle READ barStyle WRITE setBarStyle NOTIFY barStyleChanged) // "island", "full"
     Q_PROPERTY(QString fontFamily READ fontFamily WRITE setFontFamily NOTIFY fontChanged)
     Q_PROPERTY(int glassStrength READ glassStrength WRITE setGlassStrength NOTIFY glassChanged) // 0 less video .. 2 more
+    Q_PROPERTY(int glassBlur READ glassBlur WRITE setGlassBlur NOTIFY glassChanged) // percent: 0 none, 35 as designed .. 100
+    Q_PROPERTY(double blurScale READ blurScale NOTIFY glassChanged)                 // 1 = the blur.panel token
     Q_PROPERTY(double barOpacity READ barOpacity NOTIFY glassChanged)
     Q_PROPERTY(double popoverOpacity READ popoverOpacity NOTIFY glassChanged)
     // False while Qt reads the installed fonts on another thread: any text made before would wait for all of them.
@@ -71,6 +73,9 @@ public:
 
     int glassStrength() const;
     void setGlassStrength(int strength);  // clamped to 0..2
+    int glassBlur() const;
+    void setGlassBlur(int percent); // clamped to 0..100
+    double blurScale() const;
     double barOpacity() const { return glassOpacity("bar"); }
     double popoverOpacity() const { return glassOpacity("popover"); }
 

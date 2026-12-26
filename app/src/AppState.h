@@ -96,6 +96,9 @@ public:
     void setFontFamily(const QString &family);
     int glassStrength() const { return m_glassStrength; } // 0..2
     void setGlassStrength(int strength);
+    static constexpr int GlassBlurDefault = 35; // the look the theme was designed with
+    int glassBlur() const { return m_glassBlur; } // percent, 0 (none) .. 100
+    void setGlassBlur(int percent);
     // The update check: when it last ran.
     qint64 updateLastChecked() const { return m_updateLastChecked; } // seconds since the epoch; 0 = never
     void setUpdateLastChecked(qint64 epochSeconds);
@@ -157,6 +160,7 @@ private:
     QString m_barStyle;
     QString m_fontFamily;
     int m_glassStrength = 1;
+    int m_glassBlur = GlassBlurDefault;
     qint64 m_updateLastChecked = 0;
     QString m_notesVersion;
     QString m_notesText;

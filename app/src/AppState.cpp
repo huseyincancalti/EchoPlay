@@ -253,6 +253,13 @@ void AppState::setGlassStrength(int strength)
     changed();
 }
 
+void AppState::setGlassBlur(int percent)
+{
+    if (percent == m_glassBlur) return;
+    m_glassBlur = percent;
+    changed();
+}
+
 void AppState::setUpdateLastChecked(qint64 epochSeconds)
 {
     if (epochSeconds == m_updateLastChecked) return;
@@ -377,6 +384,8 @@ void AppState::load()
     if (look.value("font").isString()) m_fontFamily = look.value("font").toString();
     const int glass = look.value("glass").toInt(-1);
     if (glass >= 0 && glass <= 2) m_glassStrength = glass;
+    const int blur = look.value("blur").toInt(-1);
+    if (blur >= 0 && blur <= 100) m_glassBlur = blur;
 
     const QJsonObject update = s.value("update").toObject();
     if (update.value("last_checked").isDouble()) m_updateLastChecked = update.value("last_checked").toInteger();
@@ -416,7 +425,7 @@ void AppState::save()
         {"shortcuts", QJsonObject::fromVariantMap(m_shortcuts)},
         {"screenshots", QJsonObject{{"folder", m_screenshotFolder}, {"custom", m_screenshotCustomPath}}},
         {"appearance", QJsonObject{{"mode", m_themeMode}, {"accent", m_accentColor}, {"bar", m_barStyle},
-                                   {"font", m_fontFamily}, {"glass", m_glassStrength}}},
+                                   {"font", m_fontFamily}, {"glass", m_glassStrength}, {"blur", m_glassBlur}}},
         {"update", QJsonObject{{"last_checked", m_updateLastChecked}, {"notes_version", m_notesVersion}, {"notes", m_notesText}}},
     };
 

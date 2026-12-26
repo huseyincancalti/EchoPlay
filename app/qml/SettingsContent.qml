@@ -415,6 +415,21 @@ Column {
     }
     Row_ {
         tab: "appearance"
+        title: content.strings.blur_title
+        description: content.strings.blur_desc
+        Levels {
+            objectName: "blurLevel"
+            from: 0
+            to: 100
+            stepSize: 5
+            name: content.strings.blur_title
+            value: Theme.glassBlur
+            label: Theme.glassBlur + "%"
+            onMoved: value => Theme.glassBlur = Math.round(value)
+        }
+    }
+    Row_ {
+        tab: "appearance"
         title: content.strings.themefile_title
         description: content.strings.themefile_desc
         Button_ {

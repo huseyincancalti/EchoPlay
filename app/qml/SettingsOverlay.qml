@@ -70,7 +70,7 @@ Item {
         fill: settings.colors.panel
         // Follows the glass strength like every other panel: it covers the bar while the strength is being changed, so a
         // fixed one showed no change at all.
-        fillOpacity: Math.min(1, settings.colors.panelOpacity - (Theme.glassStrength - 1) * Theme.tokens.glass.strengthStep)
+        fillOpacity: Theme.glassClear ? 0 : Math.min(1, settings.colors.panelOpacity - (Theme.glassStrength - 1) * Theme.tokens.glass.strengthStep)
         borderColor: settings.colors.border
 
         MouseArea { // a click on the panel takes the focus from the search field and closes nothing

@@ -2527,8 +2527,32 @@ private slots:
             }
         }
         app.services.theme.setGlassBlur(AppState::GlassBlurDefault);
+        // Clear: no fill, text and icons in an outline.
+        app.services.theme.setGlassStrength(3);
+        QCOMPARE(app.item("settingsPanel")->property("fillOpacity").toDouble(), 0.0);
+        for (int blur : {35, 0}) {
+            app.services.theme.setGlassBlur(blur);
+            app.shot(QString("clear-blur-%1").arg(blur));
+        }
+        app.services.theme.setMode("light");
+        app.shot("clear-light");
+        app.services.theme.setMode("dark");
         app.key(Qt::Key_Escape);
         QTRY_VERIFY(!app.item("settingsOverlay"));
+        QCOMPARE(bar->property("fillOpacity").toDouble(), 0.0);
+        app.wake();
+        app.shot("clear-bar");
+        QVERIFY(app.click("gearButton"));
+        QTRY_VERIFY(app.item("quickPopover"));
+        app.shot("clear-quick");
+        app.key(Qt::Key_Escape);
+        app.services.player.setAudioDevice("null"); // as in endOfVideo
+        app.mpv->command({"seek", app.number("duration") - 0.3, "absolute+exact"});
+        QTRY_VERIFY(app.item("endScreen"));
+        app.shot("clear-end");
+        app.mpv->command({"seek", 20, "absolute+exact"});
+        app.mpv->setProperty("pause", false);
+        app.services.theme.setGlassBlur(AppState::GlassBlurDefault);
         for (int strength : {0, 2, 1}) {
             app.services.theme.setGlassStrength(strength);
             app.wake();

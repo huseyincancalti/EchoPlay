@@ -7,4 +7,6 @@ Text {
     font.pixelSize: Theme.tokens.type.body
     renderType: Text.NativeRendering
     elide: Text.ElideRight
+    style: Theme.glassClear ? Text.Outline : Text.Normal
+    styleColor: Theme.glassClear ? Theme.outline(color) : "transparent"
 }

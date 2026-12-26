@@ -188,8 +188,16 @@ private slots:
         QCOMPARE(theme.barOpacity(), 0.66);
         theme.setGlassStrength(0);
         QCOMPARE(theme.popoverOpacity(), 0.96);
+        QVERIFY(!theme.glassClear());
         theme.setGlassStrength(9);
-        QCOMPARE(theme.glassStrength(), 2);
+        QCOMPARE(theme.glassStrength(), 3);
+        QVERIFY(theme.glassClear()); // no fill at all, an outline around the text instead
+        QCOMPARE(theme.barOpacity(), 0.0);
+        QCOMPARE(theme.popoverOpacity(), 0.0);
+        QVERIFY(theme.outline(QColor("#F4F2EF")).lightnessF() < 0.1f);
+        QCOMPARE(theme.outline(QColor("#1C0E04")).alpha(), 0); // on the accent
+        theme.setMode("light");
+        QVERIFY(theme.outline(QColor("#1B1917")).lightnessF() > 0.9f);
     }
 
     void blurRunsFromNoneToPastTheDesign()

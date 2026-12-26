@@ -383,7 +383,7 @@ void AppState::load()
     if (barStyle.match(look.value("bar").toString()).hasMatch()) m_barStyle = look.value("bar").toString();
     if (look.value("font").isString()) m_fontFamily = look.value("font").toString();
     const int glass = look.value("glass").toInt(-1);
-    if (glass >= 0 && glass <= 2) m_glassStrength = glass;
+    if (glass >= 0 && glass <= GlassStrengthMax) m_glassStrength = glass;
     const int blur = look.value("blur").toInt(-1);
     if (blur >= 0 && blur <= 100) m_glassBlur = blur;
 

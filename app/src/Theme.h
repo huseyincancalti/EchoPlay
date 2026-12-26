@@ -33,7 +33,8 @@ class Theme : public QObject
     Q_PROPERTY(QColor onAccent READ onAccent NOTIFY accentChanged)
     Q_PROPERTY(QString barStyle READ barStyle WRITE setBarStyle NOTIFY barStyleChanged) // "island", "full"
     Q_PROPERTY(QString fontFamily READ fontFamily WRITE setFontFamily NOTIFY fontChanged)
-    Q_PROPERTY(int glassStrength READ glassStrength WRITE setGlassStrength NOTIFY glassChanged) // 0 less video .. 2 more
+    Q_PROPERTY(int glassStrength READ glassStrength WRITE setGlassStrength NOTIFY glassChanged) // 0 less video .. 2 more, 3 no fill
+    Q_PROPERTY(bool glassClear READ glassClear NOTIFY glassChanged) // strength 3: text and sliders get an outline instead
     Q_PROPERTY(int glassBlur READ glassBlur WRITE setGlassBlur NOTIFY glassChanged) // percent: 0 none, 35 as designed .. 100
     Q_PROPERTY(double blurScale READ blurScale NOTIFY glassChanged)                 // 1 = the blur.panel token
     Q_PROPERTY(double barOpacity READ barOpacity NOTIFY glassChanged)
@@ -72,7 +73,10 @@ public:
     bool fontsReady() const { return m_fontsReady; }
 
     int glassStrength() const;
-    void setGlassStrength(int strength);  // clamped to 0..2
+    void setGlassStrength(int strength);  // clamped to 0..3
+    bool glassClear() const { return glassStrength() == 3; }
+    // Around text and icons while the panels are clear: dark around light text, light around dark text on a light panel.
+    Q_INVOKABLE QColor outline(const QColor &text) const;
     int glassBlur() const;
     void setGlassBlur(int percent); // clamped to 0..100
     double blurScale() const;

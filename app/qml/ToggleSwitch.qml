@@ -22,6 +22,8 @@ Item {
         anchors.fill: parent
         radius: height / 2
         color: toggle.checked ? Theme.accent : toggle.offColor
+        border.width: Theme.glassClear ? 1 : 0
+        border.color: "#80000000"
         Behavior on color { ColorAnimation { duration: Theme.tokens.motion.fast } }
     }
     FocusRing { target: toggle; targetRadius: toggle.height / 2 }
@@ -32,6 +34,8 @@ Item {
         y: 3
         x: toggle.checked ? toggle.width - width - 3 : 3
         color: "#FFFFFF"
+        border.width: Theme.glassClear ? 1 : 0
+        border.color: "#80000000"
         Behavior on x { NumberAnimation { duration: Theme.tokens.motion.fast; easing.type: Easing.OutCubic } }
     }
     MouseArea {

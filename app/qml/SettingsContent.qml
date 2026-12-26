@@ -9,7 +9,7 @@ Column {
     required property var ui
     readonly property var colors: Theme.colors
     readonly property var strings: I18n.strings
-    readonly property var glassLevels: [strings.level_low, strings.level_medium, strings.level_high]
+    readonly property var glassLevels: [strings.level_low, strings.level_medium, strings.level_high, strings.level_clear]
     readonly property var loudnessLevels: ["low", "medium", "high"]
     property string capturing: "" // the action whose new key is awaited
     property string keyMessage    // why the key was refused, on keyMessageRow's row until the next step
@@ -405,7 +405,7 @@ Column {
         description: content.strings.glass_desc
         Levels {
             from: 0
-            to: 2
+            to: 3
             stepSize: 1
             name: content.strings.glass_title
             value: Theme.glassStrength

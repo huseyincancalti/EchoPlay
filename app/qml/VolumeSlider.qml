@@ -38,6 +38,8 @@ Item {
             height: 4
             radius: 2
             color: Theme.tokens.glass.trackOff
+            border.width: Theme.glassClear ? 1 : 0
+            border.color: "#80000000"
         }
         Rectangle { // the boost zone
             visible: slider.zoneWidth > 0

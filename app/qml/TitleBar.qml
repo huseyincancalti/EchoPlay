@@ -18,7 +18,7 @@ GlassPanel {
     radius: 0
     shadow: false
     fill: followsMode ? Theme.colors.bg : Theme.tokens.glass.fill
-    fillOpacity: followsMode ? 1 : 0.72
+    fillOpacity: followsMode ? 1 : Theme.glassClear ? 0 : 0.72
     borderColor: "transparent"
 
     HoverHandler { id: hover }

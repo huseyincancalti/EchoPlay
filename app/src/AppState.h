@@ -94,7 +94,8 @@ public:
     void setBarStyle(const QString &style);
     QString fontFamily() const { return m_fontFamily; }
     void setFontFamily(const QString &family);
-    int glassStrength() const { return m_glassStrength; } // 0..2
+    static constexpr int GlassStrengthMax = 3; // 3: no fill at all
+    int glassStrength() const { return m_glassStrength; } // 0..GlassStrengthMax
     void setGlassStrength(int strength);
     static constexpr int GlassBlurDefault = 35; // the look the theme was designed with
     int glassBlur() const { return m_glassBlur; } // percent, 0 (none) .. 100

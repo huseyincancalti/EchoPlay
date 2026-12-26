@@ -44,6 +44,8 @@ Item {
         height: 4
         radius: 2
         color: slider.track
+        border.width: Theme.glassClear ? 1 : 0
+        border.color: "#80000000"
     }
     Rectangle {
         visible: !isNaN(slider.mark)
@@ -71,6 +73,8 @@ Item {
         height: width
         radius: width / 2
         color: "#FFFFFF"
+        border.width: Theme.glassClear ? 1 : 0
+        border.color: "#80000000"
     }
     MouseArea {
         id: mouse

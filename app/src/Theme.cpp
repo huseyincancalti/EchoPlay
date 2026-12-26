@@ -203,7 +203,7 @@ int Theme::glassStrength() const { return m_state->glassStrength(); }
 
 void Theme::setGlassStrength(int strength)
 {
-    strength = qBound(0, strength, 2);
+    strength = qBound(0, strength, AppState::GlassStrengthMax);
     if (strength == glassStrength()) return;
     m_state->setGlassStrength(strength);
     emit glassChanged();
@@ -221,9 +221,16 @@ void Theme::setGlassBlur(int percent)
 
 double Theme::blurScale() const { return double(glassBlur()) / AppState::GlassBlurDefault; }
 
-// Strength 1 is the token's value; more strength shows more of the video, so a lower opacity.
+QColor Theme::outline(const QColor &text) const
+{
+    if (text.lightnessF() > 0.5) return QColor(0, 0, 0, 190);
+    return dark() ? QColor(Qt::transparent) : QColor(255, 255, 255, 190); // dark text in the dark theme stands on the accent
+}
+
+// Strength 1 is the token's value; more strength shows more of the video, so a lower opacity. Clear has no fill.
 double Theme::glassOpacity(const char *token) const
 {
+    if (glassClear()) return 0;
     const QVariantMap glass = m_tokens.value("glass").toMap();
     return qBound(0.0, glass.value(token).toDouble() - (glassStrength() - 1) * glass.value("strengthStep").toDouble(), 1.0);
 }

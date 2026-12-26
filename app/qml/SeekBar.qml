@@ -39,6 +39,8 @@ Item {
         height: seek.active ? 6 : 4
         radius: height / 2
         color: Theme.tokens.glass.track
+        border.width: Theme.glassClear ? 1 : 0
+        border.color: "#80000000"
         Rectangle { // up to the pointer
             visible: seek.active
             width: parent.width * seek.targetFraction
@@ -94,6 +96,8 @@ Item {
         height: 14
         radius: 7
         color: "#FFFFFF"
+        border.width: Theme.glassClear ? 1 : 0
+        border.color: "#80000000"
     }
     HoverHandler { id: hover }
     MouseArea {

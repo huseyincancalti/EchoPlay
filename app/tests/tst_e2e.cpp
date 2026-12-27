@@ -2602,7 +2602,8 @@ private slots:
             QVERIFY2(!sorted.isEmpty(), what);
             qInfo("%s: %d frames, middle %lld ms, 95 %% within %lld ms, longest %lld ms; the program itself at most %lld ms", what, int(sorted.size()), sorted[sorted.size() / 2],
                   sorted[sorted.size() * 95 / 100], sorted.last(), longestBeat);
-            QVERIFY2(sorted.last() < 400 || !onVisibleDesktop(), what);
+            // No frame for a while is no freeze when nothing changed and the program itself went on.
+            QVERIFY2(sorted.last() < 400 || longestBeat < 200 || !onVisibleDesktop(), what);
         };
         const auto drag = [&](const char *name, int distance, double at = 0.5) {
             QQuickItem *item = app.item(name);

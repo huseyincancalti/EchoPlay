@@ -72,7 +72,7 @@ public:
     bool firstRunHintDone() const { return m_firstRunHintDone; }
     void setFirstRunHintDone(bool done);
     // What the cut screen remembers. mixed: one mixed audio track; join: all clips in one file; folder: "" (next to the
-    // recording), "desktop" or a path; seconds: how long "the last ..." clips are, 5..120; waves: the sounds are shown.
+    // recording), "desktop" or a path; seconds: how long "the last ..." clips are, 5..120; waves: the sounds are shown; fine: "Fine tuning" is open.
     QVariantMap cut() const { return m_cut; }
     bool setCut(const QString &name, const QVariant &value); // false: nothing changed (also an unknown name, a wrong type)
     bool clickPauses() const { return m_clickPauses; } // a click on the video pauses and plays
@@ -158,7 +158,7 @@ private:
     int m_subtitlePosition = 100;
     QString m_resumeMode = QStringLiteral("ask");
     bool m_firstRunHintDone = false;
-    QVariantMap m_cut{{"mixed", false}, {"join", false}, {"folder", ""}, {"seconds", 20}, {"waves", false}};
+    QVariantMap m_cut{{"mixed", false}, {"join", false}, {"folder", ""}, {"seconds", 20}, {"waves", false}, {"fine", false}};
     bool m_clickPauses = true;
     bool m_showRemaining = false;
     bool m_alwaysOnTop = false;

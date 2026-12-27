@@ -2,11 +2,12 @@ import QtQuick
 import EchoPlay
 import "Format.js" as Format
 
-// Taking clips out of the playing recording. Below the picture: the marked clips, the one being set up close (its edges are
-// dragged; holding one still zooms in to single frames), the whole recording (a clip dragged there moves as a whole), and two
-// boxes: where the clip starts, where it ends. Each holds every way to set that edge: the recording's own beginning or end, the
-// white line, the typed time, single frames. Pointing at one shows what it would do before it is done. "Render settings" opens
-// CutRender. Nothing here touches the recording, and every change is kept in CutMarks: there is nothing to save or lose.
+// Taking clips out of the playing recording, for someone who never edited a video. Below the picture: the clips, one strip of
+// the whole recording with the clip in orange on it, and one row of buttons in the order of time: from the very beginning, start
+// here, play, end here, to the very end. Pointing at one shows on the strip what it would do. What few need (single frames, a
+// typed time, zoom, the sounds) is one click away under "Fine tuning". "Save clips" opens CutRender.
+// Nothing here touches the recording, and every change is kept in CutMarks: there is nothing to save or lose.
+// Why so: docs/design/clip-screen.md
 Item {
     id: cutter
     TextSize.part: "cut"
@@ -44,13 +45,16 @@ Item {
     property bool playing: false // from the line: inside the clip up to its end, outside it on and on
     property bool outside: false // it started outside
     property var ghost: null     // {start, end, why}: what the choice under the pointer would do
+    property string said: ""     // what the last button did, for a moment
+    Timer { id: saidFor; interval: 4000; onTriggered: cutter.said = "" }
     property bool moving: false  // the whole clip is being dragged
     property real viewFrom: 0    // what the close strip shows
     property real viewTo: 1
     property bool reordered: false // the clip just added is not the last one: its number may surprise
     property bool touched: false // an edge was moved: the hint has done its work
     property var lanes: ui.tracks.slice(0, 4).map(t => t.id) // the sounds with a wave, four at most
-    readonly property var shownLanes: PlayerSettings.cut.waves ? ui.tracks.filter(t => lanes.includes(t.id)) : []
+    readonly property bool fineOpen: PlayerSettings.cut.fine // "Fine tuning": what few need
+    readonly property var shownLanes: PlayerSettings.cut.waves && height >= 520 ? ui.tracks.filter(t => lanes.includes(t.id)) : []
     readonly property var laneColors: ["#FFB27A", "#7CC7FF", "#B9E08A", "#E3A6FF"]
     readonly property alias film: filmFrames
 
@@ -134,6 +138,8 @@ Item {
         const p = placed(edge, seconds)
         change(() => putPart(p))
         touched = true
+        said = (edge === "start" ? strings.cut_said_start : strings.cut_said_end).arg(Format.exact(p[edge], strings))
+        saidFor.restart()
         go(p[edge])
         fit()
     }
@@ -230,11 +236,26 @@ Item {
         toMove.to = to
         viewMove.start()
     }
+    // The whole recording, unless the clip would be too small on it to take hold of. A view chosen by hand stays; only a clip
+    // outside it moves it.
+    property real chosenView: -1 // s, by the zoom; -1: none
+    readonly property bool zoomed: viewTo - viewFrom < duration - 0.01
     function fit() {
-        if (!part) { show(0, duration); return }
-        const length = Math.min(duration, Math.max(4, (part.end - part.start) * 1.4))
-        const from = Math.min(Math.max(0, (part.start + part.end - length) / 2), duration - length)
-        show(from, from + length)
+        if (!part) { chosenView = -1; show(0, duration); return }
+        const length = part.end - part.start
+        let seen = Math.min(duration, chosenView > 0 ? Math.max(chosenView, length * 1.1) : Math.max(4, length * strip.width / 64))
+        if (chosenView < 0 && seen > duration * 0.7) seen = duration // nearly all of it: then all of it
+        const inside = part.start >= viewFrom && part.end <= viewFrom + seen && !strip.fine
+        const from = inside ? viewFrom : (part.start + part.end - seen) / 2
+        const start = Math.min(Math.max(0, from), duration - seen)
+        show(start, start + seen)
+    }
+    function zoom(factor, around) {
+        const seen = Math.min(duration, Math.max(2, (viewTo - viewFrom) * factor))
+        chosenView = seen >= duration ? -1 : seen
+        const place = (around - viewFrom) / (viewTo - viewFrom)
+        const start = Math.min(Math.max(0, around - seen * place), duration - seen)
+        show(start, start + seen)
     }
     ParallelAnimation {
         id: viewMove
@@ -408,7 +429,7 @@ Item {
             icon: "arrow_forward"
             iconAfter: true
             iconSize: 20
-            text: cutter.strings.cut_render
+            text: cutter.strings.cut_save
             onClicked: cutter.act(cutter.openRender)
         }
     }
@@ -549,7 +570,7 @@ Item {
                     Icon {
                         visible: name !== ""
                         anchors.verticalCenter: parent.verticalCenter
-                        name: cutter.ghost ? "" : strip.fine ? "zoom_in" : cutter.moving || cutter.part && !cutter.touched ? "swipe" : ""
+                        name: cutter.ghost ? "" : strip.fine ? "zoom_in" : cutter.moving ? "swipe" : cutter.said !== "" ? "check" : ""
                         size: 19
                         color: cutter.glass.textMuted
                     }
@@ -561,64 +582,54 @@ Item {
                         text: cutter.ghost ? cutter.ghost.why
                               : !cutter.part ? cutter.strings.cut_hint_empty
                               : cutter.moving ? cutter.strings.cut_hint_move
-                              : cutter.reordered ? cutter.strings.cut_hint_order
                               : strip.fine ? cutter.strings.cut_hint_fine
                               : strip.edge !== "" ? cutter.strings.cut_hint_hold
-                              : cutter.ui.hasVideo && !filmFrames.ready ? cutter.strings.cut_hint_loading
-                              : !cutter.touched ? cutter.strings.cut_hint_drag : cutter.strings.cut_hint_close.arg(cutter.current + 1)
-                        color: cutter.ghost ? cutter.glass.text : cutter.glass.textMuted
+                              : cutter.said !== "" ? cutter.said
+                              : cutter.reordered ? cutter.strings.cut_hint_order
+                              : !cutter.touched ? cutter.strings.cut_hint_first
+                              : cutter.strings.cut_hint_range.arg(cutter.current + 1).arg(Format.exact(cutter.part.start, cutter.strings)).arg(Format.exact(cutter.part.end, cutter.strings))
+                        color: cutter.ghost || cutter.said !== "" || !cutter.touched ? cutter.glass.text : cutter.glass.textMuted
                     }
                 }
                 Row {
                     id: tools
                     anchors.right: parent.right
-                    ToolButton { // one click: all the sounds, or none of them. Only what is seen here, not what is saved.
-                        objectName: "cutSounds"
-                        visible: cutter.ui.tracks.length > 0
-                        readonly property bool on: PlayerSettings.cut.waves
-                        style: on ? "control" : "plain"
-                        icon: "graphic_eq"
-                        iconFilled: on
-                        text: cutter.roomy ? (on ? cutter.strings.cut_sounds_hide : cutter.strings.cut_sounds_show) : ""
-                        Accessible.name: on ? cutter.strings.cut_sounds_hide : cutter.strings.cut_sounds_show
-                        onClicked: cutter.act(() => PlayerSettings.setCut("waves", !on))
+                    ToolButton { // one layer down, and only one: everything that is not needed for a clip
+                        objectName: "cutFine"
+                        style: cutter.fineOpen ? "control" : "plain"
+                        icon: "tune"
+                        iconFilled: cutter.fineOpen
+                        text: cutter.tight ? "" : cutter.strings.cut_fine
+                        Accessible.name: cutter.strings.cut_fine
+                        onClicked: cutter.act(() => PlayerSettings.setCut("fine", !cutter.fineOpen))
                     }
-                    IconButton {
-                        objectName: "cutUndo"
-                        width: 38
-                        height: 38
-                        icon: "undo"
+                    component Step: ToolButton {
+                        property bool can
+                        style: "plain"
+                        opacity: can ? 1 : 0.4
+                        padding: 9
                         iconSize: 22
-                        enabledLook: cutter.history.length > 0
-                        tip: cutter.strings.cut_undo
+                    }
+                    Step {
+                        objectName: "cutUndo"
+                        can: cutter.history.length > 0
+                        icon: "undo"
+                        text: cutter.roomy ? cutter.strings.cut_undo : ""
+                        Accessible.name: cutter.strings.cut_undo
                         onClicked: cutter.act(cutter.undo)
                     }
-                    IconButton {
+                    Step {
                         objectName: "cutRedo"
-                        width: 38
-                        height: 38
+                        can: cutter.undone.length > 0
+                        visible: can || !cutter.tight
                         icon: "redo"
-                        iconSize: 22
-                        enabledLook: cutter.undone.length > 0
-                        tip: cutter.strings.cut_redo
+                        Accessible.name: cutter.strings.cut_redo
                         onClicked: cutter.act(cutter.redo)
-                    }
-                    IconButton {
-                        objectName: "cutMore"
-                        width: 38
-                        height: 38
-                        icon: "more_horiz"
-                        iconSize: 22
-                        tip: cutter.strings.cut_more
-                        onClicked: {
-                            const open = cutter.popup === "more"
-                            cutter.act(() => cutter.popup = open ? "" : "more")
-                        }
                     }
                 }
             }
 
-            Item { width: 1; height: cutter.low ? 20 : 30 } // the playhead's time stands here
+            Item { width: 1; height: cutter.low ? 22 : 30 } // the playhead's time stands here
             Item { // the clip up close
                 id: strip
                 objectName: "cutStrip"
@@ -673,6 +684,26 @@ Item {
                     color: Qt.alpha(cutter.glass.fill, 0.72)
                     visible: !!cutter.part
                 }
+                Repeater { // the other clips: a click on one makes it the current one
+                    model: cutter.parts.length
+                    Rectangle {
+                        id: mark
+                        required property int index
+                        readonly property var part: cutter.parts[index] || {start: 0, end: 0}
+                        readonly property real from: Math.max(0, (part.start - cutter.viewFrom) * strip.perSecond)
+                        readonly property real to: Math.min(strip.width, (part.end - cutter.viewFrom) * strip.perSecond)
+                        objectName: "cutMark-" + index
+                        visible: index !== cutter.current && to > from
+                        x: from
+                        width: Math.max(4, to - from)
+                        height: strip.height
+                        radius: 6
+                        color: "#33FFFFFF"
+                        border.width: 2
+                        border.color: "#FFFFFF"
+                        Badge { visible: mark.width >= 24; anchors.centerIn: parent; value: mark.index + 1 }
+                    }
+                }
                 Repeater { // whose wave it is
                     model: cutter.shownLanes
                     Rectangle {
@@ -714,7 +745,7 @@ Item {
                     visible: !!cutter.part && edgeAt > -1 && edgeAt < strip.width + 1
                     x: isStart ? edgeAt - width : edgeAt
                     y: -4
-                    width: 20
+                    width: 22
                     height: strip.height + 8
                     color: Theme.accent
                     topLeftRadius: isStart ? 10 : 0
@@ -767,7 +798,7 @@ Item {
                     function timeAt(x) { return cutter.viewFrom + inStrip(x) / strip.perSecond }
                     function near(x) {
                         if (!cutter.part) return ""
-                        const toStart = Math.abs(inStrip(x) - (strip.startX - 10)), toEnd = Math.abs(inStrip(x) - (strip.endX + 10))
+                        const toStart = Math.abs(inStrip(x) - (strip.startX - 11)), toEnd = Math.abs(inStrip(x) - (strip.endX + 11))
                         return Math.min(toStart, toEnd) > 22 ? "" : toStart < toEnd ? "start" : "end"
                     }
                     onPressed: mouse => {
@@ -775,7 +806,12 @@ Item {
                         cutter.removed = ""
                         viewMove.stop()
                         strip.edge = near(mouse.x)
-                        if (strip.edge === "") { cutter.go(timeAt(mouse.x)); return }
+                        if (strip.edge === "") {
+                            const time = timeAt(mouse.x), on = p => time >= p.start && time <= p.end
+                            if (cutter.part && !on(cutter.part) && cutter.parts.some(on)) cutter.choose(cutter.parts.findIndex(on))
+                            cutter.go(time)
+                            return
+                        }
                         before = cutter.snapshot()
                         pressedOff = cutter.part[strip.edge] - timeAt(mouse.x)
                         cutter.go(cutter.part[strip.edge])
@@ -786,7 +822,10 @@ Item {
                         if (strip.edge === "") { cutter.go(timeAt(mouse.x)); return }
                         if (strip.fine) cutter.putEdge(strip.edge, fineAt + (mouse.x - fineX) / strip.width * 3)
                         else {
-                            cutter.putEdge(strip.edge, timeAt(mouse.x) + pressedOff)
+                            // At the strip's ends the recording's own: nobody hits the last frame by hand.
+                            const x = inStrip(mouse.x)
+                            cutter.putEdge(strip.edge, x < 8 && cutter.viewFrom <= 0 ? 0 : x > strip.width - 8 && cutter.viewTo >= cutter.duration ? cutter.duration
+                                                       : timeAt(mouse.x) + pressedOff)
                             if (farther.running) still.stop()
                             else still.restart()
                         }
@@ -810,7 +849,6 @@ Item {
                         still.stop()
                         if (strip.edge !== "") {
                             strip.edge = ""
-                            strip.fine = false
                             if (cutter.snapshot() !== before) {
                                 cutter.touched = true
                                 cutter.own = true
@@ -819,11 +857,13 @@ Item {
                                 cutter.setParts(cutter.parts.slice(), cutter.part)
                                 cutter.keep()
                             }
-                            cutter.fit()
+                            cutter.fit() // out of the close-up again
+                            strip.fine = false
                         }
                     }
                     onReleased: end()
                     onCanceled: end()
+                    onWheel: wheel => cutter.zoom(wheel.angleDelta.y > 0 ? 0.8 : 1.25, Math.min(cutter.viewTo, Math.max(cutter.viewFrom, timeAt(wheel.x))))
                     Timer { // the pointer rests on an edge: closer, frame by frame
                         id: still
                         interval: 500
@@ -836,382 +876,391 @@ Item {
                         }
                     }
                 }
-            }
-            Canvas { // which stretch of the whole recording that is
-                id: funnel
-                visible: !cutter.low
-                x: 20
-                width: parent.width - 40
-                height: 22
-                property real from: cutter.viewFrom / Math.max(0.001, cutter.duration) * width
-                property real to: cutter.viewTo / Math.max(0.001, cutter.duration) * width
-                onFromChanged: requestPaint()
-                onToChanged: requestPaint()
-                onPaint: {
-                    const g = getContext("2d")
-                    g.reset()
-                    g.fillStyle = Qt.alpha(Theme.accent, 0.42)
-                    g.beginPath()
-                    g.moveTo(0, 5)
-                    g.lineTo(width, 5)
-                    g.lineTo(to, height - 2)
-                    g.lineTo(from, height - 2)
-                    g.fill()
+                Rectangle { // what the choice under the pointer would make of it
+                    objectName: "cutGhost"
+                    readonly property real from: cutter.ghost ? Math.max(0, (cutter.ghost.start - cutter.viewFrom) * strip.perSecond) : 0
+                    readonly property real to: cutter.ghost ? Math.min(strip.width, (cutter.ghost.end - cutter.viewFrom) * strip.perSecond) : 0
+                    visible: !!cutter.ghost && to > from
+                    x: from
+                    y: -4
+                    width: Math.max(4, to - from)
+                    height: strip.height + 8
+                    radius: 8
+                    color: "#40FFFFFF"
+                    border.width: 3
+                    border.color: "#FFFFFF"
+                }
+                Rectangle { // the clip's own tag: how long it is, and the place to take hold of the whole of it
+                    id: grip
+                    objectName: "cutGrip"
+                    readonly property real middle: (Math.max(0, strip.startX) + Math.min(strip.width, strip.endX)) / 2
+                    visible: !!cutter.part && strip.endX > 0 && strip.startX < strip.width
+                    x: Math.min(strip.width + 20 - width, Math.max(-20, middle - width / 2))
+                    y: strip.height + 4
+                    width: gripRow.width + 18
+                    height: 22
+                    bottomLeftRadius: 9
+                    bottomRightRadius: 9
+                    color: Theme.accent
+                    Row {
+                        id: gripRow
+                        anchors.centerIn: parent
+                        spacing: 4
+                        Icon { anchors.verticalCenter: parent.verticalCenter; name: "drag_indicator"; size: 16; color: Theme.onAccent }
+                        Label {
+                            objectName: "cutLength"
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: cutter.part ? Format.length(cutter.part.end - cutter.part.start, cutter.strings) : ""
+                            color: Theme.onAccent
+                            textSize: Theme.tokens.type.small
+                            font.weight: Font.Bold
+                            font.features: {"tnum": 1}
+                        }
+                    }
+                    MouseArea {
+                        id: gripMouse
+                        property real pressedAt
+                        property real from // the clip's start, before
+                        property string before
+                        anchors.fill: parent
+                        anchors.margins: -8
+                        hoverEnabled: true
+                        preventStealing: true
+                        cursorShape: cutter.moving ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                        onContainsMouseChanged: {
+                            if (containsMouse && !pressed && cutter.part) cutter.ghost = {start: cutter.part.start, end: cutter.part.start, why: cutter.strings.cut_grip}
+                            else cutter.ghost = null
+                        }
+                        onPressed: mouse => {
+                            cutter.act(() => {})
+                            pressedAt = mapToItem(strip, mouse.x, 0).x
+                            before = cutter.snapshot()
+                            from = cutter.part.start
+                        }
+                        onPositionChanged: mouse => {
+                            if (!pressed) return
+                            const far = mapToItem(strip, mouse.x, 0).x - pressedAt
+                            if (!cutter.moving && Math.abs(far) < 4) return
+                            cutter.moving = cutter.rough = true
+                            const length = cutter.part.end - cutter.part.start
+                            const start = Math.min(Math.max(0, from + far / strip.perSecond), cutter.duration - length)
+                            const list = cutter.parts.slice()
+                            list[cutter.current] = Object.assign({}, cutter.part, {start: start, end: start + length})
+                            cutter.parts = list
+                            cutter.go(start)
+                        }
+                        function end() {
+                            if (!cutter.moving) return
+                            cutter.moving = cutter.rough = false
+                            cutter.own = cutter.touched = true
+                            cutter.history = cutter.history.concat([before]).slice(-200)
+                            cutter.undone = []
+                            const at = cutter.part.start
+                            cutter.setParts(cutter.parts.slice(), cutter.part)
+                            cutter.keep()
+                            cutter.go(at)
+                            cutter.fit()
+                        }
+                        onReleased: end()
+                        onCanceled: end()
+                    }
                 }
             }
-            Item { visible: cutter.low; width: 1; height: 14 }
-            Item { // the whole recording
-                id: map
-                objectName: "cutMap"
+            Item { width: 1; height: cutter.low ? 26 : 30 } // the grip hangs here
+
+            Item { // only while the strip shows a part of it: where that is in the whole recording
+                id: navigator
+                objectName: "cutNavigator"
+                visible: cutter.zoomed
                 x: 20
                 width: parent.width - 40
-                height: 24
-                FilmStrip {
-                    anchors.fill: parent
-                    opacity: 0.62
-                    frames: filmFrames
-                    from: 0
-                    to: Math.max(0.001, cutter.duration)
-                    rank: 1
+                height: 18
+                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 6; radius: 3; color: cutter.glass.track }
+                Repeater {
+                    model: cutter.parts
+                    Rectangle {
+                        required property var modelData
+                        required property int index
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: navigator.width * modelData.start / Math.max(0.001, cutter.duration)
+                        width: Math.max(4, navigator.width * (modelData.end - modelData.start) / Math.max(0.001, cutter.duration))
+                        height: 6
+                        radius: 2
+                        color: index === cutter.current ? Theme.accent : "#FFFFFF"
+                    }
+                }
+                Rectangle { // what the strip shows
+                    x: navigator.width * cutter.viewFrom / Math.max(0.001, cutter.duration)
+                    width: Math.max(14, navigator.width * (cutter.viewTo - cutter.viewFrom) / Math.max(0.001, cutter.duration))
+                    height: 14
+                    radius: 7
+                    color: "#26FFFFFF"
+                    border.width: 2
+                    border.color: cutter.glass.text
                 }
                 MouseArea {
                     anchors.fill: parent
-                    anchors.margins: -4
                     preventStealing: true
-                    function end() { // now the exact frame
-                        cutter.rough = false
-                        cutter.go(cutter.at)
+                    function put(x) {
+                        const seen = cutter.viewTo - cutter.viewFrom
+                        viewMove.stop()
+                        cutter.chosenView = seen
+                        cutter.viewFrom = Math.min(Math.max(0, x / navigator.width * cutter.duration - seen / 2), cutter.duration - seen)
+                        cutter.viewTo = cutter.viewFrom + seen
                     }
-                    onReleased: end()
-                    onCanceled: end()
-                    onPressed: mouse => { cutter.act(() => {}); cutter.rough = true; cutter.go((mouse.x - 4) / map.width * cutter.duration) }
-                    onPositionChanged: mouse => { if (pressed) cutter.go((mouse.x - 4) / map.width * cutter.duration) }
-                }
-                Repeater {
-                    model: cutter.parts.length
-                    Rectangle {
-                        id: mark
-                        required property int index
-                        readonly property var part: cutter.parts[index] || {start: 0, end: 0}
-                        readonly property bool chosen: index === cutter.current
-                        objectName: "cutMark-" + index
-                        z: chosen ? 1 : 0
-                        x: Math.min(map.width - width, map.width * part.start / Math.max(0.001, cutter.duration))
-                        y: -2
-                        width: Math.max(24, map.width * (part.end - part.start) / Math.max(0.001, cutter.duration))
-                        height: 28
-                        radius: 6
-                        color: chosen ? Qt.alpha(Theme.accent, 0.30) : "#40000000"
-                        border.width: 2
-                        border.color: chosen ? Theme.accent : "#FFFFFF"
-                        Badge { anchors.centerIn: parent; value: mark.index + 1; lit: mark.chosen; scale: 0.9 }
-                        MouseArea { // a click chooses it, a drag moves it as it is
-                            property real pressedAt
-                            property real from // its start, before
-                            property string before
-                            anchors.fill: parent
-                            anchors.topMargin: -8 // easier to catch than it looks
-                            anchors.bottomMargin: -8
-                            hoverEnabled: true
-                            preventStealing: true
-                            cursorShape: cutter.moving ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                            onPressed: mouse => {
-                                cutter.act(() => cutter.choose(mark.index))
-                                pressedAt = mapToItem(map, mouse.x, 0).x
-                                before = cutter.snapshot()
-                                from = cutter.part.start
-                            }
-                            onPositionChanged: mouse => {
-                                if (!pressed) return
-                                const far = mapToItem(map, mouse.x, 0).x - pressedAt
-                                if (!cutter.moving && Math.abs(far) < 4) return
-                                cutter.moving = cutter.rough = true
-                                const length = cutter.part.end - cutter.part.start
-                                const start = Math.min(Math.max(0, from + far / map.width * cutter.duration), cutter.duration - length)
-                                const list = cutter.parts.slice()
-                                list[cutter.current] = Object.assign({}, cutter.part, {start: start, end: start + length})
-                                cutter.parts = list
-                                const seen = cutter.viewTo - cutter.viewFrom // the strip above goes along
-                                viewMove.stop()
-                                cutter.viewFrom = Math.min(Math.max(0, start + length / 2 - seen / 2), cutter.duration - seen)
-                                cutter.viewTo = cutter.viewFrom + seen
-                                cutter.go(start)
-                            }
-                            function end() {
-                                if (!cutter.moving) return
-                                cutter.moving = cutter.rough = false
-                                cutter.own = cutter.touched = true
-                                cutter.history = cutter.history.concat([before]).slice(-200)
-                                cutter.undone = []
-                                const at = cutter.part.start
-                                cutter.setParts(cutter.parts.slice(), cutter.part)
-                                cutter.keep()
-                                cutter.go(at)
-                                cutter.fit()
-                            }
-                            onReleased: end()
-                            onCanceled: end()
-                        }
-                    }
-                }
-                Rectangle { // what the choice under the pointer would make of it
-                    objectName: "cutGhost"
-                    visible: !!cutter.ghost
-                    z: 2
-                    x: cutter.ghost ? Math.min(map.width - width, map.width * cutter.ghost.start / Math.max(0.001, cutter.duration)) : 0
-                    y: -5
-                    width: cutter.ghost ? Math.max(6, map.width * (cutter.ghost.end - cutter.ghost.start) / Math.max(0.001, cutter.duration)) : 0
-                    height: 34
-                    radius: 7
-                    color: "#4DFFFFFF"
-                    border.width: 2
-                    border.color: "#FFFFFF"
-                }
-                Playhead {
-                    z: 2
-                    x: map.width * cutter.at / Math.max(0.001, cutter.duration) - 1.5
-                    y: -4
-                    height: 32
+                    onPressed: mouse => { cutter.act(() => {}); put(mouse.x) }
+                    onPositionChanged: mouse => { if (pressed) put(mouse.x) }
                 }
             }
-            Item {
-                visible: !cutter.low
-                x: 20
-                width: parent.width - 40
-                height: 20
-                component Caption: Label { y: 5; color: cutter.glass.textMuted; textSize: Theme.tokens.type.small }
-                Caption { text: cutter.strings.cut_to_begin + "  0:00" }
-                Caption { anchors.horizontalCenter: parent.horizontalCenter; text: cutter.width >= 900 * TextSize.scale ? cutter.strings.cut_whole_long : cutter.strings.cut_whole }
-                Caption { anchors.right: parent.right; text: cutter.strings.cut_to_end + "  " + Format.time(cutter.duration) }
-            }
-            Item { width: 1; height: 8 }
+            Item { visible: navigator.visible; width: 1; height: 8 }
 
-            component EdgeChoice: Item { // one place this edge can go to
-                id: choice
+            component Act: Item { // sets one edge of the clip. Two lines: what it does, and the moment that is
+                id: action
                 property string edge
                 property string text
-                property string brief: text // where the whole of it does not fit
                 property string icon
-                property string why       // one sentence, up in the hint's place while the pointer is here
+                property string why
                 property real target      // seconds
-                property bool fixed: true // the recording's own beginning or end, not the line, which is wherever it is
-                readonly property bool there: !!cutter.part && Math.abs(cutter.part[edge] - target) < cutter.frame / 2
-                width: (parent.width - parent.spacing) / 2
+                property bool main: false // "here": the two that every clip needs
+                readonly property bool there: !!cutter.part && !main && Math.abs(cutter.part[edge] - target) < cutter.frame / 2
                 height: parent.height
+                opacity: cutter.part ? 1 : 0.4
                 activeFocusOnTab: true
                 Accessible.role: Accessible.Button
-                Accessible.name: (edge === "start" ? cutter.strings.cut_start_ask : cutter.strings.cut_end_ask) + " " + text
+                Accessible.name: text
                 Accessible.description: why
                 Keys.onReturnPressed: cutter.edgeTo(edge, target)
                 Rectangle {
                     anchors.fill: parent
-                    radius: 9
-                    color: choice.fixed && choice.there ? Qt.alpha(Theme.accent, 0.20) : cutter.glass.control
-                    border.width: choice.fixed && choice.there ? 1 : 0
+                    radius: 14
+                    color: action.main ? Qt.alpha(Theme.accent, 0.22) : cutter.glass.control
+                    border.width: action.main ? 2 : action.there ? 1 : 0
                     border.color: Theme.accent
                 }
-                Rectangle { anchors.fill: parent; radius: 9; color: cutter.glass.control; opacity: choiceMouse.containsMouse ? 1 : 0 }
-                FocusRing { target: choice; targetRadius: 9 }
+                Rectangle { anchors.fill: parent; radius: 14; color: cutter.glass.control; opacity: actionMouse.containsMouse ? 1 : 0 }
+                FocusRing { target: action; targetRadius: 14 }
                 Row {
                     anchors.centerIn: parent
-                    spacing: 6
+                    spacing: 10
                     Icon {
-                        id: choiceIcon
-                        visible: choice.fixed && choice.width >= 130 * TextSize.scale
+                        id: actionIcon
+                        visible: action.width >= 150 * TextSize.scale
                         anchors.verticalCenter: parent.verticalCenter
-                        name: choice.there ? "check" : choice.icon
-                        size: 18
-                        color: choice.there ? Theme.accent : cutter.glass.text
+                        name: action.there ? "check" : action.icon
+                        size: 24
+                        color: action.main || action.there ? Theme.accent : cutter.glass.text
                     }
-                    Rectangle { visible: !choice.fixed; anchors.verticalCenter: parent.verticalCenter; width: 3; height: 16; radius: 1.5; color: "#FFFFFF" } // the line itself
-                    Label {
+                    Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, choice.width - (choiceIcon.visible ? choiceIcon.width + 6 : choice.fixed ? 0 : 9) - (choiceTime.visible ? choiceTime.width + 6 : 0) - 14)
-                        text: choice.width < 130 * TextSize.scale ? choice.brief : choice.text
-                        color: cutter.glass.text
-                        textSize: cutter.tight ? Theme.tokens.type.small : Theme.tokens.type.body
-                        font.weight: Font.DemiBold
-                    }
-                    Label {
-                        id: choiceTime
-                        visible: choice.width >= 190 * TextSize.scale
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: Format.exact(choice.target, cutter.strings)
-                        color: cutter.glass.textMuted
-                        textSize: Theme.tokens.type.small
-                        font.features: {"tnum": 1}
+                        width: Math.min(Math.max(actionText.implicitWidth, actionTime.implicitWidth), action.width - 16 - (actionIcon.visible ? actionIcon.width + 10 : 0))
+                        Label {
+                            id: actionText
+                            width: parent.width
+                            horizontalAlignment: actionIcon.visible ? Text.AlignLeft : Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: actionTime.visible ? 1 : 2
+                            text: action.text
+                            color: cutter.glass.text
+                            textSize: cutter.tight ? Theme.tokens.type.small : Theme.tokens.type.label
+                            font.weight: Font.Bold
+                        }
+                        Label {
+                            id: actionTime
+                            visible: !cutter.low && action.width >= 110 * TextSize.scale
+                            width: parent.width
+                            horizontalAlignment: actionText.horizontalAlignment
+                            text: action.main ? Format.exact(action.target, cutter.strings) : Format.time(action.target)
+                            color: cutter.glass.textMuted
+                            textSize: Theme.tokens.type.small
+                            font.features: {"tnum": 1}
+                        }
                     }
                 }
                 MouseArea {
-                    id: choiceMouse
+                    id: actionMouse
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: cutter.act(() => cutter.edgeTo(choice.edge, choice.target))
+                    onClicked: cutter.act(() => cutter.edgeTo(action.edge, action.target))
                     onContainsMouseChanged: {
-                        if (containsMouse && cutter.part) cutter.ghost = Object.assign(cutter.placed(choice.edge, choice.target), {why: choice.why})
+                        if (containsMouse && cutter.part) cutter.ghost = Object.assign(cutter.placed(action.edge, action.target), {why: action.why})
                         else cutter.ghost = null
                     }
                 }
             }
-            component Edge: Rectangle { // everything that sets one edge
-                id: edgeBox
-                property string edge
-                property string ask  // "Where does the clip start?"
-                property string name // "Start"
-                default property alias choices: choiceRow.data
-                readonly property real gap: cutter.low ? 6 : 8
-                readonly property real rowHeight: cutter.low ? 32 : 36
-                readonly property bool words: width >= 520 * TextSize.scale // "1 frame" on the buttons
-                visible: !!cutter.part
-                height: (choiceRow.visible ? 2 * rowHeight + 6 : rowHeight) + 2 * gap
+            Row { // left to right as in time
+                id: actions
+                objectName: "cutActions"
+                readonly property real middle: cutter.low ? 48 : 60
+                readonly property real each: (width - middle - 4 * spacing) / 4
+                readonly property real small: Math.max(cutter.tight ? 74 : 0, Math.min(each * 0.86, 230 * TextSize.scale))
+                readonly property real big: Math.min((width - middle - 4 * spacing - 2 * small) / 2, 330 * TextSize.scale)
+                anchors.horizontalCenter: parent.horizontalCenter
+                leftPadding: Math.max(0, (width - middle - 4 * spacing - 2 * small - 2 * big) / 2)
+                width: parent.width
+                height: cutter.low ? 46 : 58
+                spacing: cutter.tight ? 6 : 10
+                Act { objectName: "startBegin"; width: actions.small; edge: "start"; text: cutter.strings.cut_act_begin; icon: "first_page"; target: 0; why: cutter.strings.cut_why_begin }
+                Act { objectName: "startHere"; main: true; width: actions.big; edge: "start"; text: cutter.strings.cut_act_start; icon: "start"; target: cutter.at; why: cutter.strings.cut_why_start_line }
+                IconButton {
+                    objectName: "cutPlay"
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: actions.middle
+                    height: width
+                    background: "#FFFFFF"
+                    hoverColor: "#E6E3DF"
+                    color: "#111111"
+                    icon: cutter.playing ? "pause" : "play_arrow"
+                    filled: true
+                    iconSize: 34
+                    tip: cutter.playing ? cutter.strings.pause : cutter.strings.cut_play
+                    onClicked: cutter.act(cutter.togglePlay)
+                }
+                Act { objectName: "endHere"; main: true; width: actions.big; edge: "end"; text: cutter.strings.cut_act_end; icon: "keyboard_tab"; target: cutter.at; why: cutter.strings.cut_why_end_line }
+                Act { objectName: "endFinish"; width: actions.small; edge: "end"; text: cutter.strings.cut_act_finish; icon: "last_page"; target: cutter.duration; why: cutter.strings.cut_why_end }
+            }
+
+            Item { visible: finePanel.visible; width: 1; height: 10 }
+            Rectangle { // "Fine tuning"
+                id: finePanel
+                objectName: "cutFinePanel"
+                visible: cutter.fineOpen
+                width: parent.width
+                height: (cutter.low ? 38 : fineFlow.height) + 16
                 radius: 14
                 color: cutter.glass.controlSubtle
-                Label {
-                    x: 12
-                    y: edgeBox.gap
-                    width: edgeTools.x - x - 8
-                    height: edgeBox.rowHeight
-                    verticalAlignment: Text.AlignVCenter
-                    text: edgeBox.width >= 400 * TextSize.scale ? edgeBox.ask : edgeBox.name
-                    color: cutter.glass.text
-                    textSize: edgeBox.width >= 400 * TextSize.scale ? Theme.tokens.type.body : Theme.tokens.type.small
-                    font.weight: Font.DemiBold
-                }
-                Row {
-                    id: edgeTools
-                    anchors.right: parent.right
-                    anchors.rightMargin: edgeBox.gap
-                    y: edgeBox.gap
-                    height: edgeBox.rowHeight
-                    spacing: 4
-                    ToolButton {
-                        objectName: edgeBox.edge + "Back"
-                        visible: edgeBox.width >= 300 * TextSize.scale
-                        height: parent.height
-                        padding: 8
-                        icon: "chevron_left"
-                        text: edgeBox.words ? cutter.strings.cut_one_frame : ""
-                        fontWeight: Font.Medium
-                        Accessible.name: edgeBox.name + ": " + cutter.strings.action_frame_previous
-                        onClicked: cutter.act(() => cutter.stepEdge(edgeBox.edge, -1))
-                    }
-                    Rectangle {
-                        width: (cutter.duration >= 3600 ? 98 : 80) * TextSize.scale
-                        height: parent.height
-                        radius: 9
-                        color: cutter.glass.control
-                        border.width: time.activeFocus ? 2 : 1
-                        border.color: time.activeFocus ? Theme.accent : cutter.glass.border
-                        TextInput {
-                            id: time
-                            objectName: edgeBox.edge + "Time"
-                            readonly property string value: cutter.part ? Format.exact(cutter.part[edgeBox.edge], cutter.strings) : ""
-                            anchors.fill: parent
-                            horizontalAlignment: TextInput.AlignHCenter
-                            verticalAlignment: TextInput.AlignVCenter
-                            color: cutter.glass.text
-                            selectionColor: Theme.accent
-                            selectedTextColor: Theme.onAccent
-                            selectByMouse: true
-                            activeFocusOnTab: true
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Math.round(Theme.tokens.type.label * TextSize.scale)
-                            font.weight: Font.DemiBold
-                            font.features: {"tnum": 1}
-                            Accessible.role: Accessible.EditableText
-                            Accessible.name: edgeBox.name
-                            property bool typed: false
-                            onValueChanged: if (!activeFocus) text = value
-                            Component.onCompleted: text = value
-                            onTextEdited: typed = true
-                            onActiveFocusChanged: {
-                                if (activeFocus) { cutter.popup = ""; selectAll(); return }
-                                const seconds = Format.seconds(text)
-                                if (typed && seconds < 0) cutter.window.showToast(cutter.strings.cut_bad_time.arg(Format.exact(47.5, cutter.strings)), 4000)
-                                else if (typed) { cutter.change(() => cutter.putEdge(edgeBox.edge, seconds)); cutter.touched = true; cutter.fit() }
-                                typed = false
-                                text = value
-                                deselect()
+                Flickable { // in a low window one row that goes on sideways, so the picture keeps its place
+                    id: fineRow
+                    x: 10
+                    y: 8
+                    width: parent.width - 20
+                    height: parent.height - 16
+                    contentWidth: cutter.low ? fineFlow.reach : width
+                    contentHeight: height
+                    clip: true
+                    interactive: contentWidth > width
+                    boundsBehavior: Flickable.StopAtBounds
+                    Flow {
+                        id: fineFlow
+                        width: cutter.low ? 4000 : fineRow.width
+                        readonly property real reach: childrenRect.width
+                        spacing: 8
+                        component EdgeTime: Row { // the exact time of an edge, and a frame either way
+                            id: edgeBox
+                            property string edge
+                            property string name
+                            visible: !!cutter.part
+                            height: 38
+                            spacing: 4
+                            rightPadding: 10
+                            Label {
+                                anchors.verticalCenter: parent.verticalCenter
+                                rightPadding: 6
+                                text: edgeBox.name
+                                color: cutter.glass.textMuted
                             }
-                            Keys.onReturnPressed: cutter.forceActiveFocus()
-                            Keys.onEnterPressed: cutter.forceActiveFocus()
+                            ToolButton {
+                                objectName: edgeBox.edge + "Back"
+                                height: parent.height
+                                padding: 8
+                                icon: "chevron_left"
+                                text: cutter.roomy ? cutter.strings.cut_one_frame : ""
+                                fontWeight: Font.Medium
+                                Accessible.name: edgeBox.name + ": " + cutter.strings.action_frame_previous
+                                onClicked: cutter.act(() => cutter.stepEdge(edgeBox.edge, -1))
+                            }
+                            Rectangle {
+                                width: (cutter.duration >= 3600 ? 98 : 80) * TextSize.scale
+                                height: parent.height
+                                radius: 9
+                                color: cutter.glass.control
+                                border.width: time.activeFocus ? 2 : 1
+                                border.color: time.activeFocus ? Theme.accent : cutter.glass.border
+                                TextInput {
+                                    id: time
+                                    objectName: edgeBox.edge + "Time"
+                                    readonly property string value: cutter.part ? Format.exact(cutter.part[edgeBox.edge], cutter.strings) : ""
+                                    anchors.fill: parent
+                                    horizontalAlignment: TextInput.AlignHCenter
+                                    verticalAlignment: TextInput.AlignVCenter
+                                    color: cutter.glass.text
+                                    selectionColor: Theme.accent
+                                    selectedTextColor: Theme.onAccent
+                                    selectByMouse: true
+                                    activeFocusOnTab: true
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Math.round(Theme.tokens.type.label * TextSize.scale)
+                                    font.weight: Font.DemiBold
+                                    font.features: {"tnum": 1}
+                                    Accessible.role: Accessible.EditableText
+                                    Accessible.name: edgeBox.name
+                                    property bool typed: false
+                                    onValueChanged: if (!activeFocus) text = value
+                                    Component.onCompleted: text = value
+                                    onTextEdited: typed = true
+                                    onActiveFocusChanged: {
+                                        if (activeFocus) { cutter.popup = ""; selectAll(); return }
+                                        const seconds = Format.seconds(text)
+                                        if (typed && seconds < 0) cutter.window.showToast(cutter.strings.cut_bad_time.arg(Format.exact(47.5, cutter.strings)), 4000)
+                                        else if (typed) { cutter.change(() => cutter.putEdge(edgeBox.edge, seconds)); cutter.touched = true; cutter.fit() }
+                                        typed = false
+                                        text = value
+                                        deselect()
+                                    }
+                                    Keys.onReturnPressed: cutter.forceActiveFocus()
+                                    Keys.onEnterPressed: cutter.forceActiveFocus()
+                                }
+                            }
+                            ToolButton {
+                                objectName: edgeBox.edge + "On"
+                                height: parent.height
+                                padding: 8
+                                icon: "chevron_right"
+                                iconAfter: true
+                                text: cutter.roomy ? cutter.strings.cut_one_frame : ""
+                                fontWeight: Font.Medium
+                                Accessible.name: edgeBox.name + ": " + cutter.strings.action_frame_next
+                                onClicked: cutter.act(() => cutter.stepEdge(edgeBox.edge, 1))
+                            }
+                        }
+                        EdgeTime { edge: "start"; name: cutter.strings.cut_start }
+                        EdgeTime { edge: "end"; name: cutter.strings.cut_end }
+                        Row {
+                            height: 38
+                            spacing: 4
+                            rightPadding: 10
+                            Label { anchors.verticalCenter: parent.verticalCenter; rightPadding: 6; text: cutter.strings.cut_zoom; color: cutter.glass.textMuted }
+                            ToolButton { objectName: "cutZoomOut"; icon: "remove"; padding: 9; opacity: cutter.zoomed ? 1 : 0.4; Accessible.name: cutter.strings.zoom_out; onClicked: cutter.act(() => cutter.zoom(2, (cutter.viewFrom + cutter.viewTo) / 2)) }
+                            ToolButton { objectName: "cutZoomIn"; icon: "add"; padding: 9; Accessible.name: cutter.strings.zoom_in; onClicked: cutter.act(() => cutter.zoom(0.5, Math.min(cutter.viewTo, Math.max(cutter.viewFrom, cutter.at)))) }
+                        }
+                        ToolButton { // one click: all the sounds, or none of them. Only what is seen here, not what is saved.
+                            objectName: "cutSounds"
+                            visible: cutter.ui.tracks.length > 0
+                            readonly property bool on: PlayerSettings.cut.waves
+                            icon: "graphic_eq"
+                            iconFilled: on
+                            text: on ? cutter.strings.cut_sounds_hide : cutter.strings.cut_sounds_show
+                            onClicked: cutter.act(() => PlayerSettings.setCut("waves", !on))
+                        }
+                        ToolButton {
+                            id: lanesButton
+                            objectName: "cutMore"
+                            visible: PlayerSettings.cut.waves && cutter.ui.tracks.length > 1
+                            icon: "expand_less"
+                            iconAfter: true
+                            text: cutter.strings.cut_lanes_pick
+                            onClicked: {
+                                const open = cutter.popup === "more"
+                                cutter.act(() => cutter.popup = open ? "" : "more")
+                            }
+                        }
+                        ToolButton {
+                            objectName: "cutClear"
+                            icon: "playlist_remove"
+                            text: cutter.strings.cut_clear
+                            opacity: cutter.parts.length > 0 ? 1 : 0.4
+                            onClicked: if (cutter.parts.length > 0) cutter.act(cutter.removeAll)
                         }
                     }
-                    ToolButton {
-                        objectName: edgeBox.edge + "On"
-                        visible: edgeBox.width >= 300 * TextSize.scale
-                        height: parent.height
-                        padding: 8
-                        icon: "chevron_right"
-                        iconAfter: true
-                        text: edgeBox.words ? cutter.strings.cut_one_frame : ""
-                        fontWeight: Font.Medium
-                        Accessible.name: edgeBox.name + ": " + cutter.strings.action_frame_next
-                        onClicked: cutter.act(() => cutter.stepEdge(edgeBox.edge, 1))
-                    }
-                }
-                Row {
-                    id: choiceRow
-                    visible: !cutter.tiny
-                    x: edgeBox.gap
-                    y: edgeBox.gap + edgeBox.rowHeight + 6
-                    width: parent.width - 2 * edgeBox.gap
-                    height: edgeBox.rowHeight
-                    spacing: 6
-                }
-            }
-            Item {
-                id: edges
-                readonly property real middle: (cutter.tight ? 52 : 76) * Math.max(1, TextSize.scale)
-                width: parent.width
-                height: startBox.height
-                Edge {
-                    id: startBox
-                    objectName: "cutStartBox"
-                    width: (parent.width - edges.middle) / 2
-                    edge: "start"
-                    ask: cutter.strings.cut_start_ask
-                    name: cutter.strings.cut_start
-                    EdgeChoice { objectName: "startBegin"; edge: "start"; text: cutter.strings.cut_to_begin; brief: cutter.strings.cut_to_begin_brief; icon: "first_page"; target: 0; why: cutter.strings.cut_why_begin }
-                    EdgeChoice { objectName: "startHere"; edge: "start"; text: cutter.strings.cut_to_line; fixed: false; target: cutter.at; why: cutter.strings.cut_why_start_line }
-                }
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 3
-                    IconButton {
-                        objectName: "cutPlay"
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: cutter.low ? 40 : 50
-                        height: width
-                        background: "#FFFFFF"
-                        hoverColor: "#E6E3DF"
-                        color: "#111111"
-                        icon: cutter.playing ? "pause" : "play_arrow"
-                        filled: true
-                        iconSize: 32
-                        tip: cutter.playing ? cutter.strings.pause : cutter.strings.cut_play
-                        onClicked: cutter.act(cutter.togglePlay)
-                    }
-                    Label { // how long the clip is: between its start and its end, as here
-                        objectName: "cutLength"
-                        visible: !!cutter.part && !cutter.tiny
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: cutter.part ? Format.length(cutter.part.end - cutter.part.start, cutter.strings) : ""
-                        color: cutter.glass.text
-                        textSize: Theme.tokens.type.small
-                        font.weight: Font.DemiBold
-                        font.features: {"tnum": 1}
-                    }
-                }
-                Edge {
-                    objectName: "cutEndBox"
-                    anchors.right: parent.right
-                    width: startBox.width
-                    edge: "end"
-                    ask: cutter.strings.cut_end_ask
-                    name: cutter.strings.cut_end
-                    EdgeChoice { objectName: "endHere"; edge: "end"; text: cutter.strings.cut_to_line; fixed: false; target: cutter.at; why: cutter.strings.cut_why_end_line }
-                    EdgeChoice { objectName: "endFinish"; edge: "end"; text: cutter.strings.cut_to_end; brief: cutter.strings.cut_to_end_brief; icon: "last_page"; target: cutter.duration; why: cutter.strings.cut_why_end }
                 }
             }
         }
@@ -1338,8 +1387,8 @@ Item {
     Menu {
         objectName: "cutMoreMenu"
         visible: cutter.popup === "more"
-        x: cutter.width - width - 16
-        y: dock.y + 10 - height - 4
+        x: Math.min(cutter.width - width - 16, Math.max(16, lanesButton.mapToItem(cutter, 0, 0).x + (cutter.popup === "more" ? 0 : 1)))
+        y: cutter.height - finePanel.height - 10 - height - 6
         Label { // which of them, when they are shown and there is a choice
             visible: laneList.visible
             leftPadding: 12
@@ -1354,7 +1403,7 @@ Item {
             objectName: "cutLanes"
             visible: PlayerSettings.cut.waves && cutter.ui.tracks.length > 1
             width: parent.width
-            height: visible ? Math.min(contentHeight, Math.max(42, Math.min(5 * 42, dock.y - 176))) : 0
+            height: visible ? Math.min(contentHeight, Math.max(42, Math.min(5 * 42, dock.y - 60))) : 0
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: cutter.ui.tracks
@@ -1368,13 +1417,6 @@ Item {
                 text: Format.trackName(modelData, cutter.strings) + (SilenceCheck.silent.includes(modelData.id) ? " · " + cutter.strings.cut_silent : "")
                 onClicked: cutter.lanes = on ? cutter.lanes.filter(id => id !== modelData.id) : cutter.lanes.concat([modelData.id]).slice(-4)
             }
-        }
-        MenuRow {
-            objectName: "cutClear"
-            icon: "playlist_remove"
-            text: cutter.strings.cut_clear
-            opacity: cutter.parts.length > 0 ? 1 : 0.4
-            onClicked: if (cutter.parts.length > 0) cutter.act(cutter.removeAll)
         }
     }
 

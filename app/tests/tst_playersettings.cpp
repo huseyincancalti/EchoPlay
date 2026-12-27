@@ -285,7 +285,7 @@ private slots:
         QCOMPARE(loaded.subtitleScale(), 1.3);
         QCOMPARE(loaded.subtitlePosition(), 85);
         QVERIFY(loaded.firstRunHintDone());
-        QCOMPARE(loaded.cut(), (QVariantMap{{"mixed", true}, {"join", false}, {"folder", "D:/Klipler"}, {"seconds", 120}, {"waves", false}}));
+        QCOMPARE(loaded.cut(), (QVariantMap{{"mixed", true}, {"join", false}, {"folder", "D:/Klipler"}, {"seconds", 120}, {"waves", false}, {"fine", false}}));
         QVERIFY(!loaded.clickPauses());
         QVERIFY(loaded.showRemaining());
         QVERIFY(loaded.alwaysOnTop());

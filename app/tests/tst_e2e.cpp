@@ -2227,7 +2227,27 @@ private slots:
         QTest::qWait(600);
         app.shot("cut-1-open");
 
-        // Exact times, typed; an impossible one changes nothing. A frame on.
+        // Two buttons are all a clip needs: the moment in the picture is its start, another one its end. It says what it did.
+        QVERIFY(!seen("startTime"));
+        app.mpv->command({"seek", 7, "absolute+exact"});
+        screen()->setProperty("at", 7.0);
+        QVERIFY(app.click("startHere"));
+        QTRY_COMPARE(part(0).value("start").toDouble(), 7.0);
+        QVERIFY(app.item("cutHint")->property("text").toString().contains("0:07"));
+        screen()->setProperty("at", 9.0);
+        QVERIFY(app.click("endHere"));
+        QTRY_COMPARE(part(0).value("end").toDouble(), 9.0);
+        // A start after the end moves the clip there instead of refusing.
+        screen()->setProperty("at", 12.0);
+        QVERIFY(app.click("startHere"));
+        QTRY_COMPARE(part(0).value("start").toDouble(), 12.0);
+        QCOMPARE(part(0).value("end").toDouble(), 14.0);
+        app.shot("cut-1-two-buttons");
+
+        // What few need is one click away, and that is remembered. Exact times, typed; an impossible one changes nothing.
+        QVERIFY(app.click("cutFine"));
+        QTRY_VERIFY(seen("startTime"));
+        QVERIFY(app.services.player.cut().value("fine").toBool());
         type("startTime", "0:04.5");
         type("endTime", "6,25");
         QTRY_COMPARE(part(0).value("start").toDouble(), 4.5);
@@ -2287,8 +2307,8 @@ private slots:
         app.key(Qt::Key_Z, Qt::ControlModifier);
         QTRY_COMPARE(part(0).value("end").toDouble(), 6.25);
 
-        // On the whole recording a clip is dragged as it is: later, but as long as it was. To the wall and not beyond.
-        const QPoint mark = center("cutMark-0");
+        // By its tag a clip is dragged as it is: later, but as long as it was. To the wall and not beyond.
+        const QPoint mark = center("cutGrip");
         QTest::mousePress(app.window, Qt::LeftButton, Qt::NoModifier, mark);
         QTest::mouseMove(app.window, mark + QPoint(50, 0));
         QTest::mouseMove(app.window, mark + QPoint(200, 0));
@@ -2495,6 +2515,7 @@ private slots:
             }
             QVERIFY2(plays, qPrintable(kind.file));
             const auto seen = [&](const char *name) { return Launch::searchVisible(app.window->contentItem(), name) != nullptr; };
+            app.services.player.setCut("fine", true);
             app.key(Qt::Key_E, Qt::ControlModifier);
             QTRY_VERIFY(seen("cutScreen"));
             QCOMPARE(seen("cutSounds"), kind.tracks > 0);
@@ -2551,6 +2572,7 @@ private slots:
         QVERIFY(app.mpv);
         QVERIFY2(app.playing(), "the clip did not start playing");
         app.services.player.setCut("waves", true);
+        app.services.player.setCut("fine", true);
         app.key(Qt::Key_E, Qt::ControlModifier);
         QTRY_VERIFY(app.item("cutScreen"));
         QTest::qWait(1500);
@@ -2589,7 +2611,7 @@ private slots:
         };
         measure("an edge dragged", [&] { drag("cutHandleEnd", 150); });
         measure("the view follows", [&] { QTest::qWait(350); app.key(Qt::Key_Z, Qt::ControlModifier); QTest::qWait(350); });
-        measure("over the whole recording", [&] { drag("cutMap", 700, 0.3); });
+        measure("over the whole recording", [&] { drag("cutStrip", 700, 0.3); });
         measure("playing", [&] { app.key(Qt::Key_Space); QTest::qWait(1200); app.key(Qt::Key_Space); });
         app.window->disconnect(app.window);
     }
@@ -2603,6 +2625,7 @@ private slots:
         QVERIFY(app.mpv);
         QVERIFY2(app.playing(), "the clip did not start playing");
         app.services.player.setCut("waves", true);
+        app.services.player.setCut("fine", true);
         app.key(Qt::Key_E, Qt::ControlModifier);
         QTRY_VERIFY(app.item("cutScreen"));
         const QList<QSize> sizes{QSize(1280, 720), QSize(1000, 600), QSize(760, 560), QSize(500, 480)};
@@ -2618,7 +2641,7 @@ private slots:
             QTRY_COMPARE(app.window->contentItem()->width(), size.width());
             QTest::qWait(400);
             app.shot(QString("cut-size-%1-%2").arg(language).arg(size.width()));
-            for (const char *name : {"cutBack", "cutRender", "cutAdd", "cutSounds", "cutUndo", "cutMore", "startTime", "startBegin", "startHere", "cutPlay", "endTime", "endHere", "endFinish"}) {
+            for (const char *name : {"cutBack", "cutRender", "cutAdd", "cutFine", "cutUndo", "startBegin", "startHere", "cutPlay", "endHere", "endFinish", "startTime"}) {
                 QQuickItem *item = Launch::searchVisible(app.window->contentItem(), name);
                 QVERIFY2(item, name);
                 const QRectF r = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
@@ -3459,6 +3482,11 @@ private slots:
                 app.key(Qt::Key_E, Qt::ControlModifier);
                 QTRY_VERIFY(app.item("cutScreen"));
                 look(at + "cut");
+                app.services.player.setCut("fine", true);
+                app.services.player.setCut("waves", true);
+                look(at + "cut-fine");
+                app.services.player.setCut("fine", false);
+                app.services.player.setCut("waves", false);
                 QVERIFY(app.click("cutAdd"));
                 look(at + "cut-add");
                 app.key(Qt::Key_Escape);

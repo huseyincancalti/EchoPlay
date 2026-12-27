@@ -26,6 +26,7 @@ const glyph = {
     expand_more: "\ue5cf",
     file_open: "\ueaf3",
     filter_none: "\ue3e0",
+    first_page: "\ue5dc",
     flag: "\uf0c6",
     folder: "\ue2c7",
     folder_open: "\ue2c8",

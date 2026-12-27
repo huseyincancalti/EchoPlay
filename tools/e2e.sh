@@ -6,7 +6,9 @@
 # one of the two take other paths through the startup sequence in Main.qml, and each must reach playback.
 # Muted, about 30 s. A window appears (briefly full screen); it needs no quiet screen: the synthetic input
 # goes to the test window only, not to the OS, and real wheel/key input that reaches the window is dropped.
-# Usage: bash tools/e2e.sh          Needs: bash tools/check.sh v2 (builds tst_e2e and EchoPlay).
+# On Windows it all runs on a desktop of its own (tools/hidden-desktop.py): nothing shows on the maintainer's screen. Not the
+# two cases that need the real taskbar and pointer; VISIBLE=1 runs in the open, as before.
+# Usage: [VISIBLE=1] bash tools/e2e.sh [case...]          Needs: bash tools/check.sh v2 (builds tst_e2e and EchoPlay).
 # Output: .out/e2e/result.txt; state files and mpv logs of the last run in .out/e2e/run/, edge clip logs in
 # .out/e2e/edge/
 # Exit: 0 = passed, 1 = a check failed, 3 = could not run
@@ -14,6 +16,7 @@ cd "$(dirname "$0")/.." || exit 3
 . .out/devenv.sh || exit 3
 [ -x .out/build-v2/tst_e2e.exe ] || { echo "tst_e2e not built: run bash tools/check.sh v2"; exit 3; }
 mkdir -p .out/e2e/edge
+hidden() { if [ -n "$VISIBLE" ]; then "$@"; else python tools/hidden-desktop.py --timeout "${E2E_TIMEOUT:-600}" "$@"; fi; }
 clip=.out/e2e/two-tracks-60s.mp4 # 60 s: resume keeps 15 s .. duration-20 s
 if [ ! -f "$clip" ]; then
   ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=60 -f lavfi -i sine=frequency=440 \
@@ -31,17 +34,19 @@ edge=.out/e2e/edge
 hdr=$edge/hdr10-1000nits.mp4
 [ -f $hdr ] || ffmpeg -v error -f lavfi -i testsrc2=size=1280x720:rate=30 -t 6 -vf "format=gbrpf32le,zscale=tin=709:pin=709:t=linear:p=709,zscale=tin=linear:pin=709:p=2020:t=smpte2084:npl=1000:m=2020_ncl:r=limited,format=yuv420p10le" -c:v libx265 -preset ultrafast -x265-params log-level=error -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc $hdr || { echo "ffmpeg could not make the HDR clip"; exit 3; }
 
+rm -f .out/e2e/result.txt # an old one must not pass for this run
 # Qt Test prints nothing to a redirected stdout here (Qt 6.10 MinGW): results go to a file.
-ECHOPLAY_E2E_CLIP="$(pwd)/$clip" ECHOPLAY_E2E_HDR="$(pwd)/$hdr" ECHOPLAY_E2E_DIR="$(pwd)/.out/e2e/run" .out/build-v2/tst_e2e.exe -o .out/e2e/result.txt,txt
+ECHOPLAY_E2E_CLIP="$(pwd)/$clip" ECHOPLAY_E2E_HDR="$(pwd)/$hdr" ECHOPLAY_E2E_DIR="$(pwd)/.out/e2e/run" hidden .out/build-v2/tst_e2e.exe "$@" -o .out/e2e/result.txt,txt
 code=$?
 grep -E "^(PASS|FAIL!|XFAIL|SKIP|QINFO)|^ +(Actual|Expected|Loc)|^Totals" .out/e2e/result.txt
 failed=0
 [ $code -eq 0 ] || failed=1
+[ $# -eq 0 ] || exit $failed # single cases: no edge clips
 
 for name in video-only.mp4 audio-only.m4a; do
   log="$(pwd)/$edge/$name.log"
   rm -f "$log"
-  timeout 60 .out/build-v2/EchoPlay.exe --bench 3 --log-file "$log" "$(pwd)/$edge/$name"
+  E2E_TIMEOUT=60 hidden .out/build-v2/EchoPlay.exe --bench 3 --log-file "$log" "$(pwd)/$edge/$name"
   played=$(grep -o '"playback-time":[0-9.]*' "$log" 2>/dev/null | cut -d: -f2)
   if awk -v t="${played:-0}" 'BEGIN { exit !(t > 2) }'; then
     echo "PASS   : $name played ${played:0:4} s of 3"

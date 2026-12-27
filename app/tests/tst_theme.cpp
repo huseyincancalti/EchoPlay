@@ -278,6 +278,8 @@ private:
             QCOMPARE(theme.textScale("bar"), 0.9);
             QCOMPARE(theme.textScale("menus"), 1.3);
             QCOMPARE(theme.textScale(""), 1.3);
+            theme.setTextSize("menus", 130); // the general size is no size of its own
+            QCOMPARE(theme.textSizes().value("menus").toInt(), 0);
             theme.setTextSize("nothing", 90);
             theme.setTextSize("all", 0); // the general one has nothing to follow
             QCOMPARE(theme.textScale(""), 0.85);

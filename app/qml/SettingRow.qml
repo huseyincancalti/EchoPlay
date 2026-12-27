@@ -10,6 +10,7 @@ Item {
     required property string tab
     required property string title
     property string description
+    property string finds: title + " " + description // what the search looks through
     property color descriptionColor: colors.textMuted
     // One of the finer settings under a tab's "Detailed settings": it shows once those are open, or when the search finds it.
     property bool detail: false
@@ -20,7 +21,7 @@ Item {
     readonly property var colors: Theme.colors
 
     objectName: "settingRow"
-    visible: settings.search ? (title + " " + description).toLowerCase().includes(settings.search) : tab === settings.tab && (!detail || settings.detailsOpen)
+    visible: settings.search ? finds.toLowerCase().includes(settings.search) : tab === settings.tab && (!detail || settings.detailsOpen)
     width: parent ? parent.width : 0
     height: 1 + 16 + (narrow ? words.height + 12 + holder.height : Math.max(words.height, holder.height)) + 16
 
@@ -28,12 +29,6 @@ Item {
         width: parent.width
         height: 1
         color: row.colors.hairline
-    }
-    Rectangle { // they hang on their heading
-        visible: row.inset > 0
-        width: 2
-        height: parent.height
-        color: row.colors.controlStrong
     }
     Column {
         id: words

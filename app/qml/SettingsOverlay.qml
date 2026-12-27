@@ -26,6 +26,14 @@ Item {
         ui.settingsOpen = false
         return true
     }
+    // Scrolls only as far as it takes to see a heading with what unfolded below it.
+    function reveal(heading, below) {
+        Qt.callLater(() => {
+            const top = heading.mapToItem(content, 0, 0).y
+            const bottom = below ? below.mapToItem(content, 0, below.height).y : top + rows.height
+            rows.contentY = Math.max(0, Math.min(rows.contentHeight - rows.height, Math.max(rows.contentY, Math.min(top - 8, bottom - rows.height))))
+        })
+    }
     function closeLayers() {
         listLayer.options = []
         pickerLayer.visible = false
@@ -65,7 +73,7 @@ Item {
         objectName: "settingsPanel"
         readonly property real areaTop: settings.ui.fullScreen ? 0 : 40
         backdrop: settings.ui.backdrop
-        width: Math.min(1000 * Math.max(1, TextSize.scale), settings.width - 32)
+        width: Math.min(1100, settings.width - 32) // the same at every text size: the buttons that change it must not wander off
         height: Math.min(600, settings.height - areaTop - 32)
         x: (settings.width - width) / 2
         y: areaTop + (settings.height - areaTop - height) / 2
@@ -83,7 +91,7 @@ Item {
         }
         Flickable {
             id: nav
-            width: settings.width < 700 ? 200 : 248 * Math.max(1, TextSize.scale)
+            width: settings.width < 700 ? 200 : 264
             height: parent.height
             contentHeight: navColumn.height
             clip: true
@@ -174,7 +182,10 @@ Item {
                         activeFocusOnTab: true
                         Accessible.role: Accessible.PageTab
                         Accessible.name: settings.strings["tab_" + modelData.id]
-                        Keys.onReturnPressed: choose()
+                        Keys.onReturnPressed: {
+                            choose()
+                            Qt.callLater(() => content.nextItemInFocusChain(true).forceActiveFocus()) // on to its first setting, not through the other tabs
+                        }
                         function choose() {
                             searchInput.text = ""
                             settings.tab = modelData.id
@@ -298,7 +309,7 @@ Item {
         onWheel: wheel => wheel.accepted = true
         Rectangle {
             id: listBox
-            readonly property real maxHeight: Math.min(settings.height - 16, 320)
+            readonly property real maxHeight: Math.min(settings.height - 16, 380) // ten rows: every text size
             height: Math.min(maxHeight, listColumn.height + 8)
             radius: 10
             color: settings.colors.surface

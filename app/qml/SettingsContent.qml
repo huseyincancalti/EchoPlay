@@ -38,48 +38,63 @@ Column {
     Connections {
         target: content.overlay
         function onTabChanged() { content.keyMessageRow = "" }
-        function onSearchChanged() { content.keyMessageRow = "" }
+        function onSearchChanged() {
+            content.keyMessageRow = ""
+            const search = content.overlay.search // a part looked for by its name is the chosen one
+            const found = search ? ["bar", "menus", "playlist", "notices", "cut", "settings"].filter(part => content.strings["textsize_" + part].toLowerCase().includes(search)) : []
+            if (found.length === 1) textSizeParts.part = found[0]
+        }
     }
 
     component Row_: SettingRow { settings: content.overlay }
     component Details: Item { // unfolds a tab's finer settings, below it
         id: details
         property string tab
+        property string title: content.strings.details_title
         property string note
+        property string words // what the search finds it by, besides these
+        property Item follows: null // what unfolds, when it is one item
+        readonly property string search: content.overlay.search
+        readonly property bool unfolded: search ? visible : content.overlay.detailsOpen
         objectName: "details-" + tab
-        visible: content.overlay.tab === tab && !content.overlay.search
+        visible: search ? words !== "" && (title + " " + note + " " + words).toLowerCase().includes(search) : content.overlay.tab === tab
         width: parent ? parent.width : 0
         height: Math.max(64, detailWords.height + 28)
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
-        Accessible.name: content.strings.details_title
+        Accessible.name: title
         Accessible.description: note
+        Accessible.checkable: true
+        Accessible.checked: unfolded
         Keys.onReturnPressed: toggle()
-        function toggle() { content.overlay.detailsOpen = !content.overlay.detailsOpen }
+        Keys.onSpacePressed: toggle()
+        function toggle() {
+            content.overlay.detailsOpen = !content.overlay.detailsOpen
+            if (content.overlay.detailsOpen) content.overlay.reveal(details, follows) // what unfolds must be seen to unfold
+        }
         Rectangle { width: parent.width; height: 1; color: content.colors.hairline }
         Rectangle {
             anchors.fill: parent
             anchors.topMargin: 7
             anchors.bottomMargin: 6
-            anchors.leftMargin: -10
-            anchors.rightMargin: -10
             radius: 12
-            color: content.colors.control
-            opacity: detailsMouse.containsMouse || content.overlay.detailsOpen ? 1 : 0
+            color: detailsMouse.containsMouse ? content.colors.controlStrong : content.colors.control
         }
         FocusRing { target: details; targetRadius: 12 }
         Column {
             id: detailWords
+            x: 14
             anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - 48
+            width: parent.width - 66
             spacing: 3
-            Label { width: parent.width; text: content.strings.details_title; color: content.colors.text; textSize: Theme.tokens.type.label; font.weight: Font.Bold }
+            Label { width: parent.width; text: details.title; color: content.colors.text; textSize: Theme.tokens.type.label; font.weight: Font.Bold }
             Label { width: parent.width; wrapMode: Text.WordWrap; text: details.note; color: content.colors.textMuted; textSize: Theme.tokens.type.small }
         }
         Icon {
             anchors.right: parent.right
+            anchors.rightMargin: 14
             anchors.verticalCenter: parent.verticalCenter
-            name: content.overlay.detailsOpen ? "expand_less" : "expand_more"
+            name: details.unfolded ? "expand_less" : "expand_more"
             size: 24
             color: content.colors.text
         }
@@ -351,6 +366,56 @@ Column {
     }
 
     // Appearance
+    // First, so that nothing above it grows and the button stays under the pointer.
+    Row_ {
+        id: textSizeRow
+        // Parts with a size of their own do not follow: said here, or "everything bigger" looks broken.
+        readonly property var others: ["bar", "menus", "playlist", "notices", "cut", "settings"].filter(part => Theme.textSizes[part])
+        tab: "appearance"
+        title: content.strings.textsize_title
+        finds: title + " " + content.strings.textsize_desc // not the changing description: the row would come and go while searching
+        description: others.length === 0 ? content.strings.textsize_desc
+                     : content.strings.textsize_except.arg(others.map(part => content.strings["textsize_" + part] + " " + Theme.textSizes[part] + "%").join(", "))
+        Grid {
+            columns: content.width < 360 * TextSize.scale ? 1 : 2
+            spacing: 10
+            TextButton {
+                objectName: "textSizeSame"
+                visible: textSizeRow.others.length > 0
+                implicitHeight: 40
+                textColor: content.colors.text
+                controlColor: content.colors.control
+                text: content.strings.textsize_all_same
+                Keys.onSpacePressed: clicked()
+                onClicked: {
+                    if (activeFocus) allStep.takeFocus()
+                    textSizeRow.others.forEach(part => Theme.setTextSize(part, 0))
+                }
+            }
+            SizeStep {
+                id: allStep
+                objectName: "textSizeAll"
+                settings: content.overlay
+                percent: Theme.textSizes.all
+                onMoved: percent => Theme.setTextSize("all", percent)
+            }
+        }
+    }
+    Details {
+        id: textSizeDetails
+        follows: textSizeBlock
+        tab: "appearance"
+        title: content.strings.textsize_parts_title
+        note: content.strings.textsize_parts_desc
+        words: ["bar", "menus", "playlist", "notices", "cut", "settings"].map(part => content.strings["textsize_" + part]).join(" ") + " " + content.strings.textsize_title
+    }
+    Item {
+        id: textSizeBlock
+        visible: textSizeDetails.visible && textSizeDetails.unfolded
+        width: parent.width
+        height: textSizeParts.height + 28
+        TextSizeParts { id: textSizeParts; settings: content.overlay; objectName: "textSizeParts"; y: 10; width: parent.width }
+    }
     Row_ {
         tab: "appearance"
         title: content.strings.theme_title
@@ -503,78 +568,12 @@ Column {
     }
     Row_ {
         tab: "appearance"
-        title: content.strings.textsize_title
-        description: content.strings.textsize_desc
-        Levels {
-            objectName: "textSize-all"
-            from: Theme.textSizeMin
-            to: Theme.textSizeMax
-            stepSize: 5
-            name: content.strings.textsize_title
-            value: Theme.textSizes.all
-            label: value + "%"
-            onMoved: value => Theme.setTextSize("all", Math.round(value))
-        }
-    }
-    Row_ {
-        tab: "appearance"
         title: content.strings.themefile_title
         description: content.strings.themefile_desc
         Button_ {
             icon: "open_in_new"
             text: content.strings.themefile_open
             onClicked: Theme.openThemeFile()
-        }
-    }
-
-    Details { tab: "appearance"; note: content.strings.details_appearance }
-    Repeater {
-        model: ["bar", "menus", "playlist", "cut", "settings", "notices"]
-        Row_ {
-            id: sizeRow
-            required property string modelData
-            readonly property int own: Theme.textSizes[modelData] // 0: as the general one
-            detail: true
-            tab: "appearance"
-            title: content.strings["textsize_" + modelData]
-            description: own ? content.strings.textsize_own : content.strings.textsize_same
-            Row {
-                spacing: 14
-                Label { // how big that is, as the part itself is behind this panel
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 34
-                    horizontalAlignment: Text.AlignRight
-                    text: "Aa"
-                    color: content.colors.text
-                    font.pixelSize: Math.round(Theme.tokens.type.title * (sizeRow.own || Theme.textSizes.all) / 100)
-                    font.weight: Font.DemiBold
-                }
-                Levels {
-                    objectName: "textSize-" + sizeRow.modelData
-                    spacing: 14
-                    from: Theme.textSizeMin
-                    to: Theme.textSizeMax
-                    stepSize: 5
-                    name: sizeRow.title
-                    value: sizeRow.own || Theme.textSizes.all
-                    label: value + "%"
-                    onMoved: value => Theme.setTextSize(sizeRow.modelData, Math.round(value))
-                }
-                IconButton {
-                    objectName: "textSizeReset-" + sizeRow.modelData
-                    anchors.verticalCenter: parent.verticalCenter
-                    implicitWidth: 32
-                    implicitHeight: 32
-                    opacity: sizeRow.own ? 1 : 0
-                    enabled: sizeRow.own > 0
-                    icon: "restart_alt"
-                    iconSize: 20
-                    color: content.colors.text
-                    hoverColor: content.colors.control
-                    tip: content.strings.textsize_reset
-                    onClicked: Theme.setTextSize(sizeRow.modelData, 0)
-                }
-            }
         }
     }
 

@@ -224,6 +224,7 @@ QVariantMap Theme::textSizes() const { return m_state->textSizes(); }
 void Theme::setTextSize(const QString &part, int percent)
 {
     percent = percent == 0 && part != "all" ? 0 : qBound(TextSizeMin, percent, TextSizeMax);
+    if (part != "all" && percent == textSizes().value("all").toInt()) percent = 0; // the general size is no size of its own
     if (m_state->setTextSize(part, percent)) emit textSizesChanged();
 }
 

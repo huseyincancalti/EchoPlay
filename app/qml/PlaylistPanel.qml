@@ -45,6 +45,7 @@ GlassPanel {
         onTriggered: panel.askVisibleRows()
     }
     Column {
+        id: heading
         x: 16
         y: 14
         width: parent.width - 32 - 44
@@ -81,7 +82,7 @@ GlassPanel {
     ListView {
         id: list
         x: 10
-        y: 60
+        y: Math.max(60, heading.y + heading.height + 6) // bigger text needs more
         width: parent.width - 20
         height: parent.height - y - 10
         clip: true

@@ -3477,12 +3477,15 @@ private slots:
                         QTRY_VERIFY(app.item("settingsRows")->property("contentY").toDouble() > 50);
                     }
                     if (QByteArray(tab) != "appearance" && QByteArray(tab) != "playback") continue;
-                    QVERIFY(!app.item("textSize-bar") || !Launch::searchVisible(app.window->contentItem(), "textSize-bar"));
                     const QByteArray details = "details-" + QByteArray(tab);
-                    QMetaObject::invokeMethod(app.item(details.constData()), "toggle");
-                    QTest::qWait(100);
-                    app.item("settingsRows")->setProperty("contentY", std::max(0.0, app.item("settingsRows")->property("contentHeight").toDouble() - app.item("settingsRows")->height()));
+                    QVERIFY(!Launch::searchVisible(app.window->contentItem(), "textSizeParts"));
+                    QMetaObject::invokeMethod(app.item(details.constData()), "toggle"); // and scrolls there by itself
                     look(at + tab + "-details");
+                    if (QByteArray(tab) != "appearance") continue;
+                    for (const char *part : {"menus", "playlist", "notices", "cut", "settings"}) {
+                        app.item("textSizeParts")->setProperty("part", part);
+                        look(at + "part-" + part);
+                    }
                 }
                 app.key(Qt::Key_Escape);
                 app.key(Qt::Key_E, Qt::ControlModifier);
@@ -3517,6 +3520,68 @@ private slots:
         QCOMPARE(pixels("timeText"), 18);
         theme.setTextSize("bar", 0);
         QCOMPARE(pixels("timeText"), 15);
+
+        // As a person does it: point at a part in the picture, make it bigger. The general row then says who does not follow, and
+        // brings them back. Coming back to the general size by hand is following it again.
+        app.window->resize(1280, 720);
+        QTRY_COMPARE(app.window->contentItem()->width(), 1280);
+        theme.setTextSize("all", 100);
+        QVERIFY(QMetaObject::invokeMethod(app.item("controlBar")->parentItem(), "openSettings"));
+        QTRY_VERIFY(app.item("settingsRows"));
+        QTRY_VERIFY(Launch::searchVisible(app.window->contentItem(), "settingsTab-appearance"));
+        QVERIFY(app.click("settingsTab-appearance"));
+        QVERIFY(!Launch::searchVisible(app.window->contentItem(), "textSizeSame"));
+        QVERIFY(app.click("details-appearance"));
+        QTRY_VERIFY(Launch::searchVisible(app.window->contentItem(), "textSizePicture"));
+        QTest::qWait(200);
+        QQuickItem *picture = app.item("textSizePicture");
+        QTest::mouseClick(app.window, Qt::LeftButton, Qt::NoModifier, picture->mapToScene(QPointF(picture->width() * 0.8, 70)).toPoint());
+        QTRY_COMPARE(app.item("textSizeParts")->property("part").toString(), QString("playlist"));
+        QVERIFY(!Launch::searchVisible(app.window->contentItem(), "textSizeFollow"));
+        QVERIFY(app.click("textSizeOwnMore"));
+        QVERIFY(app.click("textSizeOwnMore"));
+        QCOMPARE(theme.textSizes().value("playlist").toInt(), 110);
+        QCOMPARE(theme.textSizes().value("bar").toInt(), 0);
+        app.shot("sizes-chosen");
+        QVERIFY(app.click("textSizeOwnLess"));
+        QVERIFY(app.click("textSizeOwnLess"));
+        QCOMPARE(theme.textSizes().value("playlist").toInt(), 0);
+        QVERIFY(app.click("textSizeOwnMore"));
+        QVERIFY(app.click("textSizeFollow"));
+        QCOMPARE(theme.textSizes().value("playlist").toInt(), 0);
+        QVERIFY(app.click("textSizeOwnMore"));
+        QTRY_VERIFY(Launch::searchVisible(app.window->contentItem(), "textSizeSame"));
+        QVERIFY(app.click("textSizeSame"));
+        QCOMPARE(theme.textSizes().value("playlist").toInt(), 0);
+        // The general size again and again at one spot: the button stays under the pointer while the window grows.
+        QTest::qWait(300);
+        QQuickItem *more = app.item("textSizeAllMore");
+        const QPoint spot = more->mapToScene(QPointF(more->width() / 2, more->height() / 2)).toPoint();
+        for (int i = 0; i < 6; ++i) {
+            QTest::mouseClick(app.window, Qt::LeftButton, Qt::NoModifier, spot);
+            QTest::qWait(80);
+        }
+        QCOMPARE(theme.textSizes().value("all").toInt(), 130);
+        theme.setTextSize("all", 100);
+        // Held down, it goes on.
+        QTest::qWait(300);
+        QTest::mousePress(app.window, Qt::LeftButton, Qt::NoModifier, spot);
+        QTRY_VERIFY(theme.textSizes().value("all").toInt() >= 120);
+        QTest::mouseRelease(app.window, Qt::LeftButton, Qt::NoModifier, spot);
+        theme.setTextSize("all", 100);
+        // A click on the percent: any of them at once.
+        QVERIFY(app.click("textSizeAllPick"));
+        QTRY_VERIFY(Launch::searchVisible(app.window->contentItem(), "option-120"));
+        app.shot("sizes-pick");
+        QVERIFY(app.click("option-120"));
+        QTRY_COMPARE(theme.textSizes().value("all").toInt(), 120);
+        theme.setTextSize("all", 100);
+        // Looked for by its name, a part is the chosen one.
+        QVERIFY(app.click("settingsSearch"));
+        for (const char c : {'l', 'i', 's', 't', 'e'}) QTest::keyClick(app.window, c);
+        QTRY_VERIFY(Launch::searchVisible(app.window->contentItem(), "textSizeParts"));
+        QCOMPARE(app.item("textSizeParts")->property("part").toString(), QString("playlist"));
+        app.shot("sizes-search");
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
     }
 

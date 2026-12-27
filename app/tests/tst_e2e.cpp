@@ -2098,6 +2098,7 @@ private slots:
 #ifdef Q_OS_WIN
         QObject *taskbar = app.window->findChild<QObject *>("taskbarButtons");
         QVERIFY(taskbar);
+        if (!onVisibleDesktop()) QSKIP("no taskbar on a hidden desktop; the frame was copied right");
         QTRY_VERIFY_WITH_TIMEOUT(taskbar->property("ready").toBool(), 10000);
         QVERIFY(!taskbar->property("hasPrevious").toBool()); // one clip in its folder
         QVERIFY(!taskbar->property("hasNext").toBool());

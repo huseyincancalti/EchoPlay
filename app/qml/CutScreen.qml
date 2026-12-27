@@ -876,6 +876,44 @@ Item {
                         }
                     }
                 }
+                Repeater { // the times along it, at round steps
+                    id: ticks
+                    readonly property real seen: cutter.viewTo - cutter.viewFrom
+                    readonly property real step: [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200].find(t => t * strip.perSecond >= 84 * TextSize.scale) || 14400
+                    readonly property int first: Math.ceil(cutter.viewFrom / step - 0.001)
+                    model: cutter.viewTo > cutter.viewFrom ? Math.max(0, Math.floor(cutter.viewTo / step + 0.001) - first + 1) : 0
+                    Label {
+                        required property int index
+                        readonly property real at: (ticks.first + index) * ticks.step
+                        x: Math.min(strip.width - width, Math.max(0, (at - cutter.viewFrom) * strip.perSecond - width / 2))
+                        y: strip.height + 7
+                        // Not under the clip's tag.
+                        visible: !grip.visible || x + width < grip.x - 4 || x > grip.x + grip.width + 4
+                        text: Format.time(at)
+                        color: cutter.glass.textMuted
+                        textSize: Theme.tokens.type.caption
+                        font.features: {"tnum": 1}
+                    }
+                }
+                Rectangle { // the time under the pointer
+                    objectName: "cutPointed"
+                    readonly property real pointed: stripMouse.timeAt(stripMouse.mouseX)
+                    visible: stripMouse.containsMouse && !stripMouse.pressed && stripMouse.near(stripMouse.mouseX) === "" && pointed >= cutter.viewFrom && pointed <= cutter.viewTo
+                    x: stripMouse.inStrip(stripMouse.mouseX) - 0.5
+                    y: 0
+                    width: 1
+                    height: strip.height
+                    color: "#B3FFFFFF"
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: 4
+                        width: pointedText.width + 12
+                        height: 18
+                        radius: 6
+                        color: "#CC000000"
+                        Label { id: pointedText; anchors.centerIn: parent; text: Format.time(parent.parent.pointed); color: "#FFFFFF"; textSize: Theme.tokens.type.caption; font.weight: Font.DemiBold; font.features: {"tnum": 1} }
+                    }
+                }
                 Rectangle { // what the choice under the pointer would make of it
                     objectName: "cutGhost"
                     readonly property real from: cutter.ghost ? Math.max(0, (cutter.ghost.start - cutter.viewFrom) * strip.perSecond) : 0
@@ -1020,6 +1058,7 @@ Item {
                 property string text
                 property string icon
                 property string why
+                property string key       // said only to those who have "Fine tuning" open
                 property real target      // seconds
                 property bool main: false // "here": the two that every clip needs
                 readonly property bool there: !!cutter.part && !main && Math.abs(cutter.part[edge] - target) < cutter.frame / 2
@@ -1082,7 +1121,7 @@ Item {
                     hoverEnabled: true
                     onClicked: cutter.act(() => cutter.edgeTo(action.edge, action.target))
                     onContainsMouseChanged: {
-                        if (containsMouse && cutter.part) cutter.ghost = Object.assign(cutter.placed(action.edge, action.target), {why: action.why})
+                        if (containsMouse && cutter.part) cutter.ghost = Object.assign(cutter.placed(action.edge, action.target), {why: action.why + (cutter.fineOpen ? " (" + action.key + ")" : "")})
                         else cutter.ghost = null
                     }
                 }
@@ -1099,8 +1138,8 @@ Item {
                 width: parent.width
                 height: cutter.low ? 46 : 58
                 spacing: cutter.tight ? 6 : 10
-                Act { objectName: "startBegin"; width: actions.small; edge: "start"; text: cutter.strings.cut_act_begin; icon: "first_page"; target: 0; why: cutter.strings.cut_why_begin }
-                Act { objectName: "startHere"; main: true; width: actions.big; edge: "start"; text: cutter.strings.cut_act_start; icon: "start"; target: cutter.at; why: cutter.strings.cut_why_start_line }
+                Act { objectName: "startBegin"; width: actions.small; edge: "start"; text: cutter.strings.cut_act_begin; icon: "first_page"; target: 0; why: cutter.strings.cut_why_begin; key: "Shift+I" }
+                Act { objectName: "startHere"; main: true; width: actions.big; edge: "start"; text: cutter.strings.cut_act_start; icon: "start"; target: cutter.at; why: cutter.strings.cut_why_start_line; key: "I" }
                 IconButton {
                     objectName: "cutPlay"
                     anchors.verticalCenter: parent.verticalCenter
@@ -1115,8 +1154,8 @@ Item {
                     tip: cutter.playing ? cutter.strings.pause : cutter.strings.cut_play
                     onClicked: cutter.act(cutter.togglePlay)
                 }
-                Act { objectName: "endHere"; main: true; width: actions.big; edge: "end"; text: cutter.strings.cut_act_end; icon: "keyboard_tab"; target: cutter.at; why: cutter.strings.cut_why_end_line }
-                Act { objectName: "endFinish"; width: actions.small; edge: "end"; text: cutter.strings.cut_act_finish; icon: "last_page"; target: cutter.duration; why: cutter.strings.cut_why_end }
+                Act { objectName: "endHere"; main: true; width: actions.big; edge: "end"; text: cutter.strings.cut_act_end; icon: "keyboard_tab"; target: cutter.at; why: cutter.strings.cut_why_end_line; key: "O" }
+                Act { objectName: "endFinish"; width: actions.small; edge: "end"; text: cutter.strings.cut_act_finish; icon: "last_page"; target: cutter.duration; why: cutter.strings.cut_why_end; key: "Shift+O" }
             }
 
             Item { visible: finePanel.visible; width: 1; height: 10 }

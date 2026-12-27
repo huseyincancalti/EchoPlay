@@ -44,7 +44,7 @@ Item {
     property real at: 0          // the playhead
     property bool playing: false // from the line: inside the clip up to its end, outside it on and on
     property bool outside: false // it started outside
-    property var ghost: null     // {start, end, why}: what the choice under the pointer would do
+    property var ghost: null     // {start, end, why, by}: what the choice under the pointer (by) would do
     property string said: ""     // what the last button did, for a moment
     Timer { id: saidFor; interval: 4000; onTriggered: cutter.said = "" }
     property bool moving: false  // the whole clip is being dragged
@@ -966,8 +966,8 @@ Item {
                         preventStealing: true
                         cursorShape: cutter.moving ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                         onContainsMouseChanged: {
-                            if (containsMouse && !pressed && cutter.part) cutter.ghost = {start: cutter.part.start, end: cutter.part.start, why: cutter.strings.cut_grip}
-                            else cutter.ghost = null
+                            if (containsMouse && !pressed && cutter.part) cutter.ghost = {start: cutter.part.start, end: cutter.part.start, why: cutter.strings.cut_grip, by: this}
+                            else if (cutter.ghost && cutter.ghost.by === this) cutter.ghost = null
                         }
                         onPressed: mouse => {
                             cutter.act(() => {})
@@ -1121,8 +1121,8 @@ Item {
                     hoverEnabled: true
                     onClicked: cutter.act(() => cutter.edgeTo(action.edge, action.target))
                     onContainsMouseChanged: {
-                        if (containsMouse && cutter.part) cutter.ghost = Object.assign(cutter.placed(action.edge, action.target), {why: action.why + (cutter.fineOpen ? " (" + action.key + ")" : "")})
-                        else cutter.ghost = null
+                        if (containsMouse && cutter.part) cutter.ghost = Object.assign(cutter.placed(action.edge, action.target), {why: action.why + (cutter.fineOpen ? " (" + action.key + ")" : ""), by: this})
+                        else if (cutter.ghost && cutter.ghost.by === this) cutter.ghost = null
                     }
                 }
             }
@@ -1380,7 +1380,10 @@ Item {
             readonly property real start: Math.min(Math.max(0, from), Math.max(0, cutter.duration - 0.2))
             readonly property real end: Math.min(cutter.duration, Math.max(to, start + 0.2))
             note: Format.time(start) + " – " + Format.time(end)
-            onPointedChanged: cutter.ghost = pointed ? {start: start, end: end, why: cutter.strings.cut_add_ghost} : null
+            onPointedChanged: {
+                if (pointed) cutter.ghost = {start: start, end: end, why: cutter.strings.cut_add_ghost, by: this}
+                else if (cutter.ghost && cutter.ghost.by === this) cutter.ghost = null // not the next one's
+            }
             onClicked: cutter.act(() => cutter.add(from, to))
         }
         AddRow { objectName: "cutAddFirst"; icon: "first_page"; text: cutter.strings.cut_add_first.arg(addMenu.seconds); from: 0; to: addMenu.seconds }

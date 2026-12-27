@@ -2277,7 +2277,11 @@ private slots:
 
         // Everything about an edge stands together. Pointing at a choice shows what it would do and changes nothing.
         const double length = app.number("duration");
-        QTest::mouseMove(app.window, center("endFinish"));
+        for (const char *choice : {"startBegin", "startHere", "endHere", "endFinish", "endHere", "endFinish"}) { // from one to the next, either way
+            QTest::mouseMove(app.window, center(choice));
+            QTest::qWait(50);
+            if (QByteArray(choice) != "endHere") QVERIFY2(seen("cutGhost"), choice); // that one ends where it begins: nothing to draw
+        }
         QTRY_VERIFY(seen("cutGhost"));
         QCOMPARE(part(0).value("end").toDouble(), 6.25);
         QTest::qWait(300);

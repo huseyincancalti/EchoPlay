@@ -4,9 +4,12 @@ import EchoPlay
 // Settings over the video, which keeps playing: categories and search on the left, the rows on the right.
 Item {
     id: settings
+    TextSize.part: "settings"
 
     required property var ui
     property string tab: "audio"
+    property bool detailsOpen: false // this tab's finer settings: folded away until asked for
+    onTabChanged: detailsOpen = false
     readonly property string search: searchInput.text.trim().toLowerCase()
     readonly property var colors: Theme.colors
     readonly property var strings: I18n.strings
@@ -62,7 +65,7 @@ Item {
         objectName: "settingsPanel"
         readonly property real areaTop: settings.ui.fullScreen ? 0 : 40
         backdrop: settings.ui.backdrop
-        width: Math.min(1000, settings.width - 32)
+        width: Math.min(1000 * Math.max(1, TextSize.scale), settings.width - 32)
         height: Math.min(600, settings.height - areaTop - 32)
         x: (settings.width - width) / 2
         y: areaTop + (settings.height - areaTop - height) / 2
@@ -80,7 +83,7 @@ Item {
         }
         Flickable {
             id: nav
-            width: 248
+            width: settings.width < 700 ? 200 : 248 * Math.max(1, TextSize.scale)
             height: parent.height
             contentHeight: navColumn.height
             clip: true
@@ -116,7 +119,7 @@ Item {
                         y: 8
                         text: settings.strings.settings
                         color: settings.colors.text
-                        font.pixelSize: Theme.tokens.type.title
+                        textSize: Theme.tokens.type.title
                         font.weight: Font.Bold
                     }
                 }
@@ -146,7 +149,7 @@ Item {
                         selectByMouse: true
                         clip: true
                         font.family: Theme.fontFamily
-                        font.pixelSize: Theme.tokens.type.body
+                        font.pixelSize: Math.round(Theme.tokens.type.body * TextSize.scale)
                         activeFocusOnTab: true
                         Accessible.role: Accessible.EditableText
                         Accessible.name: settings.strings.search_settings
@@ -214,7 +217,7 @@ Item {
                     x: 12
                     text: settings.strings.esc_closes
                     color: settings.colors.textMuted
-                    font.pixelSize: Theme.tokens.type.caption
+                    textSize: Theme.tokens.type.caption
                 }
             }
         }
@@ -235,7 +238,7 @@ Item {
                 width: parent.width - 56
                 text: settings.search ? settings.strings.search_results.arg(searchInput.text.trim()) : settings.strings["tab_" + settings.tab]
                 color: settings.colors.text
-                font.pixelSize: Theme.tokens.type.heading
+                textSize: Theme.tokens.type.heading
                 font.weight: Font.Bold
             }
             IconButton {
@@ -268,6 +271,7 @@ Item {
                     overlay: settings
                     ui: settings.ui
                 }
+                function page(down) { contentY = Math.min(Math.max(0, contentHeight - height), Math.max(0, contentY + (down ? 0.85 : -0.85) * height)) }
                 Label {
                     visible: settings.search && content.height === 0
                     width: rows.width
@@ -276,6 +280,9 @@ Item {
                     color: settings.colors.textMuted
                 }
             }
+            ScrollMark { objectName: "settingsScroll"; list: rows; color: settings.colors.text }
+            Shortcut { context: Qt.ApplicationShortcut; sequence: "PgDown"; onActivated: rows.page(true) } // the chapters' keys rest meanwhile (Main.qml)
+            Shortcut { context: Qt.ApplicationShortcut; sequence: "PgUp"; onActivated: rows.page(false) }
         }
     }
 

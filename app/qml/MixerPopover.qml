@@ -6,6 +6,7 @@ import "Format.js" as Format
 // tracks fit as well as two.
 Popover {
     id: mixer
+    TextSize.part: "menus"
 
     required property var ui
     readonly property var glass: Theme.tokens.glass
@@ -14,7 +15,7 @@ Popover {
 
     objectName: "mixerPopover"
     backdrop: ui.backdrop
-    width: 440
+    width: Math.round(440 * TextSize.scale)
     implicitHeight: Math.min(maxHeight, header.height + rows.contentHeight + footer.height)
 
     Item {
@@ -26,7 +27,7 @@ Popover {
             y: 16
             text: mixer.strings.audio_tracks
             color: mixer.glass.text
-            font.pixelSize: 16
+            textSize: 16
             font.weight: Font.Bold
         }
         Label {
@@ -35,7 +36,7 @@ Popover {
             y: 18
             text: mixer.strings.tracks_in_clip.arg(mixer.ui.tracks.length)
             color: mixer.glass.textMuted
-            font.pixelSize: Theme.tokens.type.small
+            textSize: Theme.tokens.type.small
         }
     }
     Flickable {
@@ -124,7 +125,7 @@ Popover {
                         width: parent.width
                         text: row.name
                         color: mixer.glass.text
-                        font.pixelSize: Theme.tokens.type.label
+                        textSize: Theme.tokens.type.label
                         font.weight: Font.Bold
                     }
                     Label {
@@ -134,7 +135,7 @@ Popover {
                               ? mixer.strings.track_n.arg(row.track.id) + " · " + row.track.lang + " · Ctrl+" + row.track.id
                               : mixer.strings.track_sub.arg(row.track.id)
                         color: mixer.glass.textMuted
-                        font.pixelSize: Theme.tokens.type.caption
+                        textSize: Theme.tokens.type.caption
                     }
                 }
                 Segmented {
@@ -172,7 +173,7 @@ Popover {
                         anchors.verticalCenter: parent.verticalCenter
                         text: mixer.strings.track_silent.arg(row.name)
                         color: mixer.glass.warning
-                        font.pixelSize: Theme.tokens.type.small
+                        textSize: Theme.tokens.type.small
                         font.weight: Font.DemiBold
                     }
                 }
@@ -213,7 +214,7 @@ Popover {
                 Label {
                     id: gainLabel
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 46
+                    width: 46 * TextSize.scale
                     horizontalAlignment: Text.AlignRight
                     text: Math.round(row.shownGain * 100) + "%"
                     color: mixer.glass.text

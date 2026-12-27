@@ -800,7 +800,7 @@ private slots:
         app.window->resize(1280, 720);
 
         // The next clip plays: the end had paused the last one, not the user.
-        QTRY_COMPARE(app.window->width(), 1280);
+        QTRY_VERIFY(app.window->width() == 1280 || app.window->screen()->size().width() < 1280); // CI's screen is 1024 wide
         QVERIFY(app.click("endNext"));
         QTRY_COMPARE(app.window->title(), QString("b.mp4"));
         QVERIFY(fromStart());
@@ -2322,6 +2322,20 @@ private slots:
         QVERIFY(app.click("cutRemovedUndo"));
         QTRY_COMPARE(count(), 2);
 
+        // One before both: the numbers go by the place in the recording, and so do the names nobody chose.
+        const auto name = [&](int i) { return part(i).value("name").toString(); };
+        const QString pattern = app.services.i18n.strings().value("cut_clip_name").toString().arg("clip");
+        QVERIFY(app.click("cutAdd"));
+        QTRY_VERIFY(seen("cutAddFirst"));
+        QVERIFY(app.click("cutAddFirst"));
+        QTRY_COMPARE(count(), 3);
+        QCOMPARE(part(0).value("start").toDouble(), 0.0);
+        for (int i = 0; i < 3; ++i) QCOMPARE(name(i), pattern.arg(i + 1));
+        QCOMPARE(app.item("cutHint")->property("text").toString(), app.services.i18n.strings().value("cut_hint_order").toString());
+        QVERIFY(app.click("cutRemove"));
+        QTRY_COMPARE(count(), 2);
+        for (int i = 0; i < 2; ++i) QCOMPARE(name(i), pattern.arg(i + 1));
+
         // One click shows the sounds, one hides them; remembered.
         QVERIFY(app.click("cutSounds"));
         QTRY_VERIFY(seen("cutLane-1"));
@@ -2623,6 +2637,70 @@ private slots:
         }
         QVERIFY(app.click("cutRender")); // the window closes with the settings open: nothing hangs
         QTest::qWait(300);
+    }
+
+    // Someone else uses the player (tools: a usability test by an AI model that only sees the pictures): ECHOPLAY_E2E_DRIVE is a
+    // folder. It takes 1.json, 2.json, ... {"type": "click", "x": .., "y": ..} and answers each with 1.png, 2.png, ... of the window.
+    void driven()
+    {
+        const QString dir = qEnvironmentVariable("ECHOPLAY_E2E_DRIVE");
+        if (dir.isEmpty()) QSKIP("ECHOPLAY_E2E_DRIVE names no folder");
+        const QString state = dir + "/state", recording = qEnvironmentVariable("ECHOPLAY_E2E_RECORDING", m_clip);
+        QVERIFY(QDir().mkpath(state));
+        Launch app(state, recording, dir + "/player.log");
+        QVERIFY(app.mpv);
+        app.services.i18n.setLanguage("tr");
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        app.mpv->setProperty("pause", true);
+        app.mpv->command({"seek", 50, "absolute+exact"});
+        QTest::qWait(1500);
+        const auto picture = [&](int n) {
+            const QImage image = app.window->grabWindow().scaledToWidth(app.window->width(), Qt::SmoothTransformation);
+            image.save(dir + "/writing.png");
+            QFile::rename(dir + "/writing.png", QString("%1/%2.png").arg(dir).arg(n));
+        };
+        picture(0);
+        for (int n = 1;; ++n) {
+            const QString path = QString("%1/%2.json").arg(dir).arg(n);
+            if (!QTest::qWaitFor([&] { return QFileInfo::exists(path); }, 300000)) return;
+            QTest::qWait(100); // written to its end
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const QJsonObject o = QJsonDocument::fromJson(file.readAll()).object();
+            const QString type = o["type"].toString();
+            const QPoint at(o["x"].toInt(), o["y"].toInt()), to(o["x2"].toInt(), o["y2"].toInt());
+            if (type == "done" || type == "quit") return;
+            if (type == "hover") QTest::mouseMove(app.window, at);
+            else if (type == "click" || type == "double_click") {
+                QTest::mouseMove(app.window, at);
+                QTest::qWait(80);
+                QTest::mouseClick(app.window, Qt::LeftButton, Qt::NoModifier, at);
+                if (type == "double_click") QTest::mouseDClick(app.window, Qt::LeftButton, Qt::NoModifier, at);
+            } else if (type == "right_click") QTest::mouseClick(app.window, Qt::RightButton, Qt::NoModifier, at);
+            else if (type == "drag") {
+                QTest::mouseMove(app.window, at);
+                QTest::mousePress(app.window, Qt::LeftButton, Qt::NoModifier, at);
+                for (int i = 1; i <= 25; ++i) {
+                    QTest::mouseMove(app.window, at + (to - at) * i / 25);
+                    QTest::qWait(16);
+                }
+                QTest::qWait(std::min(5000, o["hold_ms"].toInt()));
+                QTest::mouseRelease(app.window, Qt::LeftButton, Qt::NoModifier, to);
+            } else if (type == "type") {
+                for (const QChar c : o["text"].toString()) {
+                    QKeyEvent press(QEvent::KeyPress, 0, Qt::NoModifier, QString(c)), release(QEvent::KeyRelease, 0, Qt::NoModifier, QString(c));
+                    QCoreApplication::sendEvent(app.window, &press);
+                    QCoreApplication::sendEvent(app.window, &release);
+                }
+            } else if (type == "key") {
+                QString name = o["key"].toString();
+                name.replace("Arrow", "").replace("Escape", "Esc").replace("Enter", "Return");
+                const QKeySequence keys(name);
+                if (!keys.isEmpty()) QTest::keyClick(app.window, keys[0].key(), keys[0].keyboardModifiers());
+            } else if (type == "wait") QTest::qWait(std::min(8000, o["hold_ms"].toInt()));
+            QTest::qWait(900);
+            picture(n);
+        }
     }
 
     // Looks with no behavior of their own, only for ECHOPLAY_E2E_SHOTS: compare them by eye with the design boards.
@@ -3279,6 +3357,135 @@ private slots:
 #endif
 
     // The window comes back where it was left, maximized or not. Full screen comes back as what it came from.
+    // Text sizes (Settings > Appearance): the smallest and the biggest on every screen. No word leaves its window, its box or its
+    // line, and none lies on another. The finer settings are folded away until asked for, and one part's size is its own.
+    void textSizes()
+    {
+        const QString state = QDir(m_path).filePath("sizes");
+        QDir(state).removeRecursively();
+        QVERIFY(QDir().mkpath(state));
+        Launch app(state, m_clip, QDir(m_path).filePath("sizes.log"));
+        QVERIFY(app.mpv);
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        QStringList warnings;
+        QObject::connect(&app.engine, &QQmlEngine::warnings, &app.engine, [&](const QList<QQmlError> &all) { for (const QQmlError &e : all) warnings << e.toString(); });
+        app.mpv->setProperty("pause", true);
+        QStringList wrong;
+        int said = 0;
+        const auto look = [&](const QString &name) {
+            QTest::qWait(450);
+            struct Word { QQuickItem *item; QRectF at; QString text; };
+            QList<Word> words;
+            const QRectF window(QPointF(0, 0), app.window->size());
+            std::function<void(QQuickItem *, QRectF, double)> walk = [&](QQuickItem *item, QRectF clip, double opacity) {
+                opacity *= item->opacity();
+                if (!item->isVisible() || opacity < 0.1) return;
+                const QRectF at = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+                if (item->clip()) clip &= at;
+                if (item->inherits("QQuickText") && !item->property("text").toString().isEmpty() && item->width() > 0) {
+                    const double wide = std::min(item->property("contentWidth").toDouble(), item->width()), high = item->property("contentHeight").toDouble();
+                    const int across = item->property("effectiveHorizontalAlignment").toInt(), down = item->property("verticalAlignment").toInt();
+                    const double x = across == Qt::AlignRight ? item->width() - wide : across == Qt::AlignHCenter ? (item->width() - wide) / 2 : 0;
+                    const double y = down == Qt::AlignBottom ? item->height() - high : down == Qt::AlignVCenter ? (item->height() - high) / 2 : 0;
+                    const QRectF ink = item->mapRectToScene(QRectF(x, y, wide, high)).adjusted(1, 3, -1, -3); // a line is taller than its letters
+                    if (clip.contains(ink)) words.append({item, ink, item->property("text").toString()}); // else scrolled away
+                    else if (!clip.intersects(ink) || clip != window) {}
+                    else wrong << name + ": leaves the window: " + item->property("text").toString();
+                    static const QRegularExpression number("^[-+0-9.,:%x /]+( ?(sn|ms|MB|GB|dB))?$");
+                    if (item->property("truncated").toBool() && number.match(item->property("text").toString()).hasMatch())
+                        wrong << name + ": a number is cut off: " + item->property("text").toString();
+                    // A single line in a box of its own must fit it.
+                    if (item->parentItem() && high - 6 > item->parentItem()->height() && item->parentItem()->height() > 0 && item->parentItem()->inherits("QQuickRectangle"))
+                        wrong << name + ": higher than its box: " + item->property("text").toString();
+                }
+                for (QQuickItem *child : item->childItems()) walk(child, clip, opacity);
+            };
+            walk(app.window->contentItem(), window, 1);
+            for (int i = 0; i < words.size(); ++i)
+                for (int j = i + 1; j < words.size(); ++j) {
+                    const QRectF both = words[i].at & words[j].at;
+                    if (both.width() < 3 || both.height() < 3) continue;
+                    // One panel over another hides it: only words of the same panel count.
+                    const auto panel = [](QQuickItem *item) {
+                        for (; item; item = item->parentItem()) if (!item->objectName().isEmpty() && item->height() > 90 && item->width() > 200) return item;
+                        return item;
+                    };
+                    if (panel(words[i].item) == panel(words[j].item)) wrong << name + ": on each other: " + words[i].text + " | " + words[j].text;
+                }
+            app.shot("sizes-" + name);
+            for (; said < wrong.size(); ++said) qInfo("%s", qPrintable(wrong[said]));
+        };
+        app.services.i18n.setLanguage("tr");
+        for (const int percent : {Theme::TextSizeMax, Theme::TextSizeMin}) {
+            app.services.theme.setTextSize("all", percent);
+            for (const QSize size : {QSize(1280, 720), QSize(760, 600)}) {
+                app.window->resize(size);
+                QTRY_COMPARE(app.window->contentItem()->width(), size.width());
+                const QString at = QString("%1-%2-").arg(percent).arg(size.width());
+                app.wake();
+                look(at + "bar");
+                for (const char *button : {"mixerChip", "subtitlesButton", "gearButton", "playlistButton"}) {
+                    app.wake();
+                    QVERIFY2(app.click(button), button);
+                    look(at + button);
+                    app.key(Qt::Key_Escape);
+                }
+                app.key(Qt::Key_I);
+                look(at + "info");
+                app.key(Qt::Key_Escape);
+                QTest::mouseClick(app.window, Qt::RightButton, Qt::NoModifier, QPoint(size.width() / 3, size.height() / 3));
+                look(at + "menu");
+                app.key(Qt::Key_Escape);
+                QVERIFY(QMetaObject::invokeMethod(app.item("controlBar")->parentItem(), "openSettings"));
+                QTRY_VERIFY(app.item("settingsRows"));
+                for (const char *tab : {"audio", "playback", "picture", "appearance", "language", "screenshots", "shortcuts", "about"}) {
+                    QTRY_VERIFY(Launch::searchVisible(app.window->contentItem(), ("settingsTab-" + QByteArray(tab)).constData()));
+                    QVERIFY(app.click(("settingsTab-" + QByteArray(tab)).constData()));
+                    look(at + tab);
+                    if (QByteArray(tab) == "appearance") { // it goes on below: that shows, and the keys turn the page
+                        QVERIFY(Launch::searchVisible(app.window->contentItem(), "settingsScroll"));
+                        app.key(Qt::Key_PageDown);
+                        QTRY_VERIFY(app.item("settingsRows")->property("contentY").toDouble() > 50);
+                    }
+                    if (QByteArray(tab) != "appearance" && QByteArray(tab) != "playback") continue;
+                    QVERIFY(!app.item("textSize-bar") || !Launch::searchVisible(app.window->contentItem(), "textSize-bar"));
+                    const QByteArray details = "details-" + QByteArray(tab);
+                    QMetaObject::invokeMethod(app.item(details.constData()), "toggle");
+                    QTest::qWait(100);
+                    app.item("settingsRows")->setProperty("contentY", std::max(0.0, app.item("settingsRows")->property("contentHeight").toDouble() - app.item("settingsRows")->height()));
+                    look(at + tab + "-details");
+                }
+                app.key(Qt::Key_Escape);
+                app.key(Qt::Key_E, Qt::ControlModifier);
+                QTRY_VERIFY(app.item("cutScreen"));
+                look(at + "cut");
+                QVERIFY(app.click("cutAdd"));
+                look(at + "cut-add");
+                app.key(Qt::Key_Escape);
+                QVERIFY(app.click("cutRender"));
+                look(at + "cut-render");
+                app.key(Qt::Key_Escape);
+                app.key(Qt::Key_Escape);
+                QTRY_VERIFY(!app.item("cutScreen"));
+            }
+        }
+        QVERIFY2(wrong.isEmpty(), "see the lines above");
+
+        // One part has its own size, the others follow the general one; back again; all of it kept.
+        Theme &theme = app.services.theme;
+        theme.setTextSize("all", 100);
+        theme.setTextSize("bar", 130);
+        app.wake();
+        QTRY_VERIFY(app.item("timeText")->isVisible());
+        const auto pixels = [&](const char *name) { return app.item(name)->property("font").value<QFont>().pixelSize(); };
+        QCOMPARE(pixels("timeText"), 18);
+        theme.setTextSize("all", 110);
+        QCOMPARE(pixels("timeText"), 18);
+        theme.setTextSize("bar", 0);
+        QCOMPARE(pixels("timeText"), 15);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
     // A window saved far too small (or by a damaged file) comes back at the least size EchoPlay has, whatever the clip's is.
     void windowNeverTooSmall()
     {

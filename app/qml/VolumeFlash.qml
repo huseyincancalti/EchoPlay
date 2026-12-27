@@ -5,6 +5,7 @@ import EchoPlay
 // one place the boost may be loud. The bar's own slider never moves.
 GlassPanel {
     id: flash
+    TextSize.part: "bar"
 
     required property real volume
     required property real maxVolume
@@ -115,10 +116,10 @@ GlassPanel {
         }
         Label {
             anchors.verticalCenter: parent.verticalCenter
-            width: 50
+            width: 50 * TextSize.scale
             text: Math.round(flash.volume) + "%"
             color: flash.level
-            font.pixelSize: Theme.tokens.type.label
+            textSize: Theme.tokens.type.label
             font.weight: Font.Bold
             font.features: {"tnum": 1}
         }

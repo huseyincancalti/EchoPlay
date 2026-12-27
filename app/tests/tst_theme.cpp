@@ -262,6 +262,32 @@ private:
     QString m_statePath;
     std::unique_ptr<AppState> m_state;
     int m_n = 0;
+
+    void textSizes()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("state.json");
+        {
+            AppState state(path);
+            Theme theme(&state, ECHOPLAY_THEME_JSON, "", dir.path());
+            QCOMPARE(theme.textScale("bar"), 1.0);
+            QSignalSpy spy(&theme, &Theme::textSizesChanged);
+            theme.setTextSize("all", 200); // no more than was looked at
+            QCOMPARE(theme.textScale("bar"), 1.3);
+            theme.setTextSize("bar", 90);
+            QCOMPARE(theme.textScale("bar"), 0.9);
+            QCOMPARE(theme.textScale("menus"), 1.3);
+            QCOMPARE(theme.textScale(""), 1.3);
+            theme.setTextSize("nothing", 90);
+            theme.setTextSize("all", 0); // the general one has nothing to follow
+            QCOMPARE(theme.textScale(""), 0.85);
+            QCOMPARE(spy.count(), 3);
+        }
+        AppState loaded(path);
+        QCOMPARE(loaded.textSizes().value("bar").toInt(), 90);
+        QCOMPARE(loaded.textSizes().value("all").toInt(), 85);
+        QCOMPARE(loaded.textSizes().value("cut").toInt(), 0);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestTheme)

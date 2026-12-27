@@ -6,6 +6,7 @@ import "Format.js" as Format
 // container reports them (mpv's track-list). Copy puts the same as text on the clipboard, for a bug report.
 Popover {
     id: info
+    TextSize.part: "menus"
 
     required property var ui
     readonly property var glass: Theme.tokens.glass
@@ -90,7 +91,7 @@ Popover {
         y: 18
         text: info.strings.clip_info
         color: info.glass.text
-        font.pixelSize: 16
+        textSize: 16
         font.weight: Font.Bold
     }
     Row {
@@ -138,7 +139,7 @@ Popover {
                 elide: Text.ElideRight
                 text: info.ui.mediaTitle
                 color: info.glass.text
-                font.pixelSize: Theme.tokens.type.label
+                textSize: Theme.tokens.type.label
                 font.weight: Font.DemiBold
             }
             Label {
@@ -146,7 +147,7 @@ Popover {
                 width: parent.width
                 text: info.fileLine
                 color: info.glass.textMuted
-                font.pixelSize: Theme.tokens.type.small
+                textSize: Theme.tokens.type.small
                 font.features: {"tnum": 1}
             }
         }
@@ -160,7 +161,7 @@ Popover {
                 Label {
                     text: section.modelData.title.toUpperCase()
                     color: info.glass.textMuted
-                    font.pixelSize: Theme.tokens.type.caption
+                    textSize: Theme.tokens.type.caption
                     font.weight: Font.Bold
                     font.letterSpacing: 0.6
                 }
@@ -179,7 +180,7 @@ Popover {
                             elide: Text.ElideRight
                             text: info.name(track.modelData)
                             color: info.glass.text
-                            font.pixelSize: Theme.tokens.type.small
+                            textSize: Theme.tokens.type.small
                             font.weight: Font.DemiBold
                         }
                         Label {
@@ -187,7 +188,7 @@ Popover {
                             wrapMode: Text.Wrap
                             text: track.details
                             color: info.name(track.modelData) ? info.glass.textMuted : info.glass.text
-                            font.pixelSize: Theme.tokens.type.small
+                            textSize: Theme.tokens.type.small
                             font.features: {"tnum": 1}
                         }
                     }

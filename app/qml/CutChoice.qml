@@ -59,8 +59,8 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: choice.chosen ? 42 : 12
         anchors.verticalCenter: parent.verticalCenter
-        Label { width: parent.width; wrapMode: Text.WordWrap; text: choice.title; color: Theme.tokens.glass.text; font.weight: Font.Bold; font.pixelSize: Theme.tokens.type.label }
-        Label { width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 5; text: choice.note; color: Theme.tokens.glass.textMuted; font.pixelSize: Theme.tokens.type.small }
+        Label { width: parent.width; wrapMode: Text.WordWrap; text: choice.title; color: Theme.tokens.glass.text; font.weight: Font.Bold; textSize: Theme.tokens.type.label }
+        Label { width: parent.width; wrapMode: Text.WordWrap; maximumLineCount: 5; text: choice.note; color: Theme.tokens.glass.textMuted; textSize: Theme.tokens.type.small }
     }
     Rectangle {
         visible: choice.chosen

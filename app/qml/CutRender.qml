@@ -107,11 +107,11 @@ Item {
     }
     component Heading: Label {
         color: render.glass.text
-        font.pixelSize: Theme.tokens.type.label
+        textSize: Theme.tokens.type.label
         font.weight: Font.Bold
     }
     component Muted: Label { color: render.glass.textMuted; wrapMode: Text.WordWrap }
-    component Warning: Label { color: render.glass.warning; wrapMode: Text.WordWrap; font.pixelSize: Theme.tokens.type.small; font.weight: Font.Medium }
+    component Warning: Label { color: render.glass.warning; wrapMode: Text.WordWrap; textSize: Theme.tokens.type.small; font.weight: Font.Medium }
     component Foot: Rectangle {
         anchors.bottom: parent.bottom
         anchors.left: parent.left
@@ -146,7 +146,7 @@ Item {
             id: head
             width: parent.width
             height: 60
-            Heading { x: 22; anchors.verticalCenter: parent.verticalCenter; text: render.strings.cut_render; font.pixelSize: Theme.tokens.type.heading }
+            Heading { x: 22; anchors.verticalCenter: parent.verticalCenter; text: render.strings.cut_render; textSize: Theme.tokens.type.heading }
             Row {
                 anchors.right: parent.right
                 anchors.rightMargin: 22
@@ -218,7 +218,7 @@ Item {
                                     selectByMouse: true
                                     activeFocusOnTab: true
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.tokens.type.body
+                                    font.pixelSize: Math.round(Theme.tokens.type.body * TextSize.scale)
                                     font.weight: Font.DemiBold
                                     Accessible.role: Accessible.EditableText
                                     Accessible.name: render.strings.cut_name
@@ -238,7 +238,7 @@ Item {
                             Muted {
                                 width: parent.width
                                 text: Format.exact(clip.part.start, render.strings) + " – " + Format.exact(clip.part.end, render.strings) + ", " + Format.length(clip.part.end - clip.part.start, render.strings)
-                                font.pixelSize: Theme.tokens.type.small
+                                textSize: Theme.tokens.type.small
                                 font.features: {"tnum": 1}
                             }
                             Warning {
@@ -365,7 +365,7 @@ Item {
                                     color: track.on ? render.glass.text : render.glass.textMuted
                                     font.weight: Font.DemiBold
                                 }
-                                Muted { id: silent; visible: SilenceCheck.silent.includes(track.info.id); anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: render.strings.cut_silent; font.pixelSize: Theme.tokens.type.small }
+                                Muted { id: silent; visible: SilenceCheck.silent.includes(track.info.id); anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; text: render.strings.cut_silent; textSize: Theme.tokens.type.small }
                                 FocusRing { target: track; targetRadius: 10 }
                             }
                             MouseArea { id: trackMouse; anchors.fill: trackBox; hoverEnabled: true; onClicked: render.toggleTrack(track.info.id) }
@@ -436,7 +436,7 @@ Item {
                             onClicked: { render.forceActiveFocus(); render.choosing = !render.choosing }
                         }
                     }
-                    Muted { visible: !CutSaver.exactStart(render.ui.cutPath); width: parent.width; text: render.strings.cut_early; font.pixelSize: Theme.tokens.type.small }
+                    Muted { visible: !CutSaver.exactStart(render.ui.cutPath); width: parent.width; text: render.strings.cut_early; textSize: Theme.tokens.type.small }
                 }
             }
         }
@@ -465,7 +465,7 @@ Item {
                 horizontalAlignment: Text.AlignRight
                 wrapMode: Text.WordWrap
                 maximumLineCount: 3
-                font.pixelSize: Theme.tokens.type.small
+                textSize: Theme.tokens.type.small
                 color: bad ? render.glass.warning : render.glass.textMuted
                 text: render.disk.unknown ? "" : !render.disk.ok ? render.strings.cut_no_folder
                       : bad ? render.strings.cut_no_room.arg(Format.bytes(render.room)).arg(Format.bytes(render.disk.free))
@@ -532,7 +532,7 @@ Item {
                         FocusRing { target: folderRow; targetRadius: 10 }
                         Icon { x: 11; anchors.verticalCenter: parent.verticalCenter; name: folderRow.modelData.value === render.choice.folder ? "check" : folderRow.modelData.icon; size: 21; color: render.glass.textMuted }
                         Label { x: 42; width: parent.width - x - freeText.width - 20; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideMiddle; text: folderRow.modelData.text; color: render.glass.text; font.weight: Font.DemiBold }
-                        Muted { id: freeText; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: Theme.tokens.type.small; text: !folderRow.state_ ? "" : folderRow.state_.ok ? render.strings.cut_free.arg(Format.bytes(folderRow.state_.free)) : render.strings.cut_unreachable }
+                        Muted { id: freeText; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; textSize: Theme.tokens.type.small; text: !folderRow.state_ ? "" : folderRow.state_.ok ? render.strings.cut_free.arg(Format.bytes(folderRow.state_.free)) : render.strings.cut_unreachable }
                         MouseArea { id: folderMouse; anchors.fill: parent; hoverEnabled: true; onClicked: folderRow.choose() }
                     }
                 }
@@ -552,7 +552,7 @@ Item {
             y: 20
             width: parent.width - 44
             spacing: 16
-            Heading { width: parent.width; text: render.strings.cut_saving; font.pixelSize: Theme.tokens.type.heading }
+            Heading { width: parent.width; text: render.strings.cut_saving; textSize: Theme.tokens.type.heading }
             Rectangle {
                 width: parent.width
                 height: 6
@@ -595,7 +595,7 @@ Item {
             Row {
                 spacing: 10
                 Icon { name: "warning"; filled: true; size: 28; color: render.glass.warning }
-                Heading { anchors.verticalCenter: parent.verticalCenter; text: render.strings.cut_failed; font.pixelSize: Theme.tokens.type.heading }
+                Heading { anchors.verticalCenter: parent.verticalCenter; text: render.strings.cut_failed; textSize: Theme.tokens.type.heading }
             }
             Label {
                 objectName: "cutWhy"
@@ -636,7 +636,7 @@ Item {
             y: 18
             spacing: 10
             Icon { name: "check_circle"; filled: true; size: 28; color: render.glass.success }
-            Heading { anchors.verticalCenter: parent.verticalCenter; text: render.strings.cut_saved.arg(CutSaver.outputs.length); font.pixelSize: Theme.tokens.type.heading }
+            Heading { anchors.verticalCenter: parent.verticalCenter; text: render.strings.cut_saved.arg(CutSaver.outputs.length); textSize: Theme.tokens.type.heading }
         }
         ListView {
             id: doneList
@@ -663,7 +663,7 @@ Item {
                     width: parent.width - x - watch.width - 12
                     anchors.verticalCenter: parent.verticalCenter
                     Label { width: parent.width; elide: Text.ElideMiddle; text: made.modelData.split(/[\\/]/).pop(); color: render.glass.text; font.weight: Font.DemiBold }
-                    Muted { width: parent.width; font.pixelSize: Theme.tokens.type.small; text: Format.length(made.length, render.strings) + ", " + Format.bytes(CutSaver.fileSize(made.modelData)) + ", " + render.strings.cut_checked }
+                    Muted { width: parent.width; textSize: Theme.tokens.type.small; text: Format.length(made.length, render.strings) + ", " + Format.bytes(CutSaver.fileSize(made.modelData)) + ", " + render.strings.cut_checked }
                 }
                 TextButton {
                     id: watch
@@ -677,7 +677,7 @@ Item {
                 }
             }
         }
-        Muted { id: doneNote; x: 22; anchors.bottom: doneFoot.top; anchors.bottomMargin: 12; width: parent.width - 44; text: render.strings.cut_untouched; font.pixelSize: Theme.tokens.type.small }
+        Muted { id: doneNote; x: 22; anchors.bottom: doneFoot.top; anchors.bottomMargin: 12; width: parent.width - 44; text: render.strings.cut_untouched; textSize: Theme.tokens.type.small }
         Foot {
             id: doneFoot
             TextButton {

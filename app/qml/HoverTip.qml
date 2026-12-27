@@ -44,7 +44,7 @@ Item {
             width: Math.min(implicitWidth, 300 - 24)
             text: tip.text
             color: Theme.tokens.glass.text
-            font.pixelSize: Theme.tokens.type.small
+            textSize: Theme.tokens.type.small
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
         }

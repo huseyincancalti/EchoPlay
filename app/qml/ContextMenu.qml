@@ -4,6 +4,7 @@ import EchoPlay
 // A right-click on the video, or on a playlist row (forRow: only what concerns that clip). Delete asks first, in place.
 Popover {
     id: menu
+    TextSize.part: "menus"
 
     required property var ui
     required property string path
@@ -16,7 +17,7 @@ Popover {
     objectName: "contextMenu"
     backdrop: ui.backdrop
     pointed: false
-    width: 260
+    width: Math.round(260 * TextSize.scale)
     implicitHeight: confirming ? confirm.y + confirm.height + 14 : rows.height + 12
 
     // The menu closes first: what a row does may open something else.
@@ -67,7 +68,7 @@ Popover {
             elide: Text.ElideRight
             text: row.text
             color: row.tone
-            font.pixelSize: Theme.tokens.type.label
+            textSize: Theme.tokens.type.label
             font.weight: Font.Medium
         }
         Label {
@@ -77,7 +78,7 @@ Popover {
             anchors.verticalCenter: parent.verticalCenter
             text: row.key
             color: menu.glass.textMuted
-            font.pixelSize: Theme.tokens.type.small
+            textSize: Theme.tokens.type.small
         }
         ToggleSwitch {
             visible: row.switched
@@ -201,7 +202,7 @@ Popover {
             wrapMode: Text.Wrap
             text: menu.strings.trash_title
             color: menu.glass.text
-            font.pixelSize: Theme.tokens.type.label
+            textSize: Theme.tokens.type.label
             font.weight: Font.Bold
         }
         Label {
@@ -209,7 +210,7 @@ Popover {
             elide: Text.ElideMiddle
             text: menu.path.split(/[\\/]/).pop()
             color: menu.glass.textMuted
-            font.pixelSize: Theme.tokens.type.small
+            textSize: Theme.tokens.type.small
         }
         Item { width: 1; height: 10 }
         Row {

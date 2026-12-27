@@ -6,10 +6,11 @@ import "Format.js" as Format
 // the mixer chip's text collapse.
 GlassPanel {
     id: bar
+    TextSize.part: "bar"
 
     required property var ui
     readonly property bool flush: Theme.barStyle === "full"
-    readonly property bool narrow: width < 820
+    readonly property bool narrow: width < 820 * Math.max(1, TextSize.scale)
     readonly property bool hovered: hover.hovered
     readonly property real chipCenter: x + rightGroup.x + chip.x + chip.width / 2
     readonly property real gearCenter: x + rightGroup.x + gear.x + gear.width / 2
@@ -82,7 +83,7 @@ GlassPanel {
         Item { visible: !bar.narrow; width: 6; height: 1 }
         Label {
             visible: !bar.narrow
-            width: 44
+            width: 44 * TextSize.scale
             anchors.verticalCenter: parent.verticalCenter
             text: Math.round(bar.ui.volume) + "%"
             color: bar.volumeColor
@@ -105,6 +106,7 @@ GlassPanel {
                     font.features: {"tnum": 1}
                 }
                 Label {
+                    visible: bar.width >= 600 * Math.max(1, TextSize.scale) // no room beside the buttons: what has played alone
                     text: " / " + Format.time(bar.ui.duration)
                     color: bar.glass.textMuted
                     font.weight: Font.Medium
@@ -135,7 +137,7 @@ GlassPanel {
             style: "plain"
             icon: "content_cut"
             iconSize: 20
-            text: bar.width < 960 ? "" : label
+            text: bar.width < 960 * Math.max(1, TextSize.scale) ? "" : label
             Accessible.name: label
             readonly property string label: marked === 0 ? I18n.strings.cut_title
                              : (bar.ui.cutMarks.saved ? I18n.strings.cut_button_saved : I18n.strings.cut_button_marked).arg(marked)
@@ -148,7 +150,7 @@ GlassPanel {
             readonly property bool open: bar.ui.popover === "mixer"
             readonly property color tone: bar.noSound ? bar.glass.warning : Theme.accent
             anchors.verticalCenter: parent.verticalCenter
-            width: bar.narrow ? 44 : 164
+            width: bar.narrow ? 44 : 164 * TextSize.scale
             height: 36
             activeFocusOnTab: true
             Accessible.role: Accessible.Button

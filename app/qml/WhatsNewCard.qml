@@ -6,6 +6,7 @@ import EchoPlay
 // In the user's language when the language file has this version's notes (notes_for, notes), else as GitHub has them.
 Popover {
     id: card
+    TextSize.part: "notices"
 
     property var player: null // PlayerUi while a clip is up; on the start screen it waits for the cross
     property int closeAfter: 15000
@@ -14,7 +15,7 @@ Popover {
 
     objectName: "whatsNewCard"
     pointed: false
-    width: 340
+    width: Math.round(340 * TextSize.scale)
     implicitHeight: column.height + 32
 
     HoverHandler { id: hover }
@@ -34,7 +35,7 @@ Popover {
             wrapMode: Text.WordWrap
             text: I18n.strings.whats_new.arg(UpdateCheck.currentVersion)
             color: card.glass.text
-            font.pixelSize: Theme.tokens.type.label
+            textSize: Theme.tokens.type.label
             font.weight: Font.Bold
         }
         Flickable {
@@ -51,7 +52,7 @@ Popover {
                 textFormat: Text.MarkdownText
                 text: card.translated ? I18n.strings.notes : UpdateCheck.whatsNew
                 color: card.glass.textMuted
-                font.pixelSize: Theme.tokens.type.small
+                textSize: Theme.tokens.type.small
                 onLinkActivated: link => Qt.openUrlExternally(link)
             }
         }

@@ -42,6 +42,49 @@ Column {
     }
 
     component Row_: SettingRow { settings: content.overlay }
+    component Details: Item { // unfolds a tab's finer settings, below it
+        id: details
+        property string tab
+        property string note
+        objectName: "details-" + tab
+        visible: content.overlay.tab === tab && !content.overlay.search
+        width: parent ? parent.width : 0
+        height: Math.max(64, detailWords.height + 28)
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: content.strings.details_title
+        Accessible.description: note
+        Keys.onReturnPressed: toggle()
+        function toggle() { content.overlay.detailsOpen = !content.overlay.detailsOpen }
+        Rectangle { width: parent.width; height: 1; color: content.colors.hairline }
+        Rectangle {
+            anchors.fill: parent
+            anchors.topMargin: 7
+            anchors.bottomMargin: 6
+            anchors.leftMargin: -10
+            anchors.rightMargin: -10
+            radius: 12
+            color: content.colors.control
+            opacity: detailsMouse.containsMouse || content.overlay.detailsOpen ? 1 : 0
+        }
+        FocusRing { target: details; targetRadius: 12 }
+        Column {
+            id: detailWords
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - 48
+            spacing: 3
+            Label { width: parent.width; text: content.strings.details_title; color: content.colors.text; textSize: Theme.tokens.type.label; font.weight: Font.Bold }
+            Label { width: parent.width; wrapMode: Text.WordWrap; text: details.note; color: content.colors.textMuted; textSize: Theme.tokens.type.small }
+        }
+        Icon {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            name: content.overlay.detailsOpen ? "expand_less" : "expand_more"
+            size: 24
+            color: content.colors.text
+        }
+        MouseArea { id: detailsMouse; anchors.fill: parent; hoverEnabled: true; onClicked: details.toggle() }
+    }
     component Seg: Segmented {
         segmentHeight: 34
         background: content.colors.control
@@ -83,7 +126,7 @@ Column {
         }
         Label {
             anchors.verticalCenter: parent.verticalCenter
-            width: 64
+            width: 64 * TextSize.scale
             text: levels.label
             color: content.colors.text
             font.weight: Font.Bold
@@ -264,6 +307,36 @@ Column {
         }
     }
 
+    Details { tab: "playback"; note: content.strings.details_playback }
+    Row_ {
+        detail: true
+        tab: "playback"
+        title: content.strings.barhide_title
+        description: content.strings.barhide_desc
+        Seg {
+            objectName: "barHide"
+            segmentPadding: 14
+            options: [1, 2, 3, 5].map(s => ({value: s, label: content.strings.seconds.arg(s)}))
+            value: PlayerSettings.barHideAfter
+            onChosen: value => PlayerSettings.barHideAfter = value
+        }
+    }
+    Row_ {
+        detail: true
+        tab: "playback"
+        title: content.strings.idleline_title
+        description: content.strings.idleline_desc
+        ToggleSwitch {
+            objectName: "idleLineSwitch"
+            width: 44
+            height: 26
+            name: content.strings.idleline_title
+            offColor: content.colors.track
+            checked: PlayerSettings.idleLine
+            onToggled: PlayerSettings.idleLine = !checked
+        }
+    }
+
     // Picture
     Row_ {
         tab: "picture"
@@ -430,12 +503,78 @@ Column {
     }
     Row_ {
         tab: "appearance"
+        title: content.strings.textsize_title
+        description: content.strings.textsize_desc
+        Levels {
+            objectName: "textSize-all"
+            from: Theme.textSizeMin
+            to: Theme.textSizeMax
+            stepSize: 5
+            name: content.strings.textsize_title
+            value: Theme.textSizes.all
+            label: value + "%"
+            onMoved: value => Theme.setTextSize("all", Math.round(value))
+        }
+    }
+    Row_ {
+        tab: "appearance"
         title: content.strings.themefile_title
         description: content.strings.themefile_desc
         Button_ {
             icon: "open_in_new"
             text: content.strings.themefile_open
             onClicked: Theme.openThemeFile()
+        }
+    }
+
+    Details { tab: "appearance"; note: content.strings.details_appearance }
+    Repeater {
+        model: ["bar", "menus", "playlist", "cut", "settings", "notices"]
+        Row_ {
+            id: sizeRow
+            required property string modelData
+            readonly property int own: Theme.textSizes[modelData] // 0: as the general one
+            detail: true
+            tab: "appearance"
+            title: content.strings["textsize_" + modelData]
+            description: own ? content.strings.textsize_own : content.strings.textsize_same
+            Row {
+                spacing: 14
+                Label { // how big that is, as the part itself is behind this panel
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 34
+                    horizontalAlignment: Text.AlignRight
+                    text: "Aa"
+                    color: content.colors.text
+                    font.pixelSize: Math.round(Theme.tokens.type.title * (sizeRow.own || Theme.textSizes.all) / 100)
+                    font.weight: Font.DemiBold
+                }
+                Levels {
+                    objectName: "textSize-" + sizeRow.modelData
+                    spacing: 14
+                    from: Theme.textSizeMin
+                    to: Theme.textSizeMax
+                    stepSize: 5
+                    name: sizeRow.title
+                    value: sizeRow.own || Theme.textSizes.all
+                    label: value + "%"
+                    onMoved: value => Theme.setTextSize(sizeRow.modelData, Math.round(value))
+                }
+                IconButton {
+                    objectName: "textSizeReset-" + sizeRow.modelData
+                    anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: 32
+                    implicitHeight: 32
+                    opacity: sizeRow.own ? 1 : 0
+                    enabled: sizeRow.own > 0
+                    icon: "restart_alt"
+                    iconSize: 20
+                    color: content.colors.text
+                    hoverColor: content.colors.control
+                    tip: content.strings.textsize_reset
+                    onClicked: Theme.setTextSize(sizeRow.modelData, 0)
+                }
+            }
         }
     }
 
@@ -580,7 +719,7 @@ Column {
                 Label {
                     text: "EchoPlay " + UpdateCheck.currentVersion
                     color: content.colors.text
-                    font.pixelSize: Theme.tokens.type.heading
+                    textSize: Theme.tokens.type.heading
                     font.weight: Font.Bold
                 }
                 Label {
@@ -659,7 +798,7 @@ Column {
                 wrapMode: Text.WordWrap
                 text: content.strings.privacy_line
                 color: content.colors.textMuted
-                font.pixelSize: Theme.tokens.type.small
+                textSize: Theme.tokens.type.small
             }
         }
     }

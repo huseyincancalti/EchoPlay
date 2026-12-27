@@ -6,6 +6,7 @@ import "Format.js" as Format
 // person does something else (Main.qml, PlayerUi.qml); the saved spot stays either way.
 Popover {
     id: card
+    TextSize.part: "notices"
 
     required property var ui
     readonly property var offer: ui.window.resumeOffer
@@ -15,7 +16,7 @@ Popover {
     objectName: "resumeCard"
     backdrop: ui.backdrop
     pointed: false
-    width: 360
+    width: Math.round(360 * TextSize.scale)
     implicitHeight: column.height + 32
 
     Timer {
@@ -40,7 +41,7 @@ Popover {
                 anchors.verticalCenter: parent.verticalCenter
                 text: card.offer ? card.strings.resume_ask_title.arg(Format.time(card.offer.at)) : ""
                 color: card.glass.text
-                font.pixelSize: Theme.tokens.type.label
+                textSize: Theme.tokens.type.label
                 font.weight: Font.Bold
             }
         }
@@ -51,7 +52,7 @@ Popover {
             wrapMode: Text.WordWrap
             text: card.offer ? card.strings.resume_ask_body.arg(card.offer.savedAt.toLocaleDateString(Qt.locale(I18n.language), "d MMMM")) : ""
             color: card.glass.textMuted
-            font.pixelSize: Theme.tokens.type.small
+            textSize: Theme.tokens.type.small
         }
         Row {
             leftPadding: 32

@@ -4,6 +4,7 @@ import EchoPlay
 // The gear's popover: what people change while watching. Everything else is one click further, in Settings.
 Popover {
     id: quick
+    TextSize.part: "menus"
 
     required property var ui
     readonly property var glass: Theme.tokens.glass
@@ -11,7 +12,7 @@ Popover {
 
     objectName: "quickPopover"
     backdrop: ui.backdrop
-    width: 340
+    width: Math.round(340 * TextSize.scale)
     readonly property real maxHeight: ui.height - ui.bar.height - 80 // a short window scrolls it, as the other popovers
     implicitHeight: Math.min(maxHeight, column.height + 16)
 
@@ -36,7 +37,7 @@ Popover {
             anchors.verticalCenter: parent.verticalCenter
             text: parent.text
             color: quick.glass.text
-            font.pixelSize: Theme.tokens.type.label
+            textSize: Theme.tokens.type.label
             font.weight: Font.DemiBold
         }
         HoverTip {
@@ -49,7 +50,7 @@ Popover {
             anchors.verticalCenter: parent.verticalCenter
             text: parent.note
             color: quick.glass.textMuted
-            font.pixelSize: Theme.tokens.type.small
+            textSize: Theme.tokens.type.small
         }
     }
     component LinkRow: Item {

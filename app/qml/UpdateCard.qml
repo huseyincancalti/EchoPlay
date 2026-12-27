@@ -43,7 +43,7 @@ Rectangle {
                  : UpdateCheck.checking ? card.strings.checking
                  : card.checked ? card.strings.up_to_date : card.strings.never_checked
             color: card.colors.text
-            font.pixelSize: Theme.tokens.type.label
+            textSize: Theme.tokens.type.label
             font.weight: Font.Bold
         }
         Label {
@@ -56,7 +56,7 @@ Rectangle {
                                : UpdateCheck.setupUrl ? card.strings.update_restart : card.strings.update_page)
                  : card.strings.last_checked.arg(Qt.formatDateTime(UpdateCheck.lastChecked, "yyyy-MM-dd HH:mm"))
             color: card.colors.textMuted
-            font.pixelSize: Theme.tokens.type.small
+            textSize: Theme.tokens.type.small
             font.features: {"tnum": 1}
         }
     }

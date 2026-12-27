@@ -51,7 +51,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: overlay.subtitle ? I18n.strings.drop_subtitle_title : I18n.strings.drop_title
                 color: overlay.foreground
-                font.pixelSize: Theme.tokens.type.display
+                textSize: Theme.tokens.type.display
                 font.weight: Font.Bold
             }
             Label {
@@ -60,7 +60,7 @@ Item {
                 elide: Text.ElideMiddle
                 text: overlay.name
                 color: overlay.foreground
-                font.pixelSize: Theme.tokens.type.label
+                textSize: Theme.tokens.type.label
                 font.weight: Font.DemiBold
             }
             Label {

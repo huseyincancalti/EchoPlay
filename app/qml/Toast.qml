@@ -4,6 +4,7 @@ import EchoPlay
 // One short sentence at the top that goes away by itself.
 Rectangle {
     id: toast
+    TextSize.part: "notices"
 
     function show(message, ms) {
         toast.message = message

@@ -34,11 +34,11 @@ Row {
     }
     Label {
         anchors.verticalCenter: parent.verticalCenter
-        width: stepper.valueWidth
+        width: stepper.valueWidth * TextSize.scale
         horizontalAlignment: Text.AlignHCenter
         text: stepper.text
         color: stepper.textColor
-        font.pixelSize: stepper.fontSize
+        textSize: stepper.fontSize
         font.weight: Font.Bold
         font.features: {"tnum": 1}
     }

@@ -517,7 +517,7 @@ Window {
             required property var modelData
             context: Qt.ApplicationShortcut
             // The cut screen has its own keys. These few mean the same there.
-            enabled: root.restarted && !root.fileError && (!root.cutting || ["mute", "volume_up", "volume_down", "fullscreen", "always_on_top"].includes(modelData.id)) // with nothing open, a key would only change what the next file opens with
+            enabled: root.restarted && !root.fileError && !(modelData.id.startsWith("chapter_") && ui.item && ui.item.settingsOpen) && (!root.cutting || ["mute", "volume_up", "volume_down", "fullscreen", "always_on_top"].includes(modelData.id)) // with nothing open, a key would only change what the next file opens with
             sequence: PlayerSettings.shortcuts[modelData.id] || modelData.key
             onActivated: modelData.run()
         }

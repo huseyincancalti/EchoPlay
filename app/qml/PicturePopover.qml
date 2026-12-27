@@ -5,6 +5,7 @@ import EchoPlay
 // aspect ratio are for this clip only: the next one opens as it is (Main.qml, onFileStarted).
 Popover {
     id: picture
+    TextSize.part: "menus"
 
     required property var ui
     readonly property var glass: Theme.tokens.glass
@@ -17,7 +18,7 @@ Popover {
 
     objectName: "picturePopover"
     backdrop: ui.backdrop
-    width: 340
+    width: Math.round(340 * TextSize.scale)
     implicitHeight: Math.min(maxHeight, 50 + column.height + 14)
 
     function setZoom(percent) { ui.mpv.setProperty("video-zoom", String(Math.log2(percent / 100))) }
@@ -33,7 +34,7 @@ Popover {
 
     component Caption: Label {
         color: picture.glass.text
-        font.pixelSize: Theme.tokens.type.small
+        textSize: Theme.tokens.type.small
         font.weight: Font.DemiBold
     }
 
@@ -42,7 +43,7 @@ Popover {
         y: 16
         text: picture.strings.picture
         color: picture.glass.text
-        font.pixelSize: 16
+        textSize: 16
         font.weight: Font.Bold
     }
     TextButton {
@@ -85,7 +86,7 @@ Popover {
                         anchors.right: parent.right
                         text: (adjust.value > 0 ? "+" : "") + adjust.value
                         color: adjust.value !== 0 ? Theme.accent : picture.glass.textMuted
-                        font.pixelSize: Theme.tokens.type.small
+                        textSize: Theme.tokens.type.small
                         font.weight: Font.DemiBold
                         font.features: {"tnum": 1}
                     }

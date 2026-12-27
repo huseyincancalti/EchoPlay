@@ -4,13 +4,14 @@ import EchoPlay
 // The first clip with more than one track: where the mixer is. Once, never again after Got it.
 Popover {
     id: card
+    TextSize.part: "notices"
 
     required property var ui
     readonly property var glass: Theme.tokens.glass
 
     objectName: "hintCard"
     backdrop: ui.backdrop
-    width: 320
+    width: Math.round(320 * TextSize.scale)
     implicitHeight: column.height + 32
     fillOpacity: 0.88
     borderColor: Qt.alpha(Theme.accent, 0.60)
@@ -25,7 +26,7 @@ Popover {
             wrapMode: Text.WordWrap
             text: I18n.strings.hint_title.arg(card.ui.tracks.length)
             color: card.glass.text
-            font.pixelSize: Theme.tokens.type.label
+            textSize: Theme.tokens.type.label
             font.weight: Font.Bold
         }
         Label {
@@ -36,7 +37,7 @@ Popover {
             lineHeightMode: Text.FixedHeight
             text: I18n.strings.hint_body
             color: card.glass.textMuted
-            font.pixelSize: Theme.tokens.type.small
+            textSize: Theme.tokens.type.small
         }
         Item { width: 1; height: 14 }
         TextButton {

@@ -66,7 +66,7 @@ Item {
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
                         text: segment.modelData.label
-                        font.pixelSize: Theme.tokens.type.small
+                        textSize: Theme.tokens.type.small
                         font.weight: Font.Bold
                         color: segment.selected ? Theme.onAccent : segmented.textColor
                     }

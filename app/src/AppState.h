@@ -100,6 +100,14 @@ public:
     static constexpr int GlassBlurDefault = 35; // the look the theme was designed with
     int glassBlur() const { return m_glassBlur; } // percent, 0 (none) .. 100
     void setGlassBlur(int percent);
+    // Theme::textSizes. False: nothing changed, also for an unknown part.
+    QVariantMap textSizes() const { return m_textSizes; }
+    bool setTextSize(const QString &part, int percent);
+    // The player's bar: how long it stays after the pointer rests, and the thin progress line while it is away.
+    double barHideAfter() const { return m_barHideAfter; } // seconds
+    void setBarHideAfter(double seconds);
+    bool idleLine() const { return m_idleLine; }
+    void setIdleLine(bool on);
     // The update check: when it last ran.
     qint64 updateLastChecked() const { return m_updateLastChecked; } // seconds since the epoch; 0 = never
     void setUpdateLastChecked(qint64 epochSeconds);
@@ -162,6 +170,9 @@ private:
     QString m_fontFamily;
     int m_glassStrength = 1;
     int m_glassBlur = GlassBlurDefault;
+    QVariantMap m_textSizes{{"all", 100}, {"bar", 0}, {"menus", 0}, {"playlist", 0}, {"cut", 0}, {"settings", 0}, {"notices", 0}};
+    double m_barHideAfter = 1;
+    bool m_idleLine = true;
     qint64 m_updateLastChecked = 0;
     QString m_notesVersion;
     QString m_notesText;

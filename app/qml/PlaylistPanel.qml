@@ -6,6 +6,7 @@ import "Format.js" as Format
 // durations and track counts come from ClipInfo, for the rows on screen.
 GlassPanel {
     id: panel
+    TextSize.part: "playlist"
 
     required property var ui
     readonly property var glass: Theme.tokens.glass
@@ -52,7 +53,7 @@ GlassPanel {
             width: parent.width
             text: panel.strings.in_this_folder
             color: panel.glass.text
-            font.pixelSize: 16
+            textSize: 16
             font.weight: Font.Bold
         }
         Label {
@@ -60,7 +61,7 @@ GlassPanel {
             elide: Text.ElideMiddle
             text: panel.folder + " · " + (panel.entries.length === 1 ? panel.strings.clip_count_one : panel.strings.clips_count.arg(panel.entries.length))
             color: panel.glass.textMuted
-            font.pixelSize: Theme.tokens.type.small
+            textSize: Theme.tokens.type.small
         }
     }
     IconButton {
@@ -144,7 +145,7 @@ GlassPanel {
                         anchors.centerIn: parent
                         text: Format.time(row.info.duration || 0)
                         color: panel.glass.text
-                        font.pixelSize: 11
+                        textSize: 11
                         font.weight: Font.Bold
                         font.features: {"tnum": 1}
                     }
@@ -165,7 +166,7 @@ GlassPanel {
                     lineHeightMode: Text.FixedHeight
                     text: row.path.split(/[\\/]/).pop()
                     color: panel.glass.text
-                    font.pixelSize: Theme.tokens.type.small
+                    textSize: Theme.tokens.type.small
                     font.weight: Font.DemiBold
                 }
                 Row {
@@ -186,7 +187,7 @@ GlassPanel {
                              : row.info.audioTracks === 1 ? panel.strings.track_count_one
                              : panel.strings.tracks_count.arg(row.info.audioTracks)
                         color: parent.tone
-                        font.pixelSize: Theme.tokens.type.caption
+                        textSize: Theme.tokens.type.caption
                         font.weight: Font.DemiBold
                     }
                 }

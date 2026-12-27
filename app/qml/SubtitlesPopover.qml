@@ -5,6 +5,7 @@ import EchoPlay
 // Size and height are kept (PlayerSettings); the delay is for this clip only (Main.qml, onFileStarted).
 Popover {
     id: subtitles
+    TextSize.part: "menus"
 
     required property var ui
     readonly property var glass: Theme.tokens.glass
@@ -14,7 +15,7 @@ Popover {
 
     objectName: "subtitlesPopover"
     backdrop: ui.backdrop
-    width: 320
+    width: Math.round(320 * TextSize.scale)
     implicitHeight: Math.min(maxHeight, 50 + column.height + 10)
 
     component StepRow: Item {
@@ -56,7 +57,7 @@ Popover {
         y: 16
         text: subtitles.strings.subtitles
         color: subtitles.glass.text
-        font.pixelSize: 16
+        textSize: 16
         font.weight: Font.Bold
     }
     TextButton {

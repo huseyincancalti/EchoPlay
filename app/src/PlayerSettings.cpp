@@ -211,6 +211,25 @@ void PlayerSettings::setClickPauses(bool on)
     emit changed();
 }
 
+double PlayerSettings::barHideAfter() const { return m_state->barHideAfter(); }
+
+void PlayerSettings::setBarHideAfter(double seconds)
+{
+    seconds = qBound(1.0, seconds, 10.0);
+    if (seconds == barHideAfter()) return;
+    m_state->setBarHideAfter(seconds);
+    emit changed();
+}
+
+bool PlayerSettings::idleLine() const { return m_state->idleLine(); }
+
+void PlayerSettings::setIdleLine(bool on)
+{
+    if (on == idleLine()) return;
+    m_state->setIdleLine(on);
+    emit changed();
+}
+
 bool PlayerSettings::showRemaining() const { return m_state->showRemaining(); }
 
 void PlayerSettings::setShowRemaining(bool on)

@@ -61,7 +61,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: button.text
             color: button.foreground
-            font.pixelSize: button.fontSize
+            textSize: button.fontSize
             font.weight: button.fontWeight
         }
     }

@@ -7,6 +7,7 @@ import EchoPlay
 // downloads after Install, or after a failure, it stays until the user answers.
 Popover {
     id: notice
+    TextSize.part: "notices"
 
     required property var window // Main.qml: updateDismissed
     property var player: null // PlayerUi while a clip is up
@@ -19,7 +20,7 @@ Popover {
 
     objectName: "updateNotice"
     pointed: false
-    width: 340
+    width: Math.round(340 * TextSize.scale)
     implicitHeight: column.height + 32
 
     function install() {
@@ -65,7 +66,7 @@ Popover {
                          : notice.downloading ? notice.strings.downloading.arg(UpdateCheck.latestVersion)
                          : notice.strings.update_ready.arg(UpdateCheck.latestVersion)
                     color: notice.glass.text
-                    font.pixelSize: Theme.tokens.type.label
+                    textSize: Theme.tokens.type.label
                     font.weight: Font.Bold
                 }
                 Label {
@@ -78,7 +79,7 @@ Popover {
                            ? notice.strings.download_progress.arg(Math.round(Updater.received / 1048576)).arg(Math.round(Updater.total / 1048576))
                          : UpdateCheck.setupUrl ? notice.strings.update_restart : notice.strings.update_page
                     color: notice.glass.textMuted
-                    font.pixelSize: Theme.tokens.type.small
+                    textSize: Theme.tokens.type.small
                     font.features: {"tnum": 1}
                 }
             }

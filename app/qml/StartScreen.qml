@@ -53,7 +53,7 @@ Rectangle {
                 horizontalAlignment: Text.AlignHCenter
                 text: I18n.strings.start_title
                 color: Theme.colors.text
-                font.pixelSize: Theme.tokens.type.display
+                textSize: Theme.tokens.type.display
                 font.weight: Font.Bold
             }
             Label {
@@ -62,7 +62,7 @@ Rectangle {
                 wrapMode: Text.WordWrap
                 text: I18n.strings.start_body
                 color: Theme.colors.textMuted
-                font.pixelSize: Theme.tokens.type.label
+                textSize: Theme.tokens.type.label
             }
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter

@@ -71,7 +71,7 @@ Rectangle {
                     wrapMode: Text.WordWrap
                     text: screen.strings["error_" + screen.kind + "_title"]
                     color: screen.colors.text
-                    font.pixelSize: Theme.tokens.type.heading
+                    textSize: Theme.tokens.type.heading
                     font.weight: Font.Bold
                 }
                 Label {
@@ -99,7 +99,7 @@ Rectangle {
                         text: screen.report
                         color: screen.colors.textMuted
                         font.family: "Consolas"
-                        font.pixelSize: Theme.tokens.type.caption
+                        font.pixelSize: Math.round(Theme.tokens.type.caption * TextSize.scale)
                         lineHeight: 18
                         lineHeightMode: Text.FixedHeight
                     }
@@ -164,7 +164,7 @@ Rectangle {
                     topPadding: 14
                     text: screen.strings.sends_nothing
                     color: screen.colors.textMuted
-                    font.pixelSize: Theme.tokens.type.caption
+                    textSize: Theme.tokens.type.caption
                 }
             }
         }

@@ -34,6 +34,8 @@ class PlayerSettings : public QObject
     Q_PROPERTY(QVariantMap cut READ cut NOTIFY changed) // the cut screen: mixed, join, folder, seconds, waves (AppState.h)
     Q_PROPERTY(bool firstRunHintDone READ firstRunHintDone WRITE setFirstRunHintDone NOTIFY changed)
     Q_PROPERTY(bool clickPauses READ clickPauses WRITE setClickPauses NOTIFY changed)
+    Q_PROPERTY(double barHideAfter READ barHideAfter WRITE setBarHideAfter NOTIFY changed) // seconds, 1..10
+    Q_PROPERTY(bool idleLine READ idleLine WRITE setIdleLine NOTIFY changed)               // a thin progress line while the bar is away
     Q_PROPERTY(bool showRemaining READ showRemaining WRITE setShowRemaining NOTIFY changed)
     Q_PROPERTY(bool alwaysOnTop READ alwaysOnTop WRITE setAlwaysOnTop NOTIFY changed)
     Q_PROPERTY(QVariantMap windowPlacement READ windowPlacement WRITE setWindowPlacement NOTIFY changed) // WindowChrome's
@@ -87,6 +89,10 @@ public:
     Q_INVOKABLE static QString desktopFolder();
     bool clickPauses() const;
     void setClickPauses(bool on);
+    double barHideAfter() const;
+    void setBarHideAfter(double seconds);
+    bool idleLine() const;
+    void setIdleLine(bool on);
     bool showRemaining() const;
     void setShowRemaining(bool on);
     bool alwaysOnTop() const;

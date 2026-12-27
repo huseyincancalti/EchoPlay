@@ -5,6 +5,7 @@ import EchoPlay
 // double-click, system menu, snap layouts on the maximize button).
 GlassPanel {
     id: bar
+    TextSize.part: "bar"
 
     required property string title
     required property WindowChrome chrome
@@ -49,7 +50,7 @@ GlassPanel {
         width: parent.width - x - 3 * 46 - 12
         text: bar.title
         color: bar.foreground
-        font.pixelSize: Theme.tokens.type.small
+        textSize: Theme.tokens.type.small
         font.weight: Font.DemiBold
     }
     Row {

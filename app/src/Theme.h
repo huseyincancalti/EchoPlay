@@ -37,6 +37,11 @@ class Theme : public QObject
     Q_PROPERTY(bool glassClear READ glassClear NOTIFY glassChanged) // strength 3: text and sliders get an outline instead
     Q_PROPERTY(int glassBlur READ glassBlur WRITE setGlassBlur NOTIFY glassChanged) // percent: 0 none, 35 as designed .. 100
     Q_PROPERTY(double blurScale READ blurScale NOTIFY glassChanged)                 // 1 = the blur.panel token
+    // Percent of the designed text size, by part of EchoPlay: "all", and "bar", "menus", "playlist", "cut", "settings", "notices",
+    // where 0 follows "all". TextSize hands it to the items.
+    Q_PROPERTY(QVariantMap textSizes READ textSizes NOTIFY textSizesChanged)
+    Q_PROPERTY(int textSizeMin READ textSizeMin CONSTANT)
+    Q_PROPERTY(int textSizeMax READ textSizeMax CONSTANT)
     Q_PROPERTY(double barOpacity READ barOpacity NOTIFY glassChanged)
     Q_PROPERTY(double popoverOpacity READ popoverOpacity NOTIFY glassChanged)
     // False while Qt reads the installed fonts on another thread: any text made before would wait for all of them.
@@ -80,6 +85,13 @@ public:
     int glassBlur() const;
     void setGlassBlur(int percent); // clamped to 0..100
     double blurScale() const;
+    // Every screen was looked at in this range (tst_e2e textSizes): nothing is cut off or runs into its neighbor.
+    static constexpr int TextSizeMin = 85, TextSizeMax = 130;
+    int textSizeMin() const { return TextSizeMin; }
+    int textSizeMax() const { return TextSizeMax; }
+    QVariantMap textSizes() const;
+    Q_INVOKABLE void setTextSize(const QString &part, int percent); // clamped; 0 for a part: as "all"; an unknown part is ignored
+    double textScale(const QString &part) const;
     double barOpacity() const { return glassOpacity("bar"); }
     double popoverOpacity() const { return glassOpacity("popover"); }
 
@@ -97,6 +109,7 @@ public:
         QJSEngine::setObjectOwnership(s_instance, QJSEngine::CppOwnership);
         return s_instance;
     }
+    static Theme *instance() { return s_instance; }
     static void setInstance(Theme *theme) { s_instance = theme; } // main.cpp, before QML loads
 
 protected:
@@ -108,6 +121,7 @@ signals:
     void barStyleChanged();
     void fontChanged();
     void glassChanged();
+    void textSizesChanged();
     void fontsChanged();
     void fontsReadyChanged();
 

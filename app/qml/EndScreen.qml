@@ -4,6 +4,7 @@ import EchoPlay
 // The clip is over and "Stop" holds its last frame: play it again, or go to the folder's clip before or after it.
 Item {
     id: end
+    TextSize.part: "bar"
 
     required property var ui
     property real areaTop: 0      // the free part of the window, between the title bar and the control bar

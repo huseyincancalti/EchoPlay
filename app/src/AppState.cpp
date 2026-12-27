@@ -260,6 +260,29 @@ void AppState::setGlassBlur(int percent)
     changed();
 }
 
+bool AppState::setTextSize(const QString &part, int percent)
+{
+    const auto it = m_textSizes.find(part);
+    if (it == m_textSizes.end() || it->toInt() == percent) return false;
+    *it = percent;
+    changed();
+    return true;
+}
+
+void AppState::setBarHideAfter(double seconds)
+{
+    if (seconds == m_barHideAfter) return;
+    m_barHideAfter = seconds;
+    changed();
+}
+
+void AppState::setIdleLine(bool on)
+{
+    if (on == m_idleLine) return;
+    m_idleLine = on;
+    changed();
+}
+
 void AppState::setUpdateLastChecked(qint64 epochSeconds)
 {
     if (epochSeconds == m_updateLastChecked) return;
@@ -387,6 +410,15 @@ void AppState::load()
     const int blur = look.value("blur").toInt(-1);
     if (blur >= 0 && blur <= 100) m_glassBlur = blur;
 
+    const QJsonObject textSizes = look.value("text_sizes").toObject();
+    for (auto it = m_textSizes.begin(); it != m_textSizes.end(); ++it) {
+        const int percent = textSizes.value(it.key()).toInt(-1);
+        if ((percent >= 85 && percent <= 130) || (percent == 0 && it.key() != "all")) it.value() = percent;
+    }
+    const double hideAfter = playback.value("bar_hide_after").toDouble(-1);
+    if (hideAfter >= 1 && hideAfter <= 10) m_barHideAfter = hideAfter;
+    if (playback.value("idle_line").isBool()) m_idleLine = playback.value("idle_line").toBool();
+
     const QJsonObject update = s.value("update").toObject();
     if (update.value("last_checked").isDouble()) m_updateLastChecked = update.value("last_checked").toInteger();
     m_notesVersion = update.value("notes_version").toString();
@@ -412,7 +444,7 @@ void AppState::save()
         {"mixer", QJsonObject{{"default_on", m_mixer.defaultOn}, {"gains", gains}, {"mono", monoIds}}},
         {"playback", QJsonObject{{"end", m_endMode}, {"speed_factor", m_speedFactor}, {"speed_step", m_speedStep},
                                  {"seek_step", m_seekStep}, {"resume", m_resumeMode}, {"click_pauses", m_clickPauses},
-                                 {"show_remaining", m_showRemaining}}},
+                                 {"show_remaining", m_showRemaining}, {"bar_hide_after", m_barHideAfter}, {"idle_line", m_idleLine}}},
         {"always_on_top", m_alwaysOnTop},
         {"window_placement", QJsonObject::fromVariantMap(m_windowPlacement)},
         {"audio", QJsonObject{{"volume_max", m_volumeMax}, {"loudness_boost", m_loudnessBoost},
@@ -425,7 +457,8 @@ void AppState::save()
         {"shortcuts", QJsonObject::fromVariantMap(m_shortcuts)},
         {"screenshots", QJsonObject{{"folder", m_screenshotFolder}, {"custom", m_screenshotCustomPath}}},
         {"appearance", QJsonObject{{"mode", m_themeMode}, {"accent", m_accentColor}, {"bar", m_barStyle},
-                                   {"font", m_fontFamily}, {"glass", m_glassStrength}, {"blur", m_glassBlur}}},
+                                   {"font", m_fontFamily}, {"glass", m_glassStrength}, {"blur", m_glassBlur},
+                                   {"text_sizes", QJsonObject::fromVariantMap(m_textSizes)}}},
         {"update", QJsonObject{{"last_checked", m_updateLastChecked}, {"notes_version", m_notesVersion}, {"notes", m_notesText}}},
     };
 

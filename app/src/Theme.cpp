@@ -219,6 +219,21 @@ void Theme::setGlassBlur(int percent)
     emit glassChanged();
 }
 
+QVariantMap Theme::textSizes() const { return m_state->textSizes(); }
+
+void Theme::setTextSize(const QString &part, int percent)
+{
+    percent = percent == 0 && part != "all" ? 0 : qBound(TextSizeMin, percent, TextSizeMax);
+    if (m_state->setTextSize(part, percent)) emit textSizesChanged();
+}
+
+double Theme::textScale(const QString &part) const
+{
+    const QVariantMap sizes = textSizes();
+    const int own = sizes.value(part).toInt();
+    return (own ? own : sizes.value("all").toInt()) / 100.0;
+}
+
 double Theme::blurScale() const { return double(glassBlur()) / AppState::GlassBlurDefault; }
 
 QColor Theme::outline(const QColor &text) const

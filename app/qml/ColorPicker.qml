@@ -138,7 +138,7 @@ Rectangle {
                     selectByMouse: true
                     maximumLength: 7
                     font.family: Theme.fontFamily
-                    font.pixelSize: Theme.tokens.type.body
+                    font.pixelSize: Math.round(Theme.tokens.type.body * TextSize.scale)
                     font.features: {"tnum": 1}
                     text: picker.picked.toString().toUpperCase()
                     validator: RegularExpressionValidator { regularExpression: /#?[0-9a-fA-F]{0,6}/ }

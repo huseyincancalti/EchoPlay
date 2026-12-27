@@ -212,7 +212,7 @@ Item {
         onTriggered: ui.position = ui.mpv.observed("time-pos") || 0
     }
 
-    // Chrome hides after 1 s without mouse movement, unless paused, a popover is open or the pointer is on a
+    // Chrome hides after 1 s (PlayerSettings.barHideAfter) without mouse movement, unless paused, a popover is open or the pointer is on a
     // control; then only a 2 px progress line remains, and a blank cursor.
     property bool pointerMoving: true
     // Subtitles stand above the bar while it shows, as on YouTube: mpv puts them at the bottom, under the bar, so a
@@ -231,7 +231,7 @@ Item {
     }
     Timer {
         id: idle
-        interval: 1000
+        interval: PlayerSettings.barHideAfter * 1000
         running: true
         onTriggered: ui.pointerMoving = false
     }
@@ -326,7 +326,7 @@ Item {
     }
 
     Rectangle { // the idle progress line
-        visible: !ui.chromeUp && ui.duration > 0
+        visible: !ui.chromeUp && ui.duration > 0 && PlayerSettings.idleLine
         anchors.bottom: parent.bottom
         width: parent.width
         height: 2
@@ -381,7 +381,7 @@ Item {
             verticalAlignment: Text.AlignVCenter
             text: ui.mediaTitle
             color: Theme.tokens.glass.text
-            font.pixelSize: Theme.tokens.type.label
+            textSize: Theme.tokens.type.label
             font.weight: Font.DemiBold
         }
     }
@@ -484,12 +484,13 @@ Item {
     Loader { // as tall as its clips, growing up from the bar; it scrolls only when they do not fit below the title bar
         id: playlistLoader
         readonly property real highest: ui.fullScreen ? Theme.tokens.bar.inset : 56 // the panel's top edge, at most
-        x: ui.width - 360 - Theme.tokens.bar.inset
+        readonly property real wide: Math.min(ui.width - 2 * Theme.tokens.bar.inset, 360 * (Theme.textSizes.playlist || Theme.textSizes.all) / 100)
+        x: ui.width - wide - Theme.tokens.bar.inset
         y: controlBar.y - 12 - (item ? item.height : 0)
         active: ui.playlistOpen
         sourceComponent: PlaylistPanel {
             ui: player
-            width: 360
+            width: playlistLoader.wide
             height: Math.min(wanted, controlBar.y - 12 - playlistLoader.highest)
         }
     }

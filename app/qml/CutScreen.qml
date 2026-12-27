@@ -9,6 +9,7 @@ import "Format.js" as Format
 // CutRender. Nothing here touches the recording, and every change is kept in CutMarks: there is nothing to save or lose.
 Item {
     id: cutter
+    TextSize.part: "cut"
 
     required property var ui
     readonly property var window: ui.window
@@ -21,8 +22,8 @@ Item {
         const fps = ui.framesPerSecond
         return fps > 1 ? 1 / fps : 1 / 60
     }
-    readonly property bool roomy: width >= 1040 // room for every word
-    readonly property bool tight: width < 800
+    readonly property bool roomy: width >= 1040 * TextSize.scale // room for every word
+    readonly property bool tight: width < 800 * TextSize.scale
     readonly property bool low: height < 660
     readonly property bool tiny: height < 440 // the least Windows lets the window have: only the times
     readonly property real videoTop: topBar.y + topBar.height
@@ -46,6 +47,7 @@ Item {
     property bool moving: false  // the whole clip is being dragged
     property real viewFrom: 0    // what the close strip shows
     property real viewTo: 1
+    property bool reordered: false // the clip just added is not the last one: its number may surprise
     property bool touched: false // an edge was moved: the hint has done its work
     property var lanes: ui.tracks.slice(0, 4).map(t => t.id) // the sounds with a wave, four at most
     readonly property var shownLanes: PlayerSettings.cut.waves ? ui.tracks.filter(t => lanes.includes(t.id)) : []
@@ -64,26 +66,34 @@ Item {
         history = history.concat([snapshot()]).slice(-200)
         undone = []
         removed = ""
+        reordered = false
         edit()
         keep()
     }
     function setParts(list, chosen) { // chosen: the part that stays the current one
         list.sort((a, b) => a.start - b.start)
-        parts = list
+        current = -1
+        parts = numbered(list)
         current = Math.max(0, list.indexOf(chosen))
     }
-    function freshName() {
+    // A clip nobody named is called by its number, which is its place in the recording: "... - clip 2" is the one marked 2.
+    readonly property var ownName: {
         const base = ui.cutPath.replace(/\\/g, "/").split("/").pop().replace(/\.[^.]*$/, "").slice(0, 200)
-        const taken = parts.map(p => p.name)
-        for (let n = 1; ; ++n) {
-            const name = strings.cut_clip_name.arg(base).arg(n)
-            if (!taken.includes(name)) return name
-        }
+        return strings.cut_clip_name.replace("%1", () => base).split("%2")
+    }
+    function numbered(list) {
+        const [before, after] = ownName
+        return list.map((p, i) => {
+            const given = p.name !== "" && !(p.name.startsWith(before) && p.name.endsWith(after) && /^\d+$/.test(p.name.slice(before.length, p.name.length - after.length)))
+            const name = before + (i + 1) + after
+            return given || p.name === name ? p : Object.assign({}, p, {name: name})
+        })
     }
     function add(start, end) {
         const from = Math.min(Math.max(0, start), Math.max(0, duration - 0.2))
-        const added = {start: from, end: Math.min(duration, Math.max(end, from + 0.2)), name: freshName()}
+        const added = {start: from, end: Math.min(duration, Math.max(end, from + 0.2)), name: ""}
         change(() => setParts(parts.concat([added]), added))
+        reordered = current < parts.length - 1
         go(added.start)
         fit()
     }
@@ -132,7 +142,7 @@ Item {
         if (!part) return
         const number = current + 1
         change(() => {
-            parts = parts.filter((p, i) => i !== current)
+            parts = numbered(parts.filter((p, i) => i !== current))
             current = Math.max(0, Math.min(current, parts.length - 1))
         })
         removed = strings.cut_removed.arg(number)
@@ -249,14 +259,14 @@ Item {
         at = mpv.observed("time-pos") || 0
         const marks = CutMarks.marks(ui.cutPath, duration)
         if (marks.parts) {
-            parts = JSON.parse(JSON.stringify(marks.parts)) // our own objects: what C++ hands out is copied on every read
+            parts = numbered(JSON.parse(JSON.stringify(marks.parts))) // our own objects: what C++ hands out is copied on every read
             touched = own = true
             if (marks.saved) savedAs = ranges()
             const here = parts.findIndex(p => at >= p.start && at <= p.end)
             current = Math.max(0, here)
         } else {
             own = false
-            setParts([{start: Math.max(0, at - 5), end: Math.min(duration, at + 5), name: freshName()}], null)
+            setParts([{start: Math.max(0, at - 5), end: Math.min(duration, at + 5), name: ""}], null)
             go(at) // the moment they came for stays in sight
         }
         viewFrom = 0
@@ -359,14 +369,14 @@ Item {
             onClicked: cutter.act(cutter.leave)
         }
         Row {
-            visible: cutter.width >= 700
+            visible: cutter.width >= 700 * TextSize.scale
             anchors.centerIn: parent
             spacing: 10
             Label {
                 anchors.verticalCenter: parent.verticalCenter
                 text: cutter.strings.cut_title
                 color: cutter.glass.text
-                font.pixelSize: Theme.tokens.type.title
+                textSize: Theme.tokens.type.title
                 font.weight: Font.Bold
             }
             Rectangle { // new in 2.3
@@ -383,7 +393,7 @@ Item {
                     anchors.centerIn: parent
                     text: cutter.strings.cut_experimental
                     color: cutter.glass.warning
-                    font.pixelSize: Theme.tokens.type.caption
+                    textSize: Theme.tokens.type.caption
                     font.weight: Font.DemiBold
                 }
             }
@@ -423,7 +433,7 @@ Item {
             anchors.centerIn: parent
             text: parent.value
             color: parent.lit ? Theme.onAccent : "#111111"
-            font.pixelSize: Theme.tokens.type.small
+            textSize: Theme.tokens.type.small
             font.weight: Font.Bold
         }
     }
@@ -551,6 +561,7 @@ Item {
                         text: cutter.ghost ? cutter.ghost.why
                               : !cutter.part ? cutter.strings.cut_hint_empty
                               : cutter.moving ? cutter.strings.cut_hint_move
+                              : cutter.reordered ? cutter.strings.cut_hint_order
                               : strip.fine ? cutter.strings.cut_hint_fine
                               : strip.edge !== "" ? cutter.strings.cut_hint_hold
                               : cutter.ui.hasVideo && !filmFrames.ready ? cutter.strings.cut_hint_loading
@@ -680,7 +691,7 @@ Item {
                             width: Math.min(implicitWidth, 160)
                             text: Format.trackName(parent.modelData, cutter.strings)
                             color: cutter.glass.text
-                            font.pixelSize: Theme.tokens.type.caption
+                            textSize: Theme.tokens.type.caption
                             font.weight: Font.DemiBold
                         }
                     }
@@ -733,7 +744,7 @@ Item {
                             anchors.centerIn: parent
                             text: Format.exact(cutter.at, cutter.strings)
                             color: "#111111"
-                            font.pixelSize: Theme.tokens.type.small
+                            textSize: Theme.tokens.type.small
                             font.weight: Font.DemiBold
                             font.features: {"tnum": 1}
                         }
@@ -899,6 +910,8 @@ Item {
                             property real from // its start, before
                             property string before
                             anchors.fill: parent
+                            anchors.topMargin: -8 // easier to catch than it looks
+                            anchors.bottomMargin: -8
                             hoverEnabled: true
                             preventStealing: true
                             cursorShape: cutter.moving ? Qt.ClosedHandCursor : Qt.OpenHandCursor
@@ -966,9 +979,9 @@ Item {
                 x: 20
                 width: parent.width - 40
                 height: 20
-                component Caption: Label { y: 5; color: cutter.glass.textMuted; font.pixelSize: Theme.tokens.type.small }
+                component Caption: Label { y: 5; color: cutter.glass.textMuted; textSize: Theme.tokens.type.small }
                 Caption { text: cutter.strings.cut_to_begin + "  0:00" }
-                Caption { anchors.horizontalCenter: parent.horizontalCenter; text: cutter.width >= 900 ? cutter.strings.cut_whole_long : cutter.strings.cut_whole }
+                Caption { anchors.horizontalCenter: parent.horizontalCenter; text: cutter.width >= 900 * TextSize.scale ? cutter.strings.cut_whole_long : cutter.strings.cut_whole }
                 Caption { anchors.right: parent.right; text: cutter.strings.cut_to_end + "  " + Format.time(cutter.duration) }
             }
             Item { width: 1; height: 8 }
@@ -1004,7 +1017,7 @@ Item {
                     spacing: 6
                     Icon {
                         id: choiceIcon
-                        visible: choice.fixed && choice.width >= 130
+                        visible: choice.fixed && choice.width >= 130 * TextSize.scale
                         anchors.verticalCenter: parent.verticalCenter
                         name: choice.there ? "check" : choice.icon
                         size: 18
@@ -1013,19 +1026,19 @@ Item {
                     Rectangle { visible: !choice.fixed; anchors.verticalCenter: parent.verticalCenter; width: 3; height: 16; radius: 1.5; color: "#FFFFFF" } // the line itself
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, choice.width - (choiceIcon.visible ? 24 : choice.fixed ? 0 : 9) - (choiceTime.visible ? choiceTime.width + 6 : 0) - 14)
-                        text: choice.width < 130 ? choice.brief : choice.text
+                        width: Math.min(implicitWidth, choice.width - (choiceIcon.visible ? choiceIcon.width + 6 : choice.fixed ? 0 : 9) - (choiceTime.visible ? choiceTime.width + 6 : 0) - 14)
+                        text: choice.width < 130 * TextSize.scale ? choice.brief : choice.text
                         color: cutter.glass.text
-                        font.pixelSize: cutter.tight ? Theme.tokens.type.small : Theme.tokens.type.body
+                        textSize: cutter.tight ? Theme.tokens.type.small : Theme.tokens.type.body
                         font.weight: Font.DemiBold
                     }
                     Label {
                         id: choiceTime
-                        visible: choice.width >= 190
+                        visible: choice.width >= 190 * TextSize.scale
                         anchors.verticalCenter: parent.verticalCenter
                         text: Format.exact(choice.target, cutter.strings)
                         color: cutter.glass.textMuted
-                        font.pixelSize: Theme.tokens.type.small
+                        textSize: Theme.tokens.type.small
                         font.features: {"tnum": 1}
                     }
                 }
@@ -1048,7 +1061,7 @@ Item {
                 default property alias choices: choiceRow.data
                 readonly property real gap: cutter.low ? 6 : 8
                 readonly property real rowHeight: cutter.low ? 32 : 36
-                readonly property bool words: width >= 520 // "1 frame" on the buttons
+                readonly property bool words: width >= 520 * TextSize.scale // "1 frame" on the buttons
                 visible: !!cutter.part
                 height: (choiceRow.visible ? 2 * rowHeight + 6 : rowHeight) + 2 * gap
                 radius: 14
@@ -1059,9 +1072,9 @@ Item {
                     width: edgeTools.x - x - 8
                     height: edgeBox.rowHeight
                     verticalAlignment: Text.AlignVCenter
-                    text: edgeBox.width >= 400 ? edgeBox.ask : edgeBox.name
+                    text: edgeBox.width >= 400 * TextSize.scale ? edgeBox.ask : edgeBox.name
                     color: cutter.glass.text
-                    font.pixelSize: edgeBox.width >= 400 ? Theme.tokens.type.body : Theme.tokens.type.small
+                    textSize: edgeBox.width >= 400 * TextSize.scale ? Theme.tokens.type.body : Theme.tokens.type.small
                     font.weight: Font.DemiBold
                 }
                 Row {
@@ -1073,7 +1086,7 @@ Item {
                     spacing: 4
                     ToolButton {
                         objectName: edgeBox.edge + "Back"
-                        visible: edgeBox.width >= 300
+                        visible: edgeBox.width >= 300 * TextSize.scale
                         height: parent.height
                         padding: 8
                         icon: "chevron_left"
@@ -1083,7 +1096,7 @@ Item {
                         onClicked: cutter.act(() => cutter.stepEdge(edgeBox.edge, -1))
                     }
                     Rectangle {
-                        width: cutter.duration >= 3600 ? 98 : 80
+                        width: (cutter.duration >= 3600 ? 98 : 80) * TextSize.scale
                         height: parent.height
                         radius: 9
                         color: cutter.glass.control
@@ -1102,7 +1115,7 @@ Item {
                             selectByMouse: true
                             activeFocusOnTab: true
                             font.family: Theme.fontFamily
-                            font.pixelSize: Theme.tokens.type.label
+                            font.pixelSize: Math.round(Theme.tokens.type.label * TextSize.scale)
                             font.weight: Font.DemiBold
                             font.features: {"tnum": 1}
                             Accessible.role: Accessible.EditableText
@@ -1126,7 +1139,7 @@ Item {
                     }
                     ToolButton {
                         objectName: edgeBox.edge + "On"
-                        visible: edgeBox.width >= 300
+                        visible: edgeBox.width >= 300 * TextSize.scale
                         height: parent.height
                         padding: 8
                         icon: "chevron_right"
@@ -1149,7 +1162,7 @@ Item {
             }
             Item {
                 id: edges
-                readonly property real middle: cutter.tight ? 52 : 76
+                readonly property real middle: (cutter.tight ? 52 : 76) * Math.max(1, TextSize.scale)
                 width: parent.width
                 height: startBox.height
                 Edge {
@@ -1185,7 +1198,7 @@ Item {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: cutter.part ? Format.length(cutter.part.end - cutter.part.start, cutter.strings) : ""
                         color: cutter.glass.text
-                        font.pixelSize: Theme.tokens.type.small
+                        textSize: Theme.tokens.type.small
                         font.weight: Font.DemiBold
                         font.features: {"tnum": 1}
                     }
@@ -1207,7 +1220,7 @@ Item {
     // --- menus
     component Menu: Rectangle {
         default property alias rows: menuColumn.data
-        width: 280
+        width: 280 * TextSize.scale
         height: menuColumn.height + 12
         radius: Theme.tokens.radius.lg
         color: cutter.raised
@@ -1252,7 +1265,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: menuRow.note
             color: cutter.glass.textMuted
-            font.pixelSize: Theme.tokens.type.small
+            textSize: Theme.tokens.type.small
             font.features: {"tnum": 1}
         }
         MouseArea { id: rowMouse; anchors.fill: parent; hoverEnabled: true; onClicked: menuRow.clicked() }
@@ -1261,7 +1274,7 @@ Item {
         id: addMenu
         readonly property int seconds: PlayerSettings.cut.seconds
         objectName: "cutAddMenu"
-        width: Math.min(400, cutter.width - 16)
+        width: Math.min(400 * TextSize.scale, cutter.width - 16)
         visible: cutter.popup === "add"
         x: Math.min(16 + addButton.x, cutter.width - width - 8)
         y: dock.y + 10 - height - 4
@@ -1334,7 +1347,7 @@ Item {
             verticalAlignment: Text.AlignVCenter
             text: cutter.strings.cut_lanes
             color: cutter.glass.textMuted
-            font.pixelSize: Theme.tokens.type.small
+            textSize: Theme.tokens.type.small
         }
         ListView {
             id: laneList

@@ -4,13 +4,14 @@ import EchoPlay
 // Every track off: said over the chip while the chrome is up, not over the picture all the time.
 Popover {
     id: card
+    TextSize.part: "notices"
 
     required property var ui
     readonly property var glass: Theme.tokens.glass
 
     objectName: "noSoundCard"
     backdrop: ui.backdrop
-    width: 320
+    width: Math.round(320 * TextSize.scale)
     implicitHeight: column.height + 32
 
     Column {
@@ -31,7 +32,7 @@ Popover {
                 anchors.verticalCenter: parent.verticalCenter
                 text: I18n.strings.no_sound_title
                 color: card.glass.text
-                font.pixelSize: Theme.tokens.type.label
+                textSize: Theme.tokens.type.label
                 font.weight: Font.Bold
             }
         }
@@ -42,7 +43,7 @@ Popover {
             wrapMode: Text.WordWrap
             text: I18n.strings.no_sound_body
             color: card.glass.textMuted
-            font.pixelSize: Theme.tokens.type.small
+            textSize: Theme.tokens.type.small
         }
         Item { width: 1; height: 12 }
         TextButton {

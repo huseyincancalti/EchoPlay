@@ -6,16 +6,17 @@ import "Icons.js" as Icons
 Text {
     property string name
     property bool filled: false
-    property int size: 24
+    property int size: 24 // as designed, like Label.textSize
+    readonly property int shown: Math.round(size * TextSize.scale)
 
     text: Icons.glyph[name] || ""
     font.family: filled ? "EchoPlay Icons Filled" : "EchoPlay Icons"
-    font.pixelSize: size
+    font.pixelSize: shown
     renderType: Text.NativeRendering // the default distance field breaks the filled glyphs' overlapping contours
     style: Theme.glassClear ? Text.Outline : Text.Normal
     styleColor: Theme.glassClear ? Theme.outline(color) : "transparent"
-    width: size
-    height: size
+    width: shown
+    height: shown
     horizontalAlignment: Text.AlignHCenter
     verticalAlignment: Text.AlignVCenter
 }

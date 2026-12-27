@@ -154,7 +154,7 @@ Item {
                 Label {
                     text: Format.time(seek.targetSeconds)
                     color: Theme.tokens.glass.text
-                    font.pixelSize: Theme.tokens.type.small
+                    textSize: Theme.tokens.type.small
                     font.weight: Font.Bold
                     font.features: {"tnum": 1}
                 }
@@ -164,7 +164,7 @@ Item {
                     width: Math.min(implicitWidth, 240)
                     text: seek.targetChapter
                     color: Theme.tokens.glass.textMuted
-                    font.pixelSize: Theme.tokens.type.small
+                    textSize: Theme.tokens.type.small
                     font.weight: Font.DemiBold
                 }
             }

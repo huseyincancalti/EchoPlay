@@ -132,8 +132,8 @@ struct Launch
         QSignalSpy restarted(mpv, &MpvItem::playbackRestarted);
         if (!restarted.wait(20000)) return false;
         mpv->setProperty("mute", true);
-        
-        return QTest::qWaitFor([this] { return prop("vo-configured") == "yes" && prop("pause") == "no" && number("time-pos") > 0.3 && uiLoaded(); }, 10000);
+        // The first UI of a process took 4 to 8 s on GitHub's machines, which have no graphics card.
+        return QTest::qWaitFor([this] { return prop("vo-configured") == "yes" && prop("pause") == "no" && number("time-pos") > 0.3 && uiLoaded(); }, 30000);
     }
     // The player's UI loads asynchronously: its items are in the tree before the Loader hands it over, and a key that
     // reaches it through the Loader (L, I, PgUp) does nothing until then. Seen: L lost after "controlBar" was found.

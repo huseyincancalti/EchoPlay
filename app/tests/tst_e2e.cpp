@@ -2341,6 +2341,7 @@ private slots:
                 QCOMPARE(target.files, QStringList{made[0]});
                 QVERIFY(QFileInfo::exists(made[0])); // a copy, never a move
                 QTRY_VERIFY(!app.window->property("draggingOut").toBool());
+                qInfo("dragged into another window with the real mouse: %s", qPrintable(target.files.join(", ")));
             }
 #endif
         }

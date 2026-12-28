@@ -21,7 +21,8 @@ public:
 
     explicit CutMarks(const QString &path, QObject *parent = nullptr);
 
-    // {parts: [{start, end, name}], saved: they were saved as clips already}. Empty: none.
+    // {parts: [{start, end, name, saved}], saved: all of them were saved as clips already}. A part has saved only when it was.
+    // Empty: none.
     Q_INVOKABLE QVariantMap marks(const QString &recording, double duration) const;
     // No parts: forgets the recording.
     Q_INVOKABLE void keep(const QString &recording, double duration, const QVariantList &parts, bool saved);

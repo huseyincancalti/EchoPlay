@@ -11,7 +11,11 @@ Item {
     readonly property var glass: Theme.tokens.glass
     readonly property var strings: I18n.strings
     readonly property var ui: cut.ui
-    readonly property var parts: cut.parts
+    // Marked, saved, marked again: only what is new is written, or every save would make the old clips once more.
+    readonly property var fresh: cut.parts.filter(p => !p.saved)
+    readonly property bool some: fresh.length > 0 && fresh.length < cut.parts.length
+    property bool again: false // the saved ones too
+    readonly property var parts: some && !again ? fresh : cut.parts
     readonly property string phase: CutSaver.state // "idle": the settings
     readonly property var choice: PlayerSettings.cut
     readonly property bool wide: width >= 860
@@ -74,7 +78,7 @@ Item {
         return false
     }
     onVisibleChanged: {
-        choosing = false
+        choosing = again = false
         look()
     }
     Timer { running: render.visible && render.phase === "idle"; interval: 2000; repeat: true; onTriggered: render.look() } // a disk filled or unplugged meanwhile
@@ -82,6 +86,8 @@ Item {
         target: CutSaver
         function onStateChanged() {
             if (CutSaver.state !== "done") return
+            for (const part of render.parts) part.saved = true
+            render.cut.parts = render.cut.parts.slice()
             render.cut.savedAs = render.cut.ranges()
             render.cut.keep()
         }
@@ -180,6 +186,25 @@ Item {
                 width: render.wide ? (settings.width - 72) * 0.46 : settings.width - 44
                 spacing: 10
                 Heading { text: render.files > 1 ? render.strings.cut_names : render.strings.cut_name }
+                Row {
+                    visible: render.some
+                    spacing: 6
+                    Muted {
+                        objectName: "cutLeftOut"
+                        width: Math.min(implicitWidth, nameColumn.width - againButton.width - 6)
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: (render.again ? render.strings.cut_with_saved : render.strings.cut_left_out).arg(render.cut.parts.length - render.fresh.length)
+                    }
+                    TextButton {
+                        id: againButton
+                        objectName: "cutAgain"
+                        implicitHeight: 28
+                        padding: 9
+                        fontSize: Theme.tokens.type.small
+                        text: render.again ? render.strings.cut_leave_out : render.strings.cut_include
+                        onClicked: render.again = !render.again
+                    }
+                }
                 Repeater {
                     model: render.parts.length
                     Row {

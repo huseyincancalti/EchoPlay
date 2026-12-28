@@ -137,7 +137,8 @@ GlassPanel {
         }
         TextButton { // clips out of this recording; says when some are marked already
             objectName: "cutButton"
-            readonly property int marked: (bar.ui.cutMarks.parts || []).length
+            readonly property var clips: bar.ui.cutMarks.parts || []
+            readonly property int fresh: clips.filter(c => !c.saved).length
             anchors.verticalCenter: parent.verticalCenter
             visible: bar.ui.canCut
             width: text === "" ? 44 : implicitWidth
@@ -147,8 +148,8 @@ GlassPanel {
             iconSize: 20
             text: bar.width < 1004 * Math.max(1, TextSize.scale) ? "" : label
             Accessible.name: label
-            readonly property string label: marked === 0 ? I18n.strings.cut_title
-                             : (bar.ui.cutMarks.saved ? I18n.strings.cut_button_saved : I18n.strings.cut_button_marked).arg(marked)
+            readonly property string label: clips.length === 0 ? I18n.strings.cut_title
+                             : fresh > 0 ? I18n.strings.cut_button_marked.arg(fresh) : I18n.strings.cut_button_saved.arg(clips.length)
             onClicked: bar.ui.openCut()
         }
         Item { width: 4; height: 1 }

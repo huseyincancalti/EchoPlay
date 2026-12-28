@@ -49,7 +49,11 @@ QVariantMap CutMarks::marks(const QString &recording, double duration) const
         const QJsonObject part = value.toObject();
         const double start = part.value("start").toDouble(-1), end = part.value("end").toDouble(-1);
         if (start >= 0 && end > start && end <= duration + 1)
-            parts.append(QVariantMap{{"start", start}, {"end", end}, {"name", part.value("name").toString()}});
+        {
+            QVariantMap made{{"start", start}, {"end", end}, {"name", part.value("name").toString()}};
+            if (part.value("saved").toBool() || entry.value("saved").toBool()) made.insert("saved", true);
+            parts.append(made);
+        }
     }
     if (parts.isEmpty()) return {};
     return {{"parts", parts}, {"saved", entry.value("saved").toBool()}};

@@ -116,6 +116,8 @@ EchoPlay your "Open with" player.
 - **Clips without quality loss (experimental):** `Ctrl`+`E` takes the good moments out of a long recording with one row of buttons (From the
   beginning, Start here, End here, To the end), exact to the frame and in about a second: any of its audio tracks, separate or mixed into one, as videos of their own or joined into one. The recording is
   never changed, and your marks are kept until you come back.
+- **Mark it while you watch:** `B` or the bookmark button keeps the last moments as a clip, and the video plays on. The clips wait on
+  the clip screen; once saved, drag them into a chat or a folder, or copy and paste them.
 - **Everything a player should have:** seek-bar previews, chapters, A-B loop, frame step, press and hold for fast
   playback, the folder as a playlist, resume where you left off, screenshots and copy frame, media keys and taskbar
   buttons, subtitles with delay, size and position, audio delay, picture adjustments, media info.

@@ -69,7 +69,7 @@ Item {
         own = true
         history = history.concat([snapshot()]).slice(-200)
         undone = []
-        removed = ""
+        removed = said = ""
         reordered = false
         edit()
         keep()
@@ -103,7 +103,7 @@ Item {
     }
     function addHere() { const half = PlayerSettings.cut.seconds / 2; add(at - half, at + half) }
     function edited(edge, seconds) { // a new part object: undo keeps the old one
-        const p = Object.assign({}, part)
+        const p = Object.assign({}, part, {saved: false}) // another clip than the saved one
         if (edge === "start") p.start = Math.min(Math.max(0, seconds), p.end - 0.2)
         else p.end = Math.min(Math.max(p.start + 0.2, seconds), duration)
         return p
@@ -118,7 +118,7 @@ Item {
     }
     // This edge at that moment. Beyond the other edge the whole clip goes there, as long as it was.
     function placed(edge, seconds) {
-        const p = Object.assign({}, part), length = p.end - p.start
+        const p = Object.assign({}, part, {saved: false}), length = p.end - p.start
         if (edge === "start") {
             p.start = Math.min(seconds, duration - 0.2)
             if (seconds >= part.end - 0.2) p.end = Math.min(duration, seconds + length)
@@ -284,7 +284,7 @@ Item {
             touched = own = true
             if (marks.saved) savedAs = ranges()
             const here = parts.findIndex(p => at >= p.start && at <= p.end)
-            current = Math.max(0, here)
+            current = here >= 0 ? here : Math.max(0, parts.findIndex(p => !p.saved))
         } else {
             own = false
             setParts([{start: Math.max(0, at - 5), end: Math.min(duration, at + 5), name: ""}], null)
@@ -514,7 +514,7 @@ Item {
                         border.color: Theme.accent
                         activeFocusOnTab: true
                         Accessible.role: Accessible.RadioButton
-                        Accessible.name: cutter.strings.cut_clip_n.arg(index + 1) + ", " + tabTime.text
+                        Accessible.name: cutter.strings.cut_clip_n.arg(index + 1) + ", " + tabTime.text + (part.saved ? ", " + cutter.strings.cut_tab_saved : "")
                         Accessible.checked: chosen
                         Keys.onReturnPressed: cutter.choose(index)
                         FocusRing { target: tab; targetRadius: tab.radius }
@@ -525,6 +525,14 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 8
                             Badge { value: tab.index + 1; lit: tab.chosen; anchors.verticalCenter: parent.verticalCenter }
+                            Icon {
+                                objectName: "cutTabSaved"
+                                visible: !!tab.part.saved
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: "check"
+                                size: 18
+                                color: cutter.glass.success
+                            }
                             Label {
                                 id: tabTime
                                 anchors.verticalCenter: parent.verticalCenter

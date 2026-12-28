@@ -30,3 +30,14 @@ LosslessCut, CapCut's guide.
 - `tst_e2e cutScreen`, `cutScreenSizes`, `cutScreenAnyRecording`, `textSizes`.
 - Someone who has never seen it: `tst_e2e driven` (ECHOPLAY_E2E_DRIVE) lets an AI model use the real player by pictures and mouse only.
   That is no replacement for a person who is new to it.
+
+## Marking while watching, and getting a clip out (2026-12-28)
+Read or seen: Steam, Medal, Outplayed, OBS, SteelSeries Moments, CleanShot X, IINA #681, LosslessCut's docs.
+- **One key, one button, no question.** `B` marks and the video plays on: no name, no dialog. The clip has the length set on the clip
+  screen (20 s at first), three quarters of it before the press: one presses after it happened.
+- **Marks that meet become one clip**, so pressing again during a long moment makes it longer instead of making a second half.
+- **Said and shown:** a notice with the clip's times and Undo, a white line under the seek bar, the number on the clips button.
+- **A saved clip is a file, and acts like one:** its row can be dragged into a chat or a folder, or copied. Always a copy: the
+  file stays where it was saved. The context menu copies the playing recording or a playlist row the same way.
+- Not done on purpose: automatic highlights, accounts, uploads, a gallery that scans folders.
+- **Mark, save, watch on, mark again:** the next save writes only what is new and says so; the saved ones come along with one click.

@@ -92,6 +92,11 @@ private slots:
         QCOMPARE(marks.mark("a", 100, 24, 15, 5), made(1, 9.0, 29.0, "longer"));
         QCOMPARE(kept().first().toMap().value("name"), parts(0, 1).first().toMap().value("name"));
         QCOMPARE(marks.marks("a", 100).value("saved").toBool(), false);
+        QVERIFY(!kept().first().toMap().contains("saved")); // it is not the clip that was saved any more
+        marks.keep("a", 100, parts(10, 20), true);
+        marks.mark("a", 100, 70, 15, 5);
+        QCOMPARE(kept().value(0).toMap().value("saved").toBool(), true); // the old one still is
+        QVERIFY(!kept().value(1).toMap().contains("saved"));
         QVERIFY(marks.mark("a", 0.1, 0, 15, 5).isEmpty()); // too short for a clip
     }
 

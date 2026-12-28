@@ -2344,6 +2344,33 @@ private slots:
             }
 #endif
         }
+        // Watching goes on, one more mark: only that is new. The two that are saved come along only when asked.
+        QVERIFY(app.click("cutDoneBack"));
+        QTRY_VERIFY(!app.item("cutScreen"));
+        app.mpv->setProperty("pause", true);
+        QVERIFY(seek(2));
+        CutMarks &store = app.services.cutMarks;
+        store.keep(clip, app.number("duration"), marks().mid(1), true); // room for one of its own at the start
+        app.key(Qt::Key_B);
+        QTRY_COMPARE(marks().size(), 2);
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(app.item("cutScreen"));
+        QTRY_VERIFY(app.item("cutTabSaved"));
+        QVERIFY(app.click("cutRender"));
+        QTRY_VERIFY(app.item("cutLeftOut") && app.item("cutLeftOut")->isVisible());
+        QVERIFY(app.item("cutName-0") && !app.item("cutName-1"));
+        QTest::qWait(400);
+        app.shot("mark-6-only-new");
+        QVERIFY(app.click("cutAgain"));
+        QTRY_VERIFY(app.item("cutName-1"));
+        QVERIFY(app.click("cutAgain"));
+        QTRY_VERIFY(!app.item("cutName-1"));
+        QTRY_VERIFY(app.item("cutGo")->opacity() > 0.9);
+        QVERIFY(app.click("cutGo"));
+        QTRY_VERIFY_WITH_TIMEOUT(app.services.cuts.state() == "done", 30000);
+        QCOMPARE(app.services.cuts.outputs().size(), 1);
+        QTRY_COMPARE(marks().value(0).toMap().value("saved").toBool(), true);
+        QCOMPARE(QDir(clips).entryList({"*clip*"}, QDir::Files).size(), 3); // nothing written twice
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join("\n")));
     }
 

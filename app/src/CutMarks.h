@@ -25,6 +25,10 @@ public:
     Q_INVOKABLE QVariantMap marks(const QString &recording, double duration) const;
     // No parts: forgets the recording.
     Q_INVOKABLE void keep(const QString &recording, double duration, const QVariantList &parts, bool saved);
+    // The mark key while watching: a clip from `before` seconds before `at` to `after` seconds after it. Where it meets clips
+    // that are there already they become one: a moment that went on, not two halves of it.
+    // {number: the clip's place, start, end, change: "new", "longer" or "none" (it was inside one)}. Empty: nothing to mark.
+    Q_INVOKABLE QVariantMap mark(const QString &recording, double duration, double at, double before, double after);
 
     static CutMarks *create(QQmlEngine *, QJSEngine *)
     {

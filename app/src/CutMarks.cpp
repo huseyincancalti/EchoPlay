@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSaveFile>
+#include <algorithm>
 #include <cmath>
 #include "ResumeStore.h"
 
@@ -52,6 +53,33 @@ QVariantMap CutMarks::marks(const QString &recording, double duration) const
     }
     if (parts.isEmpty()) return {};
     return {{"parts", parts}, {"saved", entry.value("saved").toBool()}};
+}
+
+QVariantMap CutMarks::mark(const QString &recording, double duration, double at, double before, double after)
+{
+    double start = std::max(0.0, at - before), end = std::min(duration, at + after);
+    if (end - start < 0.2) return {};
+    QVariantList parts;
+    QString name, change = "new";
+    for (const QVariant &value : marks(recording, duration).value("parts").toList()) {
+        const QVariantMap part = value.toMap();
+        const double from = part.value("start").toDouble(), to = part.value("end").toDouble();
+        if (to < start || from > end) {
+            parts.append(part);
+            continue;
+        }
+        if (name.isEmpty()) name = part.value("name").toString();
+        change = from <= start && to >= end ? "none" : "longer";
+        start = std::min(start, from);
+        end = std::max(end, to);
+    }
+    int place = 0;
+    while (place < parts.size() && parts[place].toMap().value("start").toDouble() < start) ++place;
+    if (change != "none") {
+        parts.insert(place, QVariantMap{{"start", start}, {"end", end}, {"name", name}});
+        keep(recording, duration, parts, false);
+    }
+    return {{"number", place + 1}, {"start", start}, {"end", end}, {"change", change}};
 }
 
 void CutMarks::keep(const QString &recording, double duration, const QVariantList &parts, bool saved)

@@ -12,6 +12,7 @@ Item {
     property real loopA: -1 // the A-B loop's two ends in seconds, -1 while not set
     property real loopB: -1
     property var chapters: [] // mpv's chapter-list: {title, time}
+    property var clips: [] // marked in this recording: {start, end}
     property Item bounds: parent // the preview stays inside this item
     signal seekRequested(real seconds, bool exact)
     readonly property bool active: hover.hovered || mouse.pressed
@@ -30,6 +31,8 @@ Item {
             title = chapters[i].title || I18n.strings.chapter_n.arg(i + 1)
         return title
     }
+
+    readonly property int targetClip: clips.findIndex(c => targetSeconds >= c.start && targetSeconds <= c.end)
 
     onTargetSecondsChanged: if (active && hasVideo && duration > 0) Thumbnailer.request(targetSeconds)
 
@@ -73,6 +76,21 @@ Item {
                 height: parent.height
                 color: Theme.tokens.glass.fill
             }
+        }
+    }
+    Repeater { // the marked clips: a line under the bar, so the played part stays readable
+        model: seek.clips
+        Rectangle {
+            required property var modelData
+            required property int index
+            objectName: "seekClip-" + index
+            visible: seek.duration > 0
+            x: Math.min(seek.width - width, seek.width * modelData.start / Math.max(1, seek.duration))
+            y: seek.height / 2 + 5
+            width: Math.max(6, seek.width * (modelData.end - modelData.start) / Math.max(1, seek.duration))
+            height: 3
+            radius: 1.5
+            color: Theme.tokens.glass.text
         }
     }
     Repeater { // its ends
@@ -162,7 +180,7 @@ Item {
                     objectName: "seekChapter"
                     visible: text !== ""
                     width: Math.min(implicitWidth, 240)
-                    text: seek.targetChapter
+                    text: seek.targetClip >= 0 ? I18n.strings.cut_clip_n.arg(seek.targetClip + 1) : seek.targetChapter
                     color: Theme.tokens.glass.textMuted
                     textSize: Theme.tokens.type.small
                     font.weight: Font.DemiBold

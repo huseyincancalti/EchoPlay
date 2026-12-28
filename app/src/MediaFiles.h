@@ -34,6 +34,10 @@ public:
     Q_INVOKABLE static QString displayName(const QUrl &url);
     // Explorer on the clip's folder with the clip selected.
     Q_INVOKABLE static void showInFolder(const QString &path);
+    // The files themselves onto the clipboard, as Explorer's Copy does: Ctrl+V in a chat or a folder. False: one is gone.
+    Q_INVOKABLE static bool copyFiles(const QStringList &paths);
+    // For dragging a file out of the window: "text/uri-list".
+    Q_INVOKABLE static QString uriList(const QString &path) { return QString::fromLatin1(QUrl::fromLocalFile(path).toEncoded()); }
     // To the Recycle Bin, never deleted for good. False: it is still there (no rights, another program locks it).
     Q_INVOKABLE static bool moveToTrash(const QString &path);
 };

@@ -2,10 +2,14 @@
 #include <QCryptographicHash>
 #include <QQuickItem>
 #include <QQmlApplicationEngine>
+#include <QClipboard>
+#include <QMimeData>
+#include <QPainter>
 #include <QPalette>
 #include <QProcess>
 #include <QQuickImageProvider>
 #include <QQuickWindow>
+#include <QRasterWindow>
 #include <QStandardPaths>
 #include <QStorageInfo>
 #include <QTcpServer>
@@ -89,6 +93,27 @@ bool onVisibleDesktop()
 #else
 bool onVisibleDesktop() { return true; }
 #endif
+
+// Another program's window that takes files, as far as Windows is concerned.
+class DropTarget : public QRasterWindow
+{
+public:
+    QStringList files;
+
+protected:
+    void paintEvent(QPaintEvent *) override { QPainter(this).fillRect(QRect(QPoint(0, 0), size()), Qt::darkGreen); }
+    bool event(QEvent *e) override
+    {
+        if (e->type() == QEvent::DragEnter || e->type() == QEvent::DragMove || e->type() == QEvent::Drop) {
+            auto *drop = static_cast<QDropEvent *>(e);
+            if (e->type() == QEvent::Drop)
+                for (const QUrl &url : drop->mimeData()->urls()) files << url.toLocalFile();
+            drop->acceptProposedAction();
+            return true;
+        }
+        return QRasterWindow::event(e);
+    }
+};
 
 // One start of the player, as main.cpp does it (without the single-instance pipe and the update check).
 struct Launch
@@ -1565,7 +1590,7 @@ private slots:
         const QPoint at = menu()->mapToScene(QPointF()).toPoint();
         QCOMPARE(at.x(), middle.x()); // at the pointer, moved up only as far as the window needs
         QVERIFY(at.y() <= middle.y() && (at.y() == middle.y() || qRound(at.y() + menu()->height()) == app.window->height() - 8));
-        for (const char *row : {"menuOpen", "menuShowInFolder", "menuDelete", "menuScreenshot", "menuCopyFrame", "menuOnTop", "menuSettings"})
+        for (const char *row : {"menuOpen", "menuShowInFolder", "menuCopyFile", "menuDelete", "menuScreenshot", "menuCopyFrame", "menuOnTop", "menuSettings"})
             QVERIFY2(Launch::searchVisible(menu(), row), row);
         app.shot("menu");
         QTest::mouseClick(app.window, Qt::LeftButton, Qt::NoModifier, QPoint(40, middle.y()));
@@ -2177,6 +2202,142 @@ private slots:
 
     // The cut screen the way a person uses it: two clips marked with the mouse and typed times, undo, the marks still there
     // after leaving, then one save apart and one together. The recording is never touched.
+    // One key while watching marks a moment, and what was saved goes straight into another program.
+    void markAndShare()
+    {
+        const QString state = QDir(m_path).filePath("mark"), clips = QDir(m_path).filePath("mark-clips");
+        for (const QString &dir : {state, clips}) {
+            QDir(dir).removeRecursively();
+            QVERIFY(QDir().mkpath(dir));
+        }
+        const QString clip = clips + "/kayıt 1.mp4";
+        QVERIFY(QFile::copy(m_clip, clip));
+        QStringList warnings; // outlives the engine
+        Launch app(state, clip, QDir(m_path).filePath("mark.log"));
+        QVERIFY(app.mpv);
+        QObject::connect(&app.engine, &QQmlEngine::warnings, &app.engine, [&](const QList<QQmlError> &all) { for (const QQmlError &e : all) warnings << e.toString(); });
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        const auto marks = [&] { return app.services.cutMarks.marks(clip, app.number("duration")).value("parts").toList(); };
+        const auto seek = [&](double at) {
+            app.mpv->command({"seek", at, "absolute+exact"});
+            return QTest::qWaitFor([&] { return std::abs(app.number("time-pos") - at) < 0.6; });
+        };
+        const auto edge = [&](int i, const char *name) { return marks().value(i).toMap().value(name).toDouble(); };
+        const auto toast = [&] { return app.item("toastText") ? app.item("toastText")->property("text").toString() : QString(); };
+
+        // The key: 15 s before and 5 s after, it plays on, the bar shows the clip, and it can be taken back.
+        QVERIFY(seek(20));
+        app.key(Qt::Key_B);
+        QTRY_COMPARE(marks().size(), 1);
+        QVERIFY(std::abs(edge(0, "start") - 5) < 1 && std::abs(edge(0, "end") - 25) < 1);
+        QCOMPARE(app.prop("pause"), QString("no"));
+        QTRY_VERIFY(app.item("seekClip-0"));
+        QTRY_VERIFY(app.item("controlBar")->isVisible());
+        QTest::qWait(250);
+        app.shot("mark-1-new");
+        QVERIFY(app.click("toastAction"));
+        QTRY_COMPARE(marks().size(), 0);
+        QTRY_VERIFY(!app.item("toast")->isVisible());
+
+        // The button does the same. Again a little later: the clip grows. Inside it: nothing to add, nothing to take back.
+        QVERIFY(seek(20));
+        QTest::mouseMove(app.window, QPoint(200, 200));
+        QTRY_VERIFY(app.item("markButton") && app.item("markButton")->isVisible());
+        QVERIFY(app.click("markButton"));
+        QTRY_COMPARE(marks().size(), 1);
+        QVERIFY(seek(30));
+        app.key(Qt::Key_B);
+        QTRY_VERIFY(std::abs(edge(0, "end") - 35) < 1);
+        QCOMPARE(marks().size(), 1);
+        app.shot("mark-2-longer");
+        QVERIFY(seek(25));
+        app.key(Qt::Key_B);
+        QTRY_COMPARE(toast(), app.services.i18n.strings().value("mark_none").toString().arg(1));
+        QVERIFY(!app.item("toastAction") || !app.item("toastAction")->isVisible());
+        QVERIFY(seek(55));
+        app.key(Qt::Key_B);
+        QTRY_COMPARE(marks().size(), 2);
+        QTest::qWait(200);
+        app.shot("mark-3-two");
+        app.window->resize(1000, 600);
+        QTest::qWait(400);
+        app.shot("mark-3-narrower");
+        app.window->resize(1280, 720);
+        QTest::qWait(300);
+
+        // They wait on the clip screen; the "Undo" of the last mark is gone there.
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(app.item("cutScreen"));
+        QTRY_COMPARE(app.item("cutScreen")->property("parts").toList().size(), 2);
+        QVERIFY(!app.item("toast")->isVisible());
+        QTest::qWait(500);
+        app.shot("mark-4-screen");
+        QVERIFY(app.click("cutRender"));
+        QTRY_VERIFY(app.item("cutGo"));
+        QTRY_VERIFY(app.item("cutGo")->opacity() > 0.9);
+        QTest::qWait(400);
+        QVERIFY(app.click("cutGo"));
+        QTRY_VERIFY_WITH_TIMEOUT(app.item("cutMade-1"), 30000);
+        QTest::qWait(400);
+        app.shot("mark-5-done");
+        const QStringList made = app.services.cuts.outputs();
+        QCOMPARE(made.size(), 2);
+        app.window->resize(640, 480);
+        QTest::qWait(400);
+        app.shot("mark-5-done-small");
+        app.window->resize(1280, 720);
+        QTest::qWait(400);
+
+        // The clipboard and the pointer are the maintainer's while this runs on their PC: CI and Linux only.
+#ifdef Q_OS_WIN
+        const bool ours = qEnvironmentVariableIsSet("CI");
+#else
+        const bool ours = true;
+#endif
+        if (ours) {
+            const auto copied = [] {
+                QStringList paths;
+                for (const QUrl &url : QGuiApplication::clipboard()->mimeData()->urls()) paths << url.toLocalFile();
+                return paths;
+            };
+            QVERIFY(app.click("cutCopy-1"));
+            QTRY_COMPARE(copied(), QStringList{made[1]});
+            QVERIFY(app.click("cutCopyAll"));
+            QTRY_COMPARE(copied(), made);
+#ifdef Q_OS_WIN
+            // What Explorer and chat programs ask for.
+            QVERIFY(IsClipboardFormatAvailable(CF_HDROP));
+            if (onVisibleDesktop()) {
+                DropTarget target;
+                target.setGeometry(0, 0, 240, 160);
+                target.setFlag(Qt::WindowStaysOnTopHint);
+                target.show();
+                QVERIFY(QTest::qWaitForWindowExposed(&target));
+                QQuickItem *row = app.item("cutMade-0");
+                const qreal scale = app.window->devicePixelRatio();
+                const QPoint from = (QPointF(app.window->mapToGlobal(row->mapToScene(QPointF(50, 34)))) * scale).toPoint();
+                std::thread hand([from] { // the drag holds this thread until the file is dropped
+                    const auto go = [](QPoint at) { SetCursorPos(at.x(), at.y()); mouse_event(MOUSEEVENTF_MOVE, 0, 0, 0, 0); Sleep(40); };
+                    go(from);
+                    Sleep(200);
+                    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+                    Sleep(200);
+                    for (int i = 1; i <= 20; ++i) go(from + (QPoint(100, 80) - from) * i / 20);
+                    Sleep(200);
+                    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+                });
+                const bool arrived = QTest::qWaitFor([&] { return !target.files.isEmpty(); }, 8000);
+                hand.join();
+                QVERIFY2(arrived, "the dragged clip did not arrive");
+                QCOMPARE(target.files, QStringList{made[0]});
+                QVERIFY(QFileInfo::exists(made[0])); // a copy, never a move
+                QTRY_VERIFY(!app.window->property("draggingOut").toBool());
+            }
+#endif
+        }
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join("\n")));
+    }
+
     void cutScreen()
     {
         const QString state = QDir(m_path).filePath("cut"), clips = QDir(m_path).filePath("cut-clips");

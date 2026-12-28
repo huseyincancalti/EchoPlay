@@ -43,6 +43,7 @@ GlassPanel {
         loopA: bar.ui.loopA
         loopB: bar.ui.loopB
         chapters: bar.ui.chapterList
+        clips: bar.ui.cutMarks.parts || []
         bounds: bar.parent
         onSeekRequested: (seconds, exact) => bar.ui.seekTo(seconds, exact)
     }
@@ -127,6 +128,13 @@ GlassPanel {
         y: 35
         height: 44
         spacing: 2
+        IconButton { // one press while watching; the clip waits behind the button beside it
+            objectName: "markButton"
+            visible: bar.ui.canCut && !bar.narrow
+            icon: "bookmark_add"
+            tip: I18n.strings.action_mark_moment
+            onClicked: bar.ui.markMoment()
+        }
         TextButton { // clips out of this recording; says when some are marked already
             objectName: "cutButton"
             readonly property int marked: (bar.ui.cutMarks.parts || []).length
@@ -137,7 +145,7 @@ GlassPanel {
             style: "plain"
             icon: "content_cut"
             iconSize: 20
-            text: bar.width < 960 * Math.max(1, TextSize.scale) ? "" : label
+            text: bar.width < 1004 * Math.max(1, TextSize.scale) ? "" : label
             Accessible.name: label
             readonly property string label: marked === 0 ? I18n.strings.cut_title
                              : (bar.ui.cutMarks.saved ? I18n.strings.cut_button_saved : I18n.strings.cut_button_marked).arg(marked)

@@ -110,7 +110,13 @@ Window {
         dialogs.active = true
         return dialogs.item
     }
-    function showToast(message, ms) { toast.show(message, ms) }
+    function showToast(message, ms, action, run) { toast.show(message, ms, action, run) }
+    function copyFiles(paths) {
+        if (MediaFiles.copyFiles(paths)) toast.show(I18n.strings.file_copied, 4000)
+        else toast.show(I18n.strings.file_copy_failed, 3000)
+    }
+    function hideToast() { toast.visible = false }
+    property bool draggingOut: false // a file of ours is on its way to another program: this window does not ask for it
     // That same click is on its way to the video.
     function clickEndedQuestion() { return Date.now() - root.questionEndedAt < 1000 }
     function pickFile() { chooser().pickVideo(url => root.openUrl(url)) }
@@ -471,6 +477,7 @@ Window {
         {id: "chapter_previous", key: "PgDown", run: () => { if (ui.item) ui.item.stepChapter(-1) }},
         {id: "ab_loop", key: "L", run: () => { if (ui.item) ui.item.cycleLoop() }},
         {id: "save_cut", key: "Ctrl+E", run: () => { if (ui.item) ui.item.openCut() }},
+        {id: "mark_moment", key: "B", run: () => { if (ui.item) ui.item.markMoment() }},
         {id: "track_1", key: "Ctrl+1", run: () => MixerController.toggle(1)},
         {id: "track_2", key: "Ctrl+2", run: () => MixerController.toggle(2)},
         {id: "track_3", key: "Ctrl+3", run: () => MixerController.toggle(3)},
@@ -654,7 +661,7 @@ Window {
         property string dragged
         property bool subtitle: false // a subtitle file over a playing clip: added to it, not opened
         anchors.fill: parent
-        enabled: !root.measuring
+        enabled: !root.measuring && !root.draggingOut
         keys: ["text/uri-list"]
         onEntered: drag => {
             dragged = MediaFiles.displayName(drag.urls[0])

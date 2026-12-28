@@ -142,7 +142,24 @@ Item {
         popover = ""
         playlistOpen = settingsOpen = false
         window.resumeOffer = null
+        window.hideToast() // an "Undo" there would change the marks behind the open screen's back
         cutOpen = true
+    }
+    // "That was good": a clip as long as the user's own length, most of it before now, since one presses after it happened.
+    // The video plays on. The bar comes up to show the clip on the seek bar.
+    function markMoment() {
+        if (!canCut) return
+        const path = cutPath, length = duration, before = cutMarks, seconds = PlayerSettings.cut.seconds
+        const made = CutMarks.mark(path, length, mpv.observed("time-pos") || 0, seconds * 0.75, seconds * 0.25)
+        if (!made.change) return
+        readCutMarks()
+        wake()
+        const text = I18n.strings["mark_" + made.change].arg(made.number)
+        if (made.change === "none") { window.showToast(text, 2500); return }
+        window.showToast(text + "  " + Format.time(made.start) + " – " + Format.time(made.end), 5000, I18n.strings.cut_undo, () => {
+            CutMarks.keep(path, length, before.parts || [], !!before.saved)
+            readCutMarks()
+        })
     }
     onCutOpenChanged: if (!cutOpen) readCutMarks()
     Connections {

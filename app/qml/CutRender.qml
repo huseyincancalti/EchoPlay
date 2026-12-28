@@ -653,22 +653,62 @@ Item {
                 required property string modelData
                 required property int index
                 readonly property var range: render.written[index] || {start: 0, end: 0}
+                readonly property real buttons: watch.width + copy.width + 14
                 readonly property real length: CutSaver.outputs.length === 1 ? render.written.reduce((sum, p) => sum + p.end - p.start, 0) : range.end - range.start
                 objectName: "cutMade-" + index
                 width: doneList.width
                 height: 68
-                Picture { anchors.verticalCenter: parent.verticalCenter; at: made.range.start; rank: 2 + made.index }
+                // The row itself is the file: held and pulled, it goes into a chat or a folder. A copy: the clip stays where it is.
+                Rectangle { anchors.fill: parent; anchors.margins: 1; radius: 12; color: render.glass.control; opacity: grab.containsMouse || grab.pressed ? 0.6 : 0 }
+                Item {
+                    id: carried
+                    Drag.dragType: Drag.Automatic
+                    Drag.supportedActions: Qt.CopyAction
+                    Drag.proposedAction: Qt.CopyAction
+                    Drag.mimeData: ({"text/uri-list": MediaFiles.uriList(made.modelData)})
+                    Drag.hotSpot: Qt.point(12, 12)
+                    Drag.active: grab.drag.active
+                    Drag.onDragFinished: render.cut.window.draggingOut = false
+                }
+                MouseArea {
+                    id: grab
+                    objectName: "cutGrab-" + made.index
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    preventStealing: true
+                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                    drag.target: carried
+                    onPressed: {
+                        render.cut.window.draggingOut = true
+                        still.grabToImage(image => carried.Drag.imageSource = image.url)
+                    }
+                    onReleased: render.cut.window.draggingOut = false
+                    onCanceled: if (!drag.active) render.cut.window.draggingOut = false
+                }
+                Picture { id: still; x: 5; anchors.verticalCenter: parent.verticalCenter; at: made.range.start; rank: 2 + made.index }
                 Column {
-                    x: 116
-                    width: parent.width - x - watch.width - 12
+                    x: 121
+                    width: parent.width - x - made.buttons - 12
                     anchors.verticalCenter: parent.verticalCenter
                     Label { width: parent.width; elide: Text.ElideMiddle; text: made.modelData.split(/[\\/]/).pop(); color: render.glass.text; font.weight: Font.DemiBold }
                     Muted { width: parent.width; textSize: Theme.tokens.type.small; text: Format.length(made.length, render.strings) + ", " + Format.bytes(CutSaver.fileSize(made.modelData)) + ", " + render.strings.cut_checked }
                 }
                 TextButton {
+                    id: copy
+                    objectName: "cutCopy-" + made.index
+                    anchors.right: watch.left
+                    anchors.rightMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "content_copy"
+                    text: doneList.width < 560 ? "" : render.strings.copy
+                    Accessible.name: render.strings.copy
+                    onClicked: render.cut.window.copyFiles([made.modelData])
+                }
+                TextButton {
                     id: watch
                     objectName: "cutWatch-" + made.index
                     anchors.right: parent.right
+                    anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     icon: "play_arrow"
                     iconFilled: true
@@ -677,7 +717,16 @@ Item {
                 }
             }
         }
-        Muted { id: doneNote; x: 22; anchors.bottom: doneFoot.top; anchors.bottomMargin: 12; width: parent.width - 44; text: render.strings.cut_untouched; textSize: Theme.tokens.type.small }
+        Column {
+            id: doneNote
+            x: 22
+            anchors.bottom: doneFoot.top
+            anchors.bottomMargin: 12
+            width: parent.width - 44
+            spacing: 6
+            Label { objectName: "cutShareHint"; width: parent.width; wrapMode: Text.WordWrap; text: render.strings.cut_share_hint; color: render.glass.text }
+            Muted { width: parent.width; text: render.strings.cut_untouched; textSize: Theme.tokens.type.small }
+        }
         Foot {
             id: doneFoot
             TextButton {
@@ -691,6 +740,18 @@ Item {
                 onClicked: { CutSaver.dismiss(); render.cut.leave() }
             }
             TextButton {
+                objectName: "cutCopyAll"
+                visible: CutSaver.outputs.length > 1
+                anchors.right: showInFolder.left
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                implicitHeight: 40
+                icon: "content_copy"
+                text: render.strings.copy_all
+                onClicked: render.cut.window.copyFiles(CutSaver.outputs)
+            }
+            TextButton {
+                id: showInFolder
                 objectName: "cutShowInFolder"
                 anchors.right: parent.right
                 anchors.rightMargin: 14

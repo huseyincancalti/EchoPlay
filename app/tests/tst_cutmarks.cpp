@@ -69,6 +69,32 @@ private slots:
         QCOMPARE(CutMarks(path).marks("a", 10).value("parts").toList(), parts(1, 2));
     }
 
+    // The mark key: a clip round the moment; where clips meet they become one, and nothing else is touched.
+    void aMomentWhileWatching()
+    {
+        QTemporaryDir dir;
+        CutMarks marks(dir.filePath("cuts.json"));
+        const auto made = [](int number, double start, double end, const char *change) {
+            return QVariantMap{{"number", number}, {"start", start}, {"end", end}, {"change", change}};
+        };
+        const auto kept = [&] { return marks.marks("a", 100).value("parts").toList(); };
+        QCOMPARE(marks.mark("a", 100, 50, 15, 5), made(1, 35.0, 55.0, "new"));
+        QCOMPARE(marks.mark("a", 100, 4, 15, 5), made(1, 0.0, 9.0, "new")); // near the start: shorter, and before the other
+        QCOMPARE(marks.mark("a", 100, 100, 15, 5), made(3, 85.0, 100.0, "new")); // at the very end
+        QCOMPARE(kept().size(), 3);
+        QCOMPARE(marks.mark("a", 100, 60, 15, 5), made(2, 35.0, 65.0, "longer")); // the moment went on
+        QCOMPARE(kept().size(), 3);
+        QCOMPARE(marks.mark("a", 100, 52, 15, 5), made(2, 35.0, 65.0, "none"));
+        QCOMPARE(marks.mark("a", 100, 75, 15, 10), made(2, 35.0, 100.0, "longer")); // it reaches the next one too
+        QCOMPARE(kept().size(), 2);
+        // A clip with a name of its own keeps it, and clips that were saved have something new among them.
+        marks.keep("a", 100, parts(10, 20), true);
+        QCOMPARE(marks.mark("a", 100, 24, 15, 5), made(1, 9.0, 29.0, "longer"));
+        QCOMPARE(kept().first().toMap().value("name"), parts(0, 1).first().toMap().value("name"));
+        QCOMPARE(marks.marks("a", 100).value("saved").toBool(), false);
+        QVERIFY(marks.mark("a", 0.1, 0, 15, 5).isEmpty()); // too short for a clip
+    }
+
     void keepsTheNewest()
     {
         QTemporaryDir dir;

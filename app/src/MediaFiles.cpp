@@ -1,10 +1,13 @@
 #include "MediaFiles.h"
 
+#include <QClipboard>
 #include <QCollator>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
+#include <QMimeData>
 #include <algorithm>
 #ifdef Q_OS_WIN
 #define WIN32_LEAN_AND_MEAN
@@ -99,6 +102,20 @@ void MediaFiles::showInFolder(const QString &path)
     }
 #endif
     QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).absolutePath()));
+}
+
+bool MediaFiles::copyFiles(const QStringList &paths)
+{
+    QList<QUrl> urls;
+    for (const QString &path : paths) {
+        if (!QFileInfo(path).isFile()) return false;
+        urls << QUrl::fromLocalFile(path);
+    }
+    if (urls.isEmpty()) return false;
+    auto *files = new QMimeData;
+    files->setUrls(urls);
+    QGuiApplication::clipboard()->setMimeData(files);
+    return true;
 }
 
 bool MediaFiles::moveToTrash(const QString &path)

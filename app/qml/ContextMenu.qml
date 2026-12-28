@@ -128,6 +128,13 @@ Popover {
             available: menu.local
             onClicked: menu.run(() => MediaFiles.showInFolder(menu.path))
         }
+        MenuRow { // to paste it into a chat or a folder
+            objectName: "menuCopyFile"
+            icon: "file_copy"
+            text: menu.strings.copy_file
+            available: menu.local
+            onClicked: menu.run(() => menu.ui.window.copyFiles([menu.path]))
+        }
         MenuRow {
             objectName: "menuInfo"
             visible: !menu.forRow

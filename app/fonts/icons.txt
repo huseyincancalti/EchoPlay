@@ -1,6 +1,7 @@
 add
 arrow_back
 arrow_forward
+bookmark_add
 check
 check_circle
 chevron_left
@@ -21,6 +22,7 @@ equalizer
 error
 expand_less
 expand_more
+file_copy
 file_open
 filter_none
 first_page

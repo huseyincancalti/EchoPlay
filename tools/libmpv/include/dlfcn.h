@@ -2,6 +2,7 @@
 // "./name.dll" is looked for beside the program, and only there: never in the folder the program happens to run in.
 #pragma once
 #define WIN32_LEAN_AND_MEAN
+#include <string.h>
 #include <wchar.h>
 #include <windows.h>
 

@@ -13,10 +13,11 @@ struct MixerPrefs
     QString defaultOn = QStringLiteral("1"); // "all", "none" or track ids "1,3"
     QMap<int, double> gains;                 // only gains other than 1.0
     QSet<int> mono;
+    QSet<int> clean;
 
     bool operator==(const MixerPrefs &o) const
     {
-        return defaultOn == o.defaultOn && gains == o.gains && mono == o.mono;
+        return defaultOn == o.defaultOn && gains == o.gains && mono == o.mono && clean == o.clean;
     }
 };
 
@@ -40,6 +41,15 @@ public:
     };
 
     static constexpr double GainMax = 4.0;
+    // A voice without what is around it: rumble and hum, clicks, steady noise, and what is left of it between the words. Measured on
+    // a real microphone: pauses 20 dB quieter and more, words as loud as before, no delay. A clean voice stays as it is.
+    static constexpr char Cleaning[] = "highpass=f=80,highpass=f=80,adeclick=t=2:b=2:o=50,afwtdn=sigma=0.02:percent=75:adaptive=1,"
+                                       "agate=threshold=0.008:ratio=3:range=0.1:attack=3:release=250:knee=6";
+    // Sudden loud moments pressed down, and nothing above the limit, whatever the volumes add up to. A blast 24 dB above the talk
+    // comes out 10 dB above it; an ordinary scene stays as loud as it was. Before any levelling: after it, that would turn the talk
+    // around a blast down.
+    static constexpr char Limiting[] = "acompressor=threshold=0.25:ratio=6:attack=3:release=200:knee=4:makeup=1.3,"
+                                       "alimiter=limit=0.9:attack=5:release=100:level=0:latency=1";
 
     // mpv's track-list property; keeps the audio tracks. False when there are none yet: mpv can report
     // a track-list without the audio tracks for the first moment after file-loaded (seen live in v1).
@@ -60,6 +70,8 @@ public:
     void setAllEnabled(bool on);
     void setGain(int id, double gain); // clamped to 0..GainMax, rounded to whole percent; enables the track
     void setMono(int id, bool mono);   // enables the track
+    bool isClean(int id) const { return m_clean.contains(id); }
+    void setClean(int id, bool clean); // enables the track
 
     Output output() const;
 
@@ -70,4 +82,5 @@ private:
     QSet<int> m_enabled; // may hold ids this file does not have (prefs "1,3" on a 2-track clip), like v1
     QMap<int, double> m_gains;
     QSet<int> m_mono;
+    QSet<int> m_clean;
 };

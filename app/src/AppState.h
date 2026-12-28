@@ -55,6 +55,8 @@ public:
     void setVolumeMax(int percent);
     bool loudnessBoost() const { return m_loudnessBoost; }
     void setLoudnessBoost(bool on);
+    bool limitPeaks() const { return m_limitPeaks; }
+    void setLimitPeaks(bool on);
     QString loudnessStrength() const { return m_loudnessStrength; } // "low", "medium", "high"
     void setLoudnessStrength(const QString &strength);
     QString audioDevice() const { return m_audioDevice; } // mpv's audio-device; "auto" follows Windows
@@ -150,6 +152,7 @@ private:
     int m_seekStep = 10;
     int m_volumeMax = int(VolumeMax);
     bool m_loudnessBoost = true;
+    bool m_limitPeaks = true;
     QString m_loudnessStrength = QStringLiteral("medium");
     QString m_audioDevice = QStringLiteral("auto");
     QString m_tracksOnOpen = QStringLiteral("last");

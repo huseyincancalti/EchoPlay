@@ -112,6 +112,13 @@ void AppState::setLoudnessBoost(bool on)
     changed();
 }
 
+void AppState::setLimitPeaks(bool on)
+{
+    if (on == m_limitPeaks) return;
+    m_limitPeaks = on;
+    changed();
+}
+
 void AppState::setLoudnessStrength(const QString &strength)
 {
     if (strength == m_loudnessStrength) return;
@@ -342,6 +349,8 @@ void AppState::load()
     }
     for (const QJsonValue &id : mixer.value("mono").toArray())
         if (id.isDouble()) m_mixer.mono.insert(id.toInt());
+    for (const QJsonValue &id : mixer.value("clean").toArray())
+        if (id.isDouble()) m_mixer.clean.insert(id.toInt());
 
     const QJsonObject playback = s.value("playback").toObject();
     static const QRegularExpression endMode("^(next|loop|stop)$");
@@ -366,6 +375,7 @@ void AppState::load()
     const int volumeMax = audio.value("volume_max").toInt();
     if (volumeMax >= 100 && volumeMax <= VolumeMax) m_volumeMax = volumeMax;
     if (audio.value("loudness_boost").isBool()) m_loudnessBoost = audio.value("loudness_boost").toBool();
+    if (audio.value("limit_peaks").isBool()) m_limitPeaks = audio.value("limit_peaks").toBool();
     static const QRegularExpression strength("^(low|medium|high)$");
     if (strength.match(audio.value("loudness_strength").toString()).hasMatch())
         m_loudnessStrength = audio.value("loudness_strength").toString();
@@ -435,23 +445,26 @@ void AppState::save()
     QJsonObject gains;
     for (auto it = m_mixer.gains.cbegin(); it != m_mixer.gains.cend(); ++it)
         gains.insert(QString::number(it.key()), it.value());
-    QList<int> mono(m_mixer.mono.cbegin(), m_mixer.mono.cend());
-    std::sort(mono.begin(), mono.end()); // stable file content for the same state
-    QJsonArray monoIds;
-    for (int id : mono) monoIds.append(id);
+    const auto sorted = [](const QSet<int> &ids) { // stable file content for the same state
+        QList<int> list(ids.cbegin(), ids.cend());
+        std::sort(list.begin(), list.end());
+        QJsonArray array;
+        for (int id : list) array.append(id);
+        return array;
+    };
 
     const QJsonObject s{
         {"schema", Schema},
         {"language", m_language},
         {"volume", m_volume},
         {"quality", m_quality},
-        {"mixer", QJsonObject{{"default_on", m_mixer.defaultOn}, {"gains", gains}, {"mono", monoIds}}},
+        {"mixer", QJsonObject{{"default_on", m_mixer.defaultOn}, {"gains", gains}, {"mono", sorted(m_mixer.mono)}, {"clean", sorted(m_mixer.clean)}}},
         {"playback", QJsonObject{{"end", m_endMode}, {"speed_factor", m_speedFactor}, {"speed_step", m_speedStep},
                                  {"seek_step", m_seekStep}, {"resume", m_resumeMode}, {"click_pauses", m_clickPauses},
                                  {"show_remaining", m_showRemaining}, {"bar_hide_after", m_barHideAfter}, {"idle_line", m_idleLine}}},
         {"always_on_top", m_alwaysOnTop},
         {"window_placement", QJsonObject::fromVariantMap(m_windowPlacement)},
-        {"audio", QJsonObject{{"volume_max", m_volumeMax}, {"loudness_boost", m_loudnessBoost},
+        {"audio", QJsonObject{{"volume_max", m_volumeMax}, {"loudness_boost", m_loudnessBoost}, {"limit_peaks", m_limitPeaks},
                               {"loudness_strength", m_loudnessStrength}, {"device", m_audioDevice},
                               {"tracks_on_open", m_tracksOnOpen}}},
         {"picture", QJsonObject::fromVariantMap(m_picture)},

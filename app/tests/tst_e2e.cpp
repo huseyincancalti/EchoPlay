@@ -456,6 +456,12 @@ private slots:
             QTRY_VERIFY(app.item("mixerChip")->isVisible());
             QVERIFY(app.click("mixerChip"));
             QTRY_VERIFY(app.item("mixerPopover"));
+            app.services.mixer.setClean(2, true); // it goes on playing, cleaned
+            QTRY_VERIFY(Launch::searchVisible(app.item("mixerRow-2"), "trackClean")->property("on").toBool());
+            const double cleaned = app.number("time-pos");
+            QTRY_VERIFY(app.number("time-pos") > cleaned + 0.5);
+            app.shot("mixer-clean");
+            app.services.mixer.setClean(2, false);
             app.shot("mixer");
             const QString beforeRows = app.prop("aid"); // 2: the mic alone, from the keys above
             QCOMPARE(beforeRows, QString("2"));
@@ -628,11 +634,11 @@ private slots:
             QTRY_VERIFY(!app.item("timeText")->property("text").toString().startsWith("-"));
 
             // Loudness boost: v1's levelling by default; off removes the filter while the video plays on.
-            QCOMPARE(app.mpv->observed("af").toList().size(), 1);
+            QCOMPARE(app.mpv->observed("af").toList().size(), 3);
             app.services.player.setLoudnessBoost(false);
-            QTRY_COMPARE(app.mpv->observed("af").toList().size(), 0);
+            QTRY_COMPARE(app.mpv->observed("af").toList().size(), 2);
             app.services.player.setLoudnessBoost(true);
-            QTRY_COMPARE(app.mpv->observed("af").toList().size(), 1);
+            QTRY_COMPARE(app.mpv->observed("af").toList().size(), 3);
 
             // Full screen: F and Esc, then double-click twice.
             app.key(Qt::Key_F);
@@ -1027,9 +1033,12 @@ private slots:
         QTRY_VERIFY(!app.item("controlBar")->isVisible());
         app.shot("settings-audio");
         QVERIFY(app.click("loudnessSwitch"));
+        QTRY_COMPARE(app.mpv->observed("af").toList().size(), 2);
+        QVERIFY(app.click("limitSwitch"));
         QTRY_COMPARE(app.mpv->observed("af").toList().size(), 0);
+        QVERIFY(app.click("limitSwitch"));
         QVERIFY(app.click("loudnessSwitch"));
-        QTRY_COMPARE(app.mpv->observed("af").toList().size(), 1);
+        QTRY_COMPARE(app.mpv->observed("af").toList().size(), 3);
 
         for (const char *tab : {"playback", "picture", "appearance", "language", "screenshots", "shortcuts", "about"}) {
             QVERIFY2(app.click(QByteArray("settingsTab-") + tab), tab);
@@ -2255,12 +2264,23 @@ private slots:
 
         QVERIFY(app.click("cutRender"));
         QTRY_VERIFY(app.item("cutMixed") && app.item("cutMixed")->isVisible());
-        QVERIFY(!app.item("cutLevel-0"));
+        QVERIFY(!app.item("cutLevel-0") && !app.item("cutLimited")->isVisible()); // kept apart: as recorded
         QVERIFY(app.click("cutMixed"));
+        QTRY_VERIFY(app.item("cutLimited")->isVisible() && app.item("cutLimited")->property("checked").toBool()); // as in the settings
+        app.services.player.setLimitPeaks(false);
+        QTRY_VERIFY(!app.item("cutLimited")->property("checked").toBool());
+        QVERIFY(app.click("cutLimited"));
+        QTRY_VERIFY(app.item("cutLimited")->property("checked").toBool());
+        QVERIFY(!app.services.player.limitPeaks()); // for these clips only
         QTRY_VERIFY(app.item("cutLevel-1"));
         QVERIFY(QMetaObject::invokeMethod(Launch::searchVisible(app.item("cutLevel-1"), "cutLevelSlider"), "moved", Q_ARG(double, 0.5)));
         QTRY_COMPARE(Launch::searchVisible(app.item("cutLevel-1"), "cutLevelValue")->property("text").toString(), QString("50%"));
+        QQuickItem *chip = Launch::searchVisible(app.item("cutLevel-1"), "cutLevelClean");
+        QVERIFY(chip && !chip->property("on").toBool());
+        QTest::mouseClick(app.window, Qt::LeftButton, {}, chip->mapToScene(QPointF(chip->width() / 2, chip->height() / 2)).toPoint());
+        QTRY_VERIFY(chip->property("on").toBool());
         QCOMPARE(app.services.mixer.tracks().value(1).toMap().value("gain").toDouble(), 1.0); // the player's mix is as it was
+        QVERIFY(!app.services.mixer.tracks().value(1).toMap().value("clean").toBool());
         QTest::qWait(300);
         app.shot("size-3-levels");
 #ifdef Q_OS_WIN

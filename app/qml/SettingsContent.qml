@@ -153,6 +153,20 @@ Column {
     // Audio
     Row_ {
         tab: "audio"
+        title: content.strings.limit_title
+        description: content.strings.limit_desc
+        ToggleSwitch {
+            objectName: "limitSwitch"
+            width: 44
+            height: 26
+            name: content.strings.limit_title
+            offColor: content.colors.track
+            checked: PlayerSettings.limitPeaks
+            onToggled: PlayerSettings.limitPeaks = !checked
+        }
+    }
+    Row_ {
+        tab: "audio"
         title: content.strings.loudness_title
         description: content.strings.loudness_desc
         ToggleSwitch {

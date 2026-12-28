@@ -150,7 +150,7 @@ Popover {
                     valueWidth: 72
                     text: (quick.ui.audioDelay > 0.004 ? "+" : "") + Math.round(quick.ui.audioDelay * 1000) + " ms"
                     lessName: quick.strings.earlier
-                    moreName: quick.strings.later
+                    moreName: quick.strings.sync_later
                     onLess: quick.ui.mpv.command(["add", "audio-delay", -0.05])
                     onMore: quick.ui.mpv.command(["add", "audio-delay", 0.05])
                 }

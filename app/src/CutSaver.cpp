@@ -154,7 +154,7 @@ bool CutSaver::save(const QString &file, const QVariantList &parts, const QVaria
     m_tracks.clear();
     for (const QVariant &id : options.value("tracks").toList()) m_tracks.append(id.toInt());
     std::sort(m_tracks.begin(), m_tracks.end());
-    m_mix = m_tracks.size() > 1 ? options.value("mix").toString() : QString(); // one track is its own mix
+    m_mix = m_tracks.isEmpty() ? QString() : options.value("mix").toString();
     m_join = options.value("join").toBool() && m_parts.size() > 1;
     m_between = ".mp4";
     m_limit = canShrink() ? options.value("limit").toDouble() : 0;

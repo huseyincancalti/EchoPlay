@@ -16,7 +16,7 @@ class MixerController : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged) // [{id, name, codec, enabled, gain, mono}]
+    Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged) // [{id, name, codec, enabled, gain, mono, clean}]
     Q_PROPERTY(double gainMax READ gainMax CONSTANT)
 
 public:
@@ -34,13 +34,15 @@ public:
     Q_INVOKABLE void setTrackList(const QVariantList &trackList);
 
     // The graph that makes one track of these (mpv's ids), each at its volume and mono, switched on or not. For a file that
-    // holds only them, so they count from 1 (CutSaver). Empty with fewer than two. levels: other volumes than the mixer's, by id.
-    Q_INVOKABLE QString mixOf(const QVariantList &ids, const QVariantMap &levels = {}) const;
+    // holds only them, so they count from 1 (CutSaver). levels: other volumes than the mixer's, by id; clean: the ones to clean;
+    // limited: Mixer::Limiting at the end. Empty when nothing is to be done: one track, as it is.
+    Q_INVOKABLE QString mixOf(const QVariantList &ids, const QVariantMap &levels = {}, const QVariantList &clean = {}, bool limited = false) const;
 
     Q_INVOKABLE void toggle(int id);
     Q_INVOKABLE void setAllEnabled(bool on);
     Q_INVOKABLE void setGain(int id, double gain);
     Q_INVOKABLE void setMono(int id, bool mono);
+    Q_INVOKABLE void setClean(int id, bool clean);
 
     static MixerController *create(QQmlEngine *, QJSEngine *)
     {

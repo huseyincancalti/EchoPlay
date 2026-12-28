@@ -24,6 +24,7 @@ class PlayerSettings : public QObject
     Q_PROPERTY(int seekStep READ seekStep WRITE setSeekStep NOTIFY changed)                // 3, 5, 10, 30 seconds
     Q_PROPERTY(int volumeMax READ volumeMax WRITE setVolumeMax NOTIFY changed)             // 100..300 percent
     Q_PROPERTY(bool loudnessBoost READ loudnessBoost WRITE setLoudnessBoost NOTIFY changed)
+    Q_PROPERTY(bool limitPeaks READ limitPeaks WRITE setLimitPeaks NOTIFY changed) // Mixer::Limiting; clips start out with it too
     Q_PROPERTY(QString loudnessStrength READ loudnessStrength WRITE setLoudnessStrength NOTIFY changed) // "low", "medium", "high"
     Q_PROPERTY(QString audioDevice READ audioDevice WRITE setAudioDevice NOTIFY changed)   // mpv's audio-device
     Q_PROPERTY(QString tracksOnOpen READ tracksOnOpen WRITE setTracksOnOpen NOTIFY changed) // "last", "all"
@@ -67,6 +68,8 @@ public:
     void setVolumeMax(int percent); // clamped to the range
     bool loudnessBoost() const;
     void setLoudnessBoost(bool on);
+    bool limitPeaks() const;
+    void setLimitPeaks(bool on);
     QString loudnessStrength() const;
     void setLoudnessStrength(const QString &strength); // anything else is ignored
     QString audioDevice() const;

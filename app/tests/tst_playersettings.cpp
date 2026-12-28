@@ -3,6 +3,7 @@
 #include <QFileInfo>
 #include <QStandardPaths>
 #include "AppState.h"
+#include "Mixer.h"
 #include "PlayerSettings.h"
 
 class TestPlayerSettings : public QObject
@@ -116,6 +117,9 @@ private slots:
     void loudnessBoostAndAudioDevice()
     {
         const QString medium = "dynaudnorm=p=0.9:m=25:g=15"; // v1's
+        QVERIFY(m_settings->limitPeaks());
+        QCOMPARE(m_settings->mpvOptions({}).value("af").toString(), QString(Mixer::Limiting) + ',' + medium); // in this order
+        m_settings->setLimitPeaks(false);
         QCOMPARE(m_settings->mpvOptions({}).value("af").toString(), medium);
         m_settings->setLoudnessStrength("high");
         const QString high = m_settings->mpvOptions({}).value("af").toString();
@@ -127,6 +131,11 @@ private slots:
         QCOMPARE(m_settings->loudnessStrength(), QString("low"));
         m_settings->setLoudnessBoost(false);
         QCOMPARE(m_settings->mpvOptions({}).value("af").toString(), QString());
+        m_settings->setLimitPeaks(true);
+        QCOMPARE(m_settings->mpvOptions({}).value("af").toString(), QString(Mixer::Limiting));
+        m_settings->setLimitPeaks(false);
+        m_state->save();
+        QVERIFY(!AppState(m_path).limitPeaks());
 
         QCOMPARE(m_settings->mpvOptions({}).value("audio-device").toString(), QString("auto"));
         m_settings->setAudioDevice("wasapi/{1234}");
@@ -305,7 +314,7 @@ private slots:
         QVERIFY(f.open(QIODevice::WriteOnly));
         f.write(R"({"schema":1,"always_on_top":"x","window_placement":{"x":1,"y":1,"width":-5,"height":100},)"
                 R"("playback":{"end":"explode","speed_factor":50,"speed_step":-1,"seek_step":7,"resume":1,"click_pauses":1,"show_remaining":"x"},)"
-                R"("audio":{"volume_max":999,"loudness_boost":"yes","loudness_strength":"max","device":3,"tracks_on_open":"x"},)"
+                R"("audio":{"volume_max":999,"loudness_boost":"yes","limit_peaks":0,"loudness_strength":"max","device":3,"tracks_on_open":"x"},)"
                 R"("picture":{"brightness":500,"contrast":"x","saturation":1.5},)"
                 R"("subtitles":{"scale":"big","position":999},)"
                 R"("first_run_hint_done":"yes","shortcuts":{"mute":5},)"
@@ -321,6 +330,7 @@ private slots:
         QCOMPARE(loaded.seekStep(), 10);
         QCOMPARE(loaded.volumeMax(), 300);
         QVERIFY(loaded.loudnessBoost());
+        QVERIFY(loaded.limitPeaks());
         QCOMPARE(loaded.loudnessStrength(), QString("medium"));
         QCOMPARE(loaded.audioDevice(), QString("auto"));
         QCOMPARE(loaded.tracksOnOpen(), QString("last"));

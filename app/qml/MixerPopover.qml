@@ -188,7 +188,7 @@ Popover {
                     id: gain
                     objectName: "trackGain"
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - gainLabel.width - 12
+                    width: parent.width - gainLabel.width - clean.width - 24
                     from: 0
                     to: MixerController.gainMax
                     value: row.shownGain
@@ -220,6 +220,14 @@ Popover {
                     color: mixer.glass.text
                     font.weight: Font.Bold
                     font.features: {"tnum": 1}
+                }
+                CleanChip {
+                    id: clean
+                    objectName: "trackClean"
+                    anchors.verticalCenter: parent.verticalCenter
+                    on: row.track.clean
+                    name: row.name
+                    onClicked: MixerController.setClean(row.track.id, !on)
                 }
             }
         }

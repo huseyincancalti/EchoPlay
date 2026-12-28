@@ -1,6 +1,7 @@
 #include <QtTest>
 #include <clocale>
 #include "CutSaver.h"
+#include "Mixer.h"
 #include "Mp4TrackNames.h"
 
 // Saves parts of a generated 10 s clip and reads the result back with ffprobe and ffmpeg.
@@ -404,6 +405,40 @@ private slots:
         checkAlike(samples(odd, same), 6.8, samples(both, "0:a:0"), 2.5);
     }
 
+    // One sound cleaned and limited: the pauses go quiet, the words stay as loud and where they were, a blast is pressed down.
+    void cleansAndLimits()
+    {
+        const QString noisy = m_dir.filePath("noisy.mp4");
+        run(ECHOPLAY_FFMPEG, {"-v", "error", "-y", "-i", m_moving, "-f", "lavfi", "-i",
+                              "aevalsrc='0.2*sin(2*PI*440*t)*lt(mod(t,2),1)+0.02*(random(0)-0.5)+0.02*sin(2*PI*50*t)+0.95*sin(2*PI*700*t)*between(t,7.2,7.6)':s=48000:d=10",
+                              "-map", "0:v", "-map", "1", "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", noisy});
+        const QString limit = QString("[aid1]anull,%1[ao]").arg(Mixer::Limiting), both = QString("[aid1]%1,volume=1.00,%2[ao]").arg(Mixer::Cleaning, Mixer::Limiting);
+        const auto level = [](const QList<float> &sound, double from, double to) { // dB
+            double sum = 0;
+            for (int i = int(from * 8000); i < int(to * 8000); ++i) sum += double(sound[i]) * sound[i];
+            return 10 * std::log10(sum / ((to - from) * 8000) + 1e-12);
+        };
+        const QList<float> before = samples(noisy, "0:a:0");
+        CutSaver saver(nullptr);
+        double untouched = 0;
+        for (const QString &mix : {limit, both}) {
+            const QString output = saved(saver, noisy, part(1, 9, "treated"), with(keep(1), "mix", mix)).value(0);
+            QVERIFY2(!output.isEmpty(), qPrintable(saver.error()));
+            double duration = 0;
+            QCOMPARE(streams(output, &duration), (QStringList{"aac,audio", "h264,video"}));
+            checkExact(noisy, output, {{1, 9}});
+            const QList<float> after = samples(output, "0:a:0"); // 1 s earlier
+            const double word = level(after, 3.3, 3.8) - level(before, 4.3, 4.8), pause = level(after, 2.4, 2.9) - level(before, 3.4, 3.9);
+            const double blast = (level(after, 6.3, 6.55) - level(after, 5.3, 5.8)) - (level(before, 7.3, 7.55) - level(before, 6.3, 6.8));
+            const double onset = level(after, 3.02, 3.05) - level(after, 2.95, 2.98); // the word begins at 3
+            qInfo() << "word" << word << "pause" << pause << "blast" << blast << "onset" << onset;
+            QVERIFY(std::abs(word) < 3.5);
+            QVERIFY(blast < -4);
+            QVERIFY(onset > 15);
+            if (mix == limit) untouched = pause;
+            else QVERIFY(pause < untouched - 9);
+        }
+    }
 
     void realRecording()
     {

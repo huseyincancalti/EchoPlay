@@ -302,6 +302,8 @@ Item {
     property bool wasPaused: true
     property var loop: [] // the A-B loop's ends, given back when this closes
     property var levels: ({}) // each sound's volume in clips with one sound, by track; none: the player's own
+    property var cleaned: ({}) // and which are cleaned, the same way
+    property var limited: undefined // sudden loud moments pressed down; undefined: as in the settings
     property var trackOff: [] // the tracks left out of the clips: for this visit only, so none goes missing unnoticed later
     Component.onCompleted: {
         wasPaused = ui.paused

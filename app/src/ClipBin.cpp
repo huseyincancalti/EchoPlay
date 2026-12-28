@@ -4,150 +4,151 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QTimeZone>
 #include <algorithm>
+#include <filesystem>
+#ifdef Q_OS_WIN
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 namespace {
-const QString From = QStringLiteral("from");
+const QString Place = QStringLiteral(".echoplay-deleted");
 
-// The clip in one of the bin's folders; empty while it is still on its way.
-QFileInfo clipIn(const QString &folder)
+// When it was deleted, by its folder's name; not valid for a folder that is not ours.
+QDateTime since(const QFileInfo &home)
 {
-    for (const QFileInfo &file : QDir(folder).entryInfoList(QDir::Files | QDir::Hidden))
-        if (file.fileName() != From && !file.fileName().endsWith(".part")) return file;
-    return {};
+    QDateTime time = QDateTime::fromString(home.fileName().left(18), "yyyyMMdd-HHmmsszzz");
+    time.setTimeZone(QTimeZone::UTC);
+    return time;
+}
+
+QFileInfo clipIn(const QString &home) { return QDir(home).entryInfoList(QDir::Files | QDir::Hidden).value(0); }
+
+// A new name on the same disk: at once whatever the size, all or nothing. Not QFile::rename: that copies when Windows refuses.
+bool rename(const QString &from, const QString &to)
+{
+    if (QFileInfo::exists(to)) return false;
+    std::error_code error;
+    std::filesystem::rename(QFileInfo(from).filesystemFilePath(), QFileInfo(to).filesystemFilePath(), error);
+    return !error;
 }
 } // namespace
 
-ClipBin::ClipBin(const QString &folder, QObject *parent) : QObject(parent), m_folder(folder) {}
-
-ClipBin::~ClipBin()
+ClipBin::ClipBin(const QString &list, QObject *parent) : QObject(parent), m_list(list)
 {
-    for (QThread *thread : std::as_const(m_moving)) {
-        thread->wait();
-        delete thread;
-    }
+    QFile file(m_list);
+    if (file.open(QIODevice::ReadOnly)) m_folders = QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts);
 }
 
-QStringList ClipBin::ids() const { return QDir(m_folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name); }
-
-int ClipBin::count() const
+QStringList ClipBin::homes() const
 {
-    int all = 0;
-    for (const QString &id : ids()) all += clipIn(m_folder + '/' + id).exists();
-    return all;
+    QFileInfoList all;
+    for (const QString &folder : m_folders) all += QDir(folder + '/' + Place).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden);
+    std::sort(all.begin(), all.end(), [](const QFileInfo &a, const QFileInfo &b) { return a.fileName() < b.fileName(); });
+    QStringList homes;
+    for (const QFileInfo &home : std::as_const(all))
+        if (since(home).isValid() && clipIn(home.absoluteFilePath()).exists()) homes.append(home.absoluteFilePath());
+    return homes;
 }
+
+int ClipBin::count() const { return int(homes().size()); }
 
 double ClipBin::bytes() const
 {
     double all = 0;
-    for (const QString &id : ids()) all += double(clipIn(m_folder + '/' + id).size());
+    for (const QString &home : homes()) all += double(clipIn(home).size());
     return all;
 }
 
-// Copied under another name first: half a file never passes for the clip, and the clip goes only when the copy is whole.
-bool ClipBin::move(const QString &from, const QString &to)
+QString ClipBin::folder() const
 {
-    QString half = to + ".part"; // a new file, whatever is there: only our own is ever removed
-    for (int n = 2; QFileInfo::exists(half); ++n) half = to + QString(".%1.part").arg(n);
-    if (QFileInfo::exists(to)) return false;
-    if (QFileInfo(from).absoluteFilePath().left(3).compare(QFileInfo(to).absoluteFilePath().left(3), Qt::CaseInsensitive) == 0
-        && QFile::rename(from, to))
-        return true;
-    if (!QFile::copy(from, half) || QFileInfo(half).size() != QFileInfo(from).size() || !QFile::rename(half, to)) {
-        QFile::remove(half);
-        return false;
-    }
-    if (QFile::remove(from)) return true;
-    QFile::remove(to); // another program holds it: then it stays, and only there
-    return false;
+    const QStringList all = homes();
+    return all.isEmpty() ? QString() : QFileInfo(all.last()).absolutePath();
 }
 
 void ClipBin::put(const QString &path)
 {
-    if (m_going.contains(path)) return; // clicked twice
     const QFileInfo clip(path);
+    const QString folder = clip.absolutePath(), place = folder + '/' + Place;
     // By time, so the names sort by age; a number for two in one moment.
     const QString stamp = QDateTime::currentDateTimeUtc().toString("yyyyMMdd-HHmmsszzz");
-    QString id = stamp;
-    for (int n = 2; QFileInfo::exists(m_folder + '/' + id); ++n) id = stamp + '-' + QString::number(n);
-    const QString home = m_folder + '/' + id;
-    QFile from(home + '/' + From);
-    if (!clip.isFile() || !QDir().mkpath(home) || !from.open(QIODevice::WriteOnly) || from.write(clip.absoluteFilePath().toUtf8()) <= 0) {
-        QDir(home).removeRecursively();
+    QString home = place + '/' + stamp;
+    for (int n = 2; QFileInfo::exists(home); ++n) home = place + '/' + stamp + '-' + QString::number(n);
+    if (!clip.isFile() || !remember(folder) || !QDir().mkpath(home) || !rename(path, home + '/' + clip.fileName())) {
+        leave(home);
         emit failed(path);
         return;
     }
-    from.close();
-    m_going.insert(path);
-    QThread *thread = QThread::create([this, path, home, id, name = clip.fileName()] {
-        const bool there = move(path, home + '/' + name);
-        QMetaObject::invokeMethod(this, [this, there, path, home, id] {
-            m_going.remove(path);
-            if (!there) QDir(home).removeRecursively();
-            emit changed();
-            if (there) emit deleted(path, id);
-            else emit failed(path);
-        }, Qt::QueuedConnection);
-    });
-    m_moving.append(thread);
-    thread->start();
+#ifdef Q_OS_WIN
+    SetFileAttributesW(LPCWSTR(QDir::toNativeSeparators(place).utf16()), FILE_ATTRIBUTE_HIDDEN);
+#endif
+    emit changed();
+    emit deleted(path, home);
 }
 
-void ClipBin::restore(const QString &id)
+void ClipBin::restore(const QString &home)
 {
-    const QString home = m_folder + '/' + id;
-    QFile from(home + '/' + From);
     const QFileInfo clip = clipIn(home);
-    if (id.isEmpty() || id.contains('/') || id.contains('\\') || !clip.exists() || !from.open(QIODevice::ReadOnly)) {
+    if (!homes().contains(home)) {
         emit failed(QString());
         return;
     }
-    const QFileInfo was(QString::fromUtf8(from.readAll()));
-    from.close();
-    QString to = was.absoluteFilePath();
-    for (int n = 2; QFileInfo::exists(to); ++n) to = was.absolutePath() + '/' + was.completeBaseName() + QString(" (%1).").arg(n) + was.suffix();
-    QThread *thread = QThread::create([this, home, to, path = clip.absoluteFilePath()] {
-        const bool there = QDir().mkpath(QFileInfo(to).absolutePath()) && move(path, to);
-        QMetaObject::invokeMethod(this, [this, there, to, home] {
-            if (there) QDir(home).removeRecursively();
-            emit changed();
-            if (there) emit restored(to);
-            else emit failed(to);
-        }, Qt::QueuedConnection);
-    });
-    m_moving.append(thread);
-    thread->start();
+    const QDir folder(QFileInfo(home).absolutePath() + "/..");
+    QString to = QDir::cleanPath(folder.absoluteFilePath(clip.fileName()));
+    for (int n = 2; QFileInfo::exists(to); ++n)
+        to = QDir::cleanPath(folder.absoluteFilePath(clip.completeBaseName() + QString(" (%1).").arg(n) + clip.suffix()));
+    if (!rename(clip.absoluteFilePath(), to)) {
+        emit failed(to);
+        return;
+    }
+    leave(home);
+    emit changed();
+    emit restored(to);
 }
 
 void ClipBin::restoreLast()
 {
-    const QStringList all = ids();
-    const auto last = std::find_if(all.rbegin(), all.rend(), [this](const QString &id) { return clipIn(m_folder + '/' + id).exists(); });
-    if (last != all.rend()) restore(*last);
+    const QStringList all = homes();
+    if (!all.isEmpty()) restore(all.last());
 }
 
 void ClipBin::tidy(int days, double bytes)
 {
     const QDateTime now = QDateTime::currentDateTimeUtc();
-    const auto age = [&now](const QString &id) { // in days; -1: not one of our folders
-        QDateTime since = QDateTime::fromString(id.left(18), "yyyyMMdd-HHmmsszzz");
-        since.setTimeZone(QTimeZone::UTC);
-        return since.isValid() ? double(since.secsTo(now)) / 86400 : -1.0;
-    };
-    QStringList all;
-    bool gone = false;
-    for (const QString &id : ids()) {
-        const QString home = m_folder + '/' + id;
-        if (clipIn(home).exists() ? days > 0 && age(id) >= days : age(id) >= 1) // no clip: a power cut left half a copy
-            gone = QDir(home).removeRecursively() || gone;
-        else if (clipIn(home).exists()) all.append(id);
-    }
+    QStringList all = homes();
     double held = this->bytes();
-    for (qsizetype i = 0; i + 1 < all.size() && bytes > 0 && held > bytes; ++i) {
-        const QString home = m_folder + '/' + all[i];
-        held -= double(clipIn(home).size());
-        gone = QDir(home).removeRecursively() || gone;
+    bool gone = false;
+    for (qsizetype i = 0; i < all.size(); ++i) {
+        const bool old = days > 0 && since(QFileInfo(all[i])).secsTo(now) >= days * 86400LL;
+        const bool many = bytes > 0 && held > bytes && i + 1 < all.size();
+        if (!old && !many) continue;
+        const QFileInfo clip = clipIn(all[i]);
+        if (!QFile::remove(clip.absoluteFilePath())) continue;
+        held -= double(clip.size());
+        leave(all[i]);
+        gone = true;
     }
     if (gone) emit changed();
+}
+
+// The empty folders of a clip that left. rmdir: with anything in them they stay.
+void ClipBin::leave(const QString &home)
+{
+    QDir().rmdir(home);
+    QDir().rmdir(QFileInfo(home).absolutePath());
+}
+
+// Written before anything moves, so no deleted clip is ever forgotten. A folder that is gone or unplugged stays on the list:
+// its disk may come back.
+bool ClipBin::remember(const QString &folder)
+{
+    if (m_folders.contains(folder)) return true;
+    QStringList all = m_folders;
+    all.append(folder);
+    QSaveFile file(m_list);
+    if (!file.open(QIODevice::WriteOnly) || file.write(all.join('\n').toUtf8()) <= 0 || !file.commit()) return false;
+    m_folders = all;
+    return true;
 }

@@ -13,7 +13,7 @@ QVariantList MixerController::tracks() const
     if (!m_applied) return out;
     for (const Mixer::Track &t : m_mixer.tracks()) {
         out.append(QVariantMap{{"id", t.id}, {"name", t.name}, {"codec", t.codec}, {"lang", t.lang}, {"enabled", m_mixer.isEnabled(t.id)},
-                               {"gain", m_mixer.gain(t.id)}, {"mono", m_mixer.isMono(t.id)}});
+                               {"gain", m_mixer.gain(t.id)}, {"mono", m_mixer.isMono(t.id)}, {"clean", m_mixer.isClean(t.id)}});
     }
     return out;
 }
@@ -37,15 +37,19 @@ void MixerController::setTrackList(const QVariantList &trackList)
     emit tracksChanged();
 }
 
-QString MixerController::mixOf(const QVariantList &ids, const QVariantMap &levels) const
+QString MixerController::mixOf(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited) const
 {
     Mixer chosen = m_mixer;
+    for (const Mixer::Track &t : chosen.tracks()) chosen.setClean(t.id, clean.contains(t.id));
+    if (ids.size() == 1) chosen.setMono(ids.first().toInt(), false); // alone it is as recorded, but for what was asked
     for (auto it = levels.begin(); it != levels.end(); ++it) chosen.setGain(it.key().toInt(), it.value().toDouble());
     chosen.setAllEnabled(false);
     for (const QVariant &id : ids) chosen.setEnabled(id.toInt(), true);
     const QList<int> on = chosen.enabledTracks();
-    if (on.size() < 2) return {};
     QString graph = chosen.output().lavfiComplex;
+    if (limited && on.size() == 1 && graph.isEmpty()) graph = QString("[aid%1]anull[ao]").arg(on.first());
+    if (graph.isEmpty()) return {};
+    if (limited) graph.replace("[ao]", QString(",%1[ao]").arg(Mixer::Limiting));
     for (int i = 0; i < on.size(); ++i) // in track order a new number is never above its old one: no two meet
         graph.replace(QString("[aid%1]").arg(on[i]), QString("[aid%1]").arg(i + 1));
     return graph;
@@ -76,6 +80,13 @@ void MixerController::setMono(int id, bool mono)
 {
     if (!m_applied) return;
     m_mixer.setMono(id, mono);
+    userChanged();
+}
+
+void MixerController::setClean(int id, bool clean)
+{
+    if (!m_applied) return;
+    m_mixer.setClean(id, clean);
     userChanged();
 }
 

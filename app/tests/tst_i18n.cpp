@@ -148,6 +148,17 @@ private slots:
         enKeys.sort();
         trKeys.sort();
         QCOMPARE(trKeys, enKeys);
+        // The same key twice: the later one silently replaces the first one's words.
+        for (const QFileInfo &file : QDir(ECHOPLAY_LANG_DIR).entryInfoList({"*.json"})) {
+            QFile f(file.filePath());
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QSet<QString> seen;
+            static const QRegularExpression key("^\\s*\"(\\w+)\"\\s*:", QRegularExpression::MultilineOption);
+            for (const auto &m : key.globalMatch(QString::fromUtf8(f.readAll()))) {
+                QVERIFY2(!seen.contains(m.captured(1)), qPrintable(file.fileName() + ": " + m.captured(1)));
+                seen.insert(m.captured(1));
+            }
+        }
     }
 
     // The What's new card takes the notes of the file whose notes_for is the running version: all files name the same one.

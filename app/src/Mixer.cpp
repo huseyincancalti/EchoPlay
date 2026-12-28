@@ -45,6 +45,7 @@ void Mixer::applyPrefs(const MixerPrefs &prefs)
     }
     m_gains = prefs.gains;
     m_mono = prefs.mono;
+    m_clean = prefs.clean;
     if (prefs.defaultOn != "none" && enabledTracks().isEmpty() && !m_tracks.isEmpty())
         m_enabled.insert(m_tracks.first().id);
 }
@@ -65,6 +66,7 @@ MixerPrefs Mixer::prefs() const
     for (auto it = m_gains.cbegin(); it != m_gains.cend(); ++it)
         if (it.value() != 1.0) p.gains.insert(it.key(), it.value());
     p.mono = m_mono;
+    p.clean = m_clean;
     return p;
 }
 
@@ -101,9 +103,18 @@ void Mixer::setMono(int id, bool mono)
     m_enabled.insert(id);
 }
 
+void Mixer::setClean(int id, bool clean)
+{
+    if (clean) m_clean.insert(id);
+    else m_clean.remove(id);
+    m_enabled.insert(id);
+}
+
 QString Mixer::chain(int id, const QString &out) const
 {
-    QString f = QString("[aid%1]volume=%2").arg(id).arg(gain(id), 0, 'f', 2);
+    QString f = QString("[aid%1]").arg(id);
+    if (isClean(id)) f += QString(Cleaning) + ',';
+    f += "volume=" + QString::number(gain(id), 'f', 2);
     if (isMono(id)) f += ",pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1"; // a mic recorded on one ear
     return f + out;
 }
@@ -113,7 +124,7 @@ Mixer::Output Mixer::output() const
     const QList<int> on = enabledTracks();
     if (on.isEmpty()) return {QString(), "no"};
     // One plain track needs no filter graph: mpv plays it directly.
-    if (on.size() == 1 && gain(on.first()) == 1.0 && !isMono(on.first())) return {QString(), QString::number(on.first())};
+    if (on.size() == 1 && gain(on.first()) == 1.0 && !isMono(on.first()) && !isClean(on.first())) return {QString(), QString::number(on.first())};
     if (on.size() == 1) return {chain(on.first(), "[ao]"), "no"};
     QStringList chains;
     QString labels;

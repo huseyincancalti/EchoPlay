@@ -1,4 +1,5 @@
 #include "PlayerSettings.h"
+#include "Mixer.h"
 
 #include <QDesktopServices>
 #include <QDir>
@@ -107,6 +108,15 @@ void PlayerSettings::setLoudnessBoost(bool on)
 {
     if (on == loudnessBoost()) return;
     m_state->setLoudnessBoost(on);
+    emit changed();
+}
+
+bool PlayerSettings::limitPeaks() const { return m_state->limitPeaks(); }
+
+void PlayerSettings::setLimitPeaks(bool on)
+{
+    if (on == limitPeaks()) return;
+    m_state->setLimitPeaks(on);
     emit changed();
 }
 
@@ -312,9 +322,11 @@ QVariantMap PlayerSettings::mpvOptions(const QString &videoPath) const
     out.insert("sub-pos", QString::number(subtitlePosition()));
     // Medium is v1's levelling. A stronger one lifts quiet parts more (m) and reacts faster (a small g), so it can pump.
     const QString strength = loudnessStrength();
-    out.insert("af", !loudnessBoost()      ? QString()
-                     : strength == "low"   ? QStringLiteral("dynaudnorm=p=0.9:m=10:g=25")
-                     : strength == "high"  ? QStringLiteral("dynaudnorm=p=0.95:m=50:g=9")
-                                           : QStringLiteral("dynaudnorm=p=0.9:m=25:g=15"));
+    QStringList sound;
+    if (limitPeaks()) sound.append(Mixer::Limiting);
+    if (loudnessBoost()) sound.append(strength == "low"    ? "dynaudnorm=p=0.9:m=10:g=25"
+                                      : strength == "high" ? "dynaudnorm=p=0.95:m=50:g=9"
+                                                           : "dynaudnorm=p=0.9:m=25:g=15");
+    out.insert("af", sound.join(','));
     return out;
 }

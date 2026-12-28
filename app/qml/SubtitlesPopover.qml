@@ -150,7 +150,7 @@ Popover {
                     tip: subtitles.strings.subtitle_delay_tip
                     value: (subtitles.ui.subDelay > 0.04 ? "+" : "") + subtitles.ui.subDelay.toFixed(1) + " s"
                     lessName: subtitles.strings.earlier
-                    moreName: subtitles.strings.later
+                    moreName: subtitles.strings.sync_later
                     onLess: subtitles.ui.mpv.command(["add", "sub-delay", -0.1])
                     onMore: subtitles.ui.mpv.command(["add", "sub-delay", 0.1])
                 }

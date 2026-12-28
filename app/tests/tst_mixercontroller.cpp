@@ -92,12 +92,32 @@ private slots:
         m_mixer->setTrackList(clip(2));
         m_mixer->setGain(2, 1.5);
         m_mixer->setMono(1, true);
+        m_mixer->setClean(2, true);
+        QCOMPARE(outputs(spy).last().first, QString("[aid1]volume=1.00,pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1[ev1];[aid2]%1,volume=1.50[ev2];"
+                                                    "[ev1][ev2]amix=inputs=2:normalize=0[ao]").arg(Mixer::Cleaning));
         m_mixer->setAllEnabled(false);
         QCOMPARE(m_state->mixer().defaultOn, QString("none"));
         QCOMPARE(m_state->mixer().gains, (QMap<int, double>{{2, 1.5}}));
         QCOMPARE(m_state->mixer().mono, QSet<int>{1});
+        QCOMPARE(m_state->mixer().clean, QSet<int>{2});
         QCOMPARE(outputs(spy).first(), (QPair<QString, QString>{"", "1"}));
         QCOMPARE(outputs(spy).last(), (QPair<QString, QString>{"", "no"}));
+    }
+
+    // What a clip's one sound is made of: only what is asked, whatever the player itself does.
+    void oneSoundForAClip()
+    {
+        m_mixer->setTrackList(clip(3));
+        m_mixer->setGain(3, 1.5);
+        m_mixer->setMono(3, true);
+        m_mixer->setClean(3, true);
+        const QString limit = Mixer::Limiting, clean = Mixer::Cleaning;
+        QCOMPARE(m_mixer->mixOf({3}, {{"3", 1.0}}), QString()); // alone and nothing asked: not touched
+        QCOMPARE(m_mixer->mixOf({3}, {{"3", 1.0}}, {}, true), "[aid1]anull," + limit + "[ao]");
+        QCOMPARE(m_mixer->mixOf({3}, {{"3", 0.5}}, {3}, true), "[aid1]" + clean + ",volume=0.50," + limit + "[ao]");
+        QCOMPARE(m_mixer->mixOf({1, 2}, {{"2", 0.5}}, {2}, true),
+                 "[aid1]volume=1.00[ev1];[aid2]" + clean + ",volume=0.50[ev2];[ev1][ev2]amix=inputs=2:normalize=0," + limit + "[ao]");
+        QCOMPARE(m_mixer->mixOf({1, 2}), QString("[aid1]volume=1.00[ev1];[aid2]volume=1.00[ev2];[ev1][ev2]amix=inputs=2:normalize=0[ao]"));
     }
 
     void sameResultIsNotAppliedTwice()

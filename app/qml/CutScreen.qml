@@ -203,8 +203,27 @@ Item {
         wantedAt = at
         if (!seekRuns.running) sendSeek()
     }
+    // One picture on or back, by mpv's own count: a recording's pictures are not all equally long (games drop some), and a step
+    // reckoned from the frame rate landed one too far now and then. One at a time: mpv only guesses at several. A few presses wait their turn, not more, or a
+    // held key would run on after it is let go.
+    property int steps: 0
+    property bool follows: false // the line goes where the step landed
+    function step(count) {
+        if (!ui.hasVideo) { go(at + count * frame); return }
+        if (playing) stopPlaying()
+        steps = Math.min(4, Math.max(-4, steps + count))
+        if (!seekRuns.running) sendSeek()
+    }
     function sendSeek() {
+        if (wantedAt < 0 && steps !== 0) {
+            follows = true
+            const way = Math.sign(steps)
+            mpv.command(["frame-step", way, "seek"])
+            steps -= way
+            seekRuns.restart()
+        }
         if (wantedAt < 0) return
+        follows = false
         // At the very end there is no frame to show: the last one.
         mpv.command(["seek", Math.min(wantedAt, Math.max(0, duration - frame)), rough ? "absolute+keyframes" : "absolute+exact"])
         wantedAt = -1
@@ -213,6 +232,9 @@ Item {
     Timer { id: seekRuns; interval: 700; onTriggered: cutter.sendSeek() } // no answer: go on
     Connections {
         target: cutter.mpv
+        function onPropertyChanged(name, value) {
+            if (name === "time-pos" && cutter.follows && !cutter.playing && typeof value === "number") cutter.at = value
+        }
         function onPlaybackRestarted() {
             if (!seekRuns.running) return
             seekRuns.stop()
@@ -314,14 +336,23 @@ Item {
         if ((mpv.observed("path") || "") === ui.cutPath) ["ab-loop-a", "ab-loop-b"].forEach((name, i) => { if (loop[i] >= 0) mpv.setProperty(name, String(loop[i])) })
         if (!wasPaused) mpv.setProperty("pause", false)
     }
+    // Marks nobody saved as clips yet: they stay in CutMarks, but leaving asks first.
+    readonly property bool unsaved: own && parts.length > 0 && savedAs !== ranges()
+    property var leaving: null // what goes on after "Leave", while the question is there
+    function askToLeave(then) {
+        if (playing) stopPlaying()
+        popup = ""
+        leaving = then
+    }
     function leave() {
-        if (own && parts.length > 0 && savedAs !== ranges()) window.showToast(strings.cut_kept, 4000)
-        ui.cutOpen = false
+        if (unsaved) askToLeave(() => { window.showToast(strings.cut_kept, 4000); ui.cutOpen = false })
+        else ui.cutOpen = false
     }
     // The top thing closes first.
     function closeTop() {
         if (CutSaver.state === "saving") return
-        if (popup !== "") popup = ""
+        if (leaving) leaving = null
+        else if (popup !== "") popup = ""
         else if (rendering) { if (!render.closeTop()) back() }
         else leave()
     }
@@ -345,18 +376,26 @@ Item {
     }
 
     // Laid over the player's own keys, which are off meanwhile (Main.qml). A text field takes what it needs first.
-    component Key: Shortcut { context: Qt.ApplicationShortcut; enabled: !cutter.rendering }
+    component Key: Shortcut { context: Qt.ApplicationShortcut; enabled: !cutter.rendering && !cutter.leaving }
     Key { sequence: "Space"; onActivated: cutter.togglePlay() }
-    Key { sequence: "Left"; onActivated: cutter.go(cutter.at - cutter.frame) }
-    Key { sequence: "Right"; onActivated: cutter.go(cutter.at + cutter.frame) }
+    Key { sequence: "Left"; onActivated: cutter.step(-1) }
+    Key { sequence: "Right"; onActivated: cutter.step(1) }
     Key { sequence: "Shift+Left"; onActivated: cutter.go(cutter.at - 1) }
     Key { sequence: "Shift+Right"; onActivated: cutter.go(cutter.at + 1) }
     Key { sequence: "I"; onActivated: cutter.edgeTo("start", cutter.at) }
     Key { sequence: "Shift+I"; onActivated: cutter.edgeTo("start", 0) }
     Key { sequence: "O"; onActivated: cutter.edgeTo("end", cutter.at) }
     Key { sequence: "Shift+O"; onActivated: cutter.edgeTo("end", cutter.duration) }
-    Key { sequence: "N"; onActivated: cutter.addHere() }
+    Key { sequence: "N"; onActivated: cutter.addAt(PlayerSettings.cut.place) }
     Key { sequence: "Delete"; onActivated: cutter.remove() }
+    Key { sequence: "Home"; onActivated: if (cutter.part) cutter.go(cutter.part.start) }
+    Key { sequence: "End"; onActivated: if (cutter.part) cutter.go(cutter.part.end) }
+    Key { sequence: "PgUp"; onActivated: cutter.choose(cutter.current - 1) }
+    Key { sequence: "PgDown"; onActivated: cutter.choose(cutter.current + 1) }
+    Key { sequences: ["+", "="]; onActivated: cutter.zoom(0.5, cutter.at) }
+    Key { sequence: "-"; onActivated: cutter.zoom(2, cutter.at) }
+    Key { sequence: "Ctrl+S"; onActivated: cutter.openRender() }
+    Key { sequences: ["F1", "?"]; onActivated: cutter.popup = cutter.popup === "keys" ? "" : "keys" }
     Key { sequence: "Ctrl+Z"; onActivated: cutter.undo() }
     Key { sequences: ["Ctrl+Y", "Ctrl+Shift+Z"]; onActivated: cutter.redo() }
 
@@ -634,6 +673,17 @@ Item {
                 Row {
                     id: tools
                     anchors.right: parent.right
+                    ToolButton {
+                        objectName: "cutKeys"
+                        style: cutter.popup === "keys" ? "control" : "plain"
+                        padding: 9
+                        icon: "keyboard"
+                        Accessible.name: cutter.strings.cut_keys
+                        onClicked: {
+                            const open = cutter.popup === "keys"
+                            cutter.act(() => cutter.popup = open ? "" : "keys")
+                        }
+                    }
                     ToolButton { // one layer down, and only one: everything that is not needed for a clip
                         objectName: "cutFine"
                         style: cutter.fineOpen ? "control" : "plain"
@@ -1398,6 +1448,43 @@ Item {
         }
         MouseArea { id: rowMouse; anchors.fill: parent; hoverEnabled: true; onClicked: menuRow.clicked() }
     }
+    Menu { // what the keyboard does here
+        objectName: "cutKeysMenu"
+        width: Math.min(430 * TextSize.scale, cutter.width - 16)
+        visible: cutter.popup === "keys"
+        x: cutter.width - width - 16
+        y: Math.max(cutter.videoTop + 4, dock.y + 10 - height - 4)
+        Label { leftPadding: 12; height: 34; verticalAlignment: Text.AlignVCenter; text: cutter.strings.cut_keys; color: cutter.glass.text; font.weight: Font.Bold }
+        Repeater {
+            model: [[["Space"], "cut_key_play"], [["←", "→"], "cut_key_frame"], [["Shift ←", "Shift →"], "cut_key_second"], [["I", "O"], "cut_key_edges"], [["Home", "End"], "cut_key_ends"],
+                    [["N"], "cut_add"], [["PgUp", "PgDn"], "cut_key_choose"], [["Del"], "cut_remove"], [["Ctrl Z", "Ctrl Y"], "cut_key_undo"], [["+", "-"], "cut_zoom"], [["Ctrl S"], "cut_save"]]
+            Item {
+                id: keyRow
+                required property var modelData
+                width: parent.width
+                height: 28
+                Row {
+                    x: 12
+                    spacing: 5
+                    anchors.verticalCenter: parent.verticalCenter
+                    Repeater {
+                        model: keyRow.modelData[0]
+                        Rectangle {
+                            required property string modelData
+                            width: Math.max(26, cap.width + 14)
+                            height: 23
+                            radius: 6
+                            color: cutter.glass.control
+                            border.width: 1
+                            border.color: cutter.glass.border
+                            Label { id: cap; anchors.centerIn: parent; text: parent.modelData; color: cutter.glass.text; textSize: Theme.tokens.type.small; font.weight: Font.DemiBold }
+                        }
+                    }
+                }
+                Label { x: parent.width * 0.42; width: parent.width - x - 10; anchors.verticalCenter: parent.verticalCenter; text: cutter.strings[keyRow.modelData[1]]; color: cutter.glass.text }
+            }
+        }
+    }
     Menu {
         id: addMenu
         readonly property int seconds: PlayerSettings.cut.seconds
@@ -1531,5 +1618,43 @@ Item {
         anchors.topMargin: cutter.ui.fullScreen ? 0 : 40
         visible: cutter.rendering
         cut: cutter
+    }
+
+    Rectangle { // leaving with clips nobody saved
+        id: question
+        objectName: "cutLeaveQuestion"
+        visible: !!cutter.leaving
+        z: 5
+        anchors.fill: parent
+        color: Qt.alpha(cutter.glass.fill, 0.78)
+        onVisibleChanged: if (visible) stayButton.forceActiveFocus(); else cutter.forceActiveFocus()
+        MouseArea { anchors.fill: parent; hoverEnabled: true; onWheel: wheel => wheel.accepted = true }
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(520 * TextSize.scale, parent.width - 24)
+            height: questionColumn.height + 44
+            radius: Theme.tokens.radius.xl
+            color: Qt.tint(cutter.glass.fill, Qt.alpha(cutter.glass.text, 0.05))
+            border.width: 1
+            border.color: cutter.glass.border
+            Column {
+                id: questionColumn
+                x: 22
+                y: 22
+                width: parent.width - 44
+                spacing: 12
+                Label { width: parent.width; wrapMode: Text.WordWrap; text: cutter.strings.cut_leave_title; color: cutter.glass.text; textSize: Theme.tokens.type.heading; font.weight: Font.Bold }
+                Label { width: parent.width; wrapMode: Text.WordWrap; text: cutter.strings.cut_leave_note; color: cutter.glass.textMuted }
+                Flow {
+                    width: parent.width
+                    topPadding: 8
+                    spacing: 8
+                    layoutDirection: Qt.RightToLeft
+                    TextButton { objectName: "cutLeaveSave"; implicitHeight: 40; style: "primary"; text: cutter.strings.cut_save; onClicked: { cutter.leaving = null; cutter.openRender() } }
+                    TextButton { id: stayButton; objectName: "cutLeaveStay"; implicitHeight: 40; text: cutter.strings.cut_leave_stay; onClicked: cutter.leaving = null }
+                    TextButton { objectName: "cutLeaveGo"; implicitHeight: 40; style: "plain"; text: cutter.strings.cut_leave_go; onClicked: { const then = cutter.leaving; cutter.leaving = null; then() } }
+                }
+            }
+        }
     }
 }

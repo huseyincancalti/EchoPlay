@@ -29,6 +29,7 @@ Item {
     readonly property real longest: join ? seconds : Math.max(...parts.map(p => p.end - p.start), 0)
     readonly property bool tooLong: limit > 0 && longest > CutSaver.longest(limit * 1e6)
     function level(track) { const own = cut.levels[track.id]; return own === undefined ? track.gain : own }
+    function levels() { const all = {}; for (const t of kept) all[t.id] = level(t); return all }
     function setLevel(id, value) { const all = Object.assign({}, cut.levels); all[id] = value; cut.levels = all }
     readonly property int files: join ? 1 : parts.length
     readonly property real seconds: parts.reduce((sum, p) => sum + p.end - p.start, 0)
@@ -45,6 +46,8 @@ Item {
     readonly property var problems: typing >= 0 ? parts.slice(0, files).map(p => CutSaver.nameProblem(p.name)) : []
     readonly property bool ready: !tooLong && disk.ok && disk.free > room && problems.every(p => p === "")
     property bool choosing: false // the folder menu
+    property var gone: [] // deleted again right here
+    readonly property var remaining: CutSaver.outputs.filter(file => !gone.includes(file))
     property var written: []      // {start, end} of the clips just saved, for their pictures
 
     function look() { if (visible) CutSaver.lookAt(folder, parts.slice(0, files).map(p => p.name), type) }
@@ -61,8 +64,9 @@ Item {
         written = parts.map(p => ({start: p.start, end: p.end}))
         const ids = kept.map(t => t.id)
         cut.keep() // the names too
+        gone = []
         CutSaver.save(ui.cutPath, parts, {folder: folder, tracks: ids, limit: limit * 1e6, join: join,
-                                          mix: mixed ? MixerController.mixOf(ids, Object.fromEntries(kept.map(t => [t.id, level(t)]))) : ""})
+                                          mix: mixed ? MixerController.mixOf(ids, levels()) : ""})
     }
     function toggleTrack(id) { cut.trackOff = cut.trackOff.includes(id) ? cut.trackOff.filter(t => t !== id) : cut.trackOff.concat([id]) }
     // Here and not in their rows: what these do takes the rows away, and a row's own code ends with it.
@@ -100,6 +104,12 @@ Item {
         }
     }
 
+    Connections {
+        target: ClipBin
+        function onDeleted(path) { if (CutSaver.outputs.includes(path)) render.gone = render.gone.concat([path]) }
+        function onRestored(path) { render.gone = render.gone.filter(file => file !== path) }
+    }
+    Shortcut { context: Qt.ApplicationShortcut; enabled: render.visible && render.phase === "idle"; sequence: "Ctrl+S"; onActivated: render.start() }
     Timer { id: keepNames; interval: 300; onTriggered: render.cut.keep() }
     Component.onDestruction: if (keepNames.running) cut.keep()
 
@@ -288,6 +298,39 @@ Item {
                             }
                         }
                     }
+                }
+                Item { width: 1; height: 6 }
+                Column {
+                    width: parent.width
+                    spacing: 7
+                    Heading { text: render.strings.cut_where }
+                    Rectangle {
+                        id: folderBox
+                        width: parent.width
+                        height: 48
+                        radius: 11
+                        color: render.glass.control
+                        Icon { x: 13; anchors.verticalCenter: parent.verticalCenter; name: "folder"; filled: true; size: 21; color: render.glass.text }
+                        Label {
+                            objectName: "cutFolder"
+                            x: 44
+                            width: parent.width - x - changeFolder.width - 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            elide: Text.ElideMiddle
+                            text: render.shownPath(render.folder)
+                            color: render.glass.text
+                        }
+                        TextButton {
+                            id: changeFolder
+                            objectName: "cutChange"
+                            anchors.right: parent.right
+                            anchors.rightMargin: 6
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: render.strings.cut_change
+                            onClicked: { render.forceActiveFocus(); render.choosing = !render.choosing }
+                        }
+                    }
+                    Muted { visible: render.limit === 0 && !CutSaver.exactStart(render.ui.cutPath); width: parent.width; text: render.strings.cut_early; textSize: Theme.tokens.type.small }
                 }
             }
             Column {
@@ -501,38 +544,6 @@ Item {
                     Muted { width: parent.width; textSize: Theme.tokens.type.small; text: render.limit > 0 ? render.strings.cut_size_fit_note : render.strings.cut_size_same_note }
                     Warning { objectName: "cutTooLong"; visible: render.tooLong; width: parent.width; text: render.strings.cut_too_long.arg(render.limit).arg(Format.length(CutSaver.longest(render.limit * 1e6), render.strings)) }
                 }
-                Column {
-                    width: parent.width
-                    spacing: 7
-                    Heading { text: render.strings.cut_where }
-                    Rectangle {
-                        id: folderBox
-                        width: parent.width
-                        height: 48
-                        radius: 11
-                        color: render.glass.control
-                        Icon { x: 13; anchors.verticalCenter: parent.verticalCenter; name: "folder"; filled: true; size: 21; color: render.glass.text }
-                        Label {
-                            objectName: "cutFolder"
-                            x: 44
-                            width: parent.width - x - changeFolder.width - 16
-                            anchors.verticalCenter: parent.verticalCenter
-                            elide: Text.ElideMiddle
-                            text: render.shownPath(render.folder)
-                            color: render.glass.text
-                        }
-                        TextButton {
-                            id: changeFolder
-                            objectName: "cutChange"
-                            anchors.right: parent.right
-                            anchors.rightMargin: 6
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: render.strings.cut_change
-                            onClicked: { render.forceActiveFocus(); render.choosing = !render.choosing }
-                        }
-                    }
-                    Muted { visible: render.limit === 0 && !CutSaver.exactStart(render.ui.cutPath); width: parent.width; text: render.strings.cut_early; textSize: Theme.tokens.type.small }
-                }
             }
         }
         Foot {
@@ -583,7 +594,7 @@ Item {
         Rectangle { // where to: over everything, or the body would cut it off
             objectName: "cutFolderMenu"
             visible: render.choosing
-            readonly property point at: visible && body.contentY + settings.height + choiceColumn.height + body.width >= 0 ? folderBox.mapToItem(settings, 0, 0) : Qt.point(0, 0)
+            readonly property point at: visible && body.contentY + settings.height + nameColumn.height + body.width >= 0 ? folderBox.mapToItem(settings, 0, 0) : Qt.point(0, 0)
             x: at.x + folderBox.width - width
             y: Math.max(8, at.y - height - 6)
             width: Math.min(380, folderBox.width)
@@ -749,11 +760,12 @@ Item {
                 required property string modelData
                 required property int index
                 readonly property var range: render.written[index] || {start: 0, end: 0}
-                readonly property real buttons: watch.width + copy.width + 14
+                readonly property real buttons: watch.width + copy.width + bin.width + 20
                 readonly property real length: CutSaver.outputs.length === 1 ? render.written.reduce((sum, p) => sum + p.end - p.start, 0) : range.end - range.start
                 objectName: "cutMade-" + index
                 width: doneList.width
-                height: 68
+                visible: !render.gone.includes(modelData)
+                height: visible ? 68 : 0
                 // The row itself is the file: held and pulled, it goes into a chat or a folder. A copy: the clip stays where it is.
                 Rectangle { anchors.fill: parent; anchors.margins: 1; radius: 12; color: render.glass.control; opacity: grab.containsMouse || grab.pressed ? 0.6 : 0 }
                 Item {
@@ -788,6 +800,19 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     Label { width: parent.width; elide: Text.ElideMiddle; text: made.modelData.split(/[\\/]/).pop(); color: render.glass.text; font.weight: Font.DemiBold }
                     Muted { width: parent.width; textSize: Theme.tokens.type.small; text: Format.length(made.length, render.strings) + ", " + Format.bytes(CutSaver.fileSize(made.modelData)) + ", " + render.strings.cut_checked }
+                }
+                IconButton { // into ClipBin: it can be taken back
+                    id: bin
+                    objectName: "cutDelete-" + made.index
+                    width: 36
+                    height: 36
+                    anchors.right: copy.left
+                    anchors.rightMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "delete"
+                    iconSize: 20
+                    tip: render.strings.clip_delete
+                    onClicked: ClipBin.put(made.modelData)
                 }
                 TextButton {
                     id: copy
@@ -837,18 +862,19 @@ Item {
             }
             TextButton {
                 objectName: "cutCopyAll"
-                visible: CutSaver.outputs.length > 1
+                visible: render.remaining.length > 1
                 anchors.right: showInFolder.left
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
                 implicitHeight: 40
                 icon: "content_copy"
                 text: render.strings.copy_all
-                onClicked: render.cut.window.copyFiles(CutSaver.outputs)
+                onClicked: render.cut.window.copyFiles(render.remaining)
             }
             TextButton {
                 id: showInFolder
                 objectName: "cutShowInFolder"
+                visible: render.remaining.length > 0
                 anchors.right: parent.right
                 anchors.rightMargin: 14
                 anchors.verticalCenter: parent.verticalCenter
@@ -856,7 +882,7 @@ Item {
                 style: "primary"
                 icon: "folder_open"
                 text: render.strings.show_in_folder
-                onClicked: MediaFiles.showInFolder(CutSaver.outputs[0])
+                onClicked: MediaFiles.showInFolder(render.remaining[0])
             }
         }
     }

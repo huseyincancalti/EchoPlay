@@ -30,6 +30,7 @@ add_executable(setup_on_close setup_on_close.cpp ../src/SetupLock.h ../src/Setup
 target_include_directories(setup_on_close PRIVATE ../src)
 target_link_libraries(setup_on_close PRIVATE Qt6::Core)
 echoplay_test(resumestore ../src/ResumeStore.h ../src/ResumeStore.cpp)
+echoplay_test(clipbin ../src/ClipBin.h ../src/ClipBin.cpp)
 echoplay_test(cutmarks ../src/CutMarks.h ../src/CutMarks.cpp ../src/ResumeStore.h ../src/ResumeStore.cpp)
 echoplay_test(mediafiles ../src/MediaFiles.h ../src/MediaFiles.cpp)
 target_compile_definitions(tst_mediafiles PRIVATE ECHOPLAY_INSTALLER_ISS="${CMAKE_SOURCE_DIR}/../installer/windows/v2/EchoPlay.iss")

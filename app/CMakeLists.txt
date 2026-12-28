@@ -59,7 +59,7 @@ qt_add_qml_module(echoplay_lib
             src/SilenceCheck.h src/SilenceCheck.cpp src/PlayerSettings.h src/PlayerSettings.cpp
             src/Services.h src/Services.cpp src/WindowChrome.h src/WindowChrome.cpp src/MediaFiles.h src/MediaFiles.cpp
             src/ErrorReport.h src/ErrorReport.cpp src/ClipInfo.h src/ClipInfo.cpp src/CutSaver.h src/CutSaver.cpp
-            src/CutMarks.h src/CutMarks.cpp src/FilmStrip.h src/FilmStrip.cpp src/SoundWave.h src/SoundWave.cpp
+            src/CutMarks.h src/CutMarks.cpp src/ClipBin.h src/ClipBin.cpp src/FilmStrip.h src/FilmStrip.cpp src/SoundWave.h src/SoundWave.cpp
             src/TaskbarButtons.h src/TaskbarButtons.cpp
 )
 qt_add_shaders(echoplay_lib "shaders" PREFIX "/shaders" BASE "${CMAKE_CURRENT_SOURCE_DIR}/shaders" FILES shaders/glass.frag)

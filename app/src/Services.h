@@ -3,6 +3,7 @@
 #include <QString>
 #include "AppState.h"
 #include "ClipInfo.h"
+#include "ClipBin.h"
 #include "CutMarks.h"
 #include "CutSaver.h"
 #include "I18n.h"
@@ -38,4 +39,5 @@ struct Services
     SilenceCheck silence;
     CutSaver cuts;
     CutMarks cutMarks;
+    ClipBin clipBin;
 };

@@ -415,6 +415,7 @@ Window {
     }
     readonly property bool cutting: !!ui.item && ui.item.cutOpen
     // Clips being written: closing waits for them, and says so. Asked again, it stops them; no half-written file stays.
+    property bool leavingCut: false // asked and answered
     property bool closeWhenSaved: false
     Connections {
         target: CutSaver
@@ -429,6 +430,12 @@ Window {
             root.closeWhenSaved = true
             close.accepted = false
             toast.show(I18n.strings.cut_close_waits, 6000)
+            return
+        }
+        const cut = ui.item ? ui.item.cutScreen : null
+        if (cut && cut.unsaved && !root.leavingCut) {
+            close.accepted = false
+            cut.askToLeave(() => { root.leavingCut = true; root.close() })
             return
         }
         rememberPosition()
@@ -448,6 +455,19 @@ Window {
         function onApplyRequested(options) {
             for (const name in options) mpv.setProperty(name, options[name])
         }
+    }
+
+    // Deleted clips: what is too old or too much goes, well after the start and after each new one.
+    function tidyClips() { ClipBin.tidy(PlayerSettings.cut.keep_days, PlayerSettings.cut.keep_gb * 1e9) }
+    Timer { running: !root.measuring; interval: 20000; onTriggered: root.tidyClips() }
+    Connections {
+        target: ClipBin
+        function onDeleted(path, id) {
+            toast.show(I18n.strings.clip_deleted, 8000, I18n.strings.cut_undo, () => ClipBin.restore(id))
+            root.tidyClips()
+        }
+        function onRestored(path) { toast.show(I18n.strings.clip_restored, 3000) }
+        function onFailed(path) { toast.show(I18n.strings.clip_not_deleted, 4000) }
     }
 
     WindowChrome { id: chrome }

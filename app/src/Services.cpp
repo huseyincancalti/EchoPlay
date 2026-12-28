@@ -22,7 +22,8 @@ Services::Services(const QString &configDir, const QString &appDir, const QStrin
       clipInfo(nullptr),
       silence(nullptr),
       cuts(nullptr),
-      cutMarks(configDir + "/cuts.json")
+      cutMarks(configDir + "/cuts.json"),
+      clipBin(configDir + "/deleted-clips", nullptr)
 {
     i18n.setLanguage(state.language()); // empty: the system language, and nothing is saved until the user picks one
     QObject::connect(&i18n, &I18n::languageChanged, &state, [this] { state.setLanguage(i18n.language()); });
@@ -50,4 +51,5 @@ Services::Services(const QString &configDir, const QString &appDir, const QStrin
     SilenceCheck::setInstance(&silence);
     CutSaver::setInstance(&cuts);
     CutMarks::setInstance(&cutMarks);
+    ClipBin::setInstance(&clipBin);
 }

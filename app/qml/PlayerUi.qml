@@ -127,6 +127,7 @@ Item {
     }
     // Clips taken out of this recording: CutScreen, over everything. Their marks stay with the recording (CutMarks).
     property bool cutOpen: false
+    readonly property var cutScreen: cutLoader.item
     property string cutPath: "" // the recording it is about
     property var cutMarks: ({}) // this recording's, for the bar's button
     property real framesPerSecond: 0

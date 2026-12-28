@@ -159,7 +159,8 @@ private:
     QString m_resumeMode = QStringLiteral("ask");
     bool m_firstRunHintDone = false;
     QVariantMap m_cut{{"mixed", false}, {"join", false}, {"folder", ""}, {"seconds", 20}, {"waves", false}, {"fine", false},
-                      {"limit", 0}, {"place", "here"}}; // limit: MB a clip must fit in, 0 = as recorded; place: where "Add a clip" puts one
+                      {"limit", 0}, {"place", "here"}, {"keep_days", 30}, {"keep_gb", 5}}; // limit: MB a clip must fit in, 0 = as recorded; place: where "Add a clip" puts one;
+                      // keep_*: how long and how much of deleted clips stays in ClipBin, 0 = no limit
     bool m_clickPauses = true;
     bool m_showRemaining = false;
     bool m_alwaysOnTop = false;

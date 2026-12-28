@@ -2227,6 +2227,7 @@ private slots:
         QVERIFY2(app.playing(), "the clip did not start playing");
         const auto count = [&] { return app.item("cutScreen")->property("parts").toList().size(); };
         const auto part = [&](int i) { return app.item("cutScreen")->property("parts").value<QVariant>().toList().value(i).toMap(); };
+        app.services.i18n.setLanguage("tr"); // the maintainer looks at these pictures
         app.key(Qt::Key_E, Qt::ControlModifier);
         QTRY_VERIFY(app.item("cutScreen"));
         QTRY_COMPARE(count(), 1);
@@ -2276,6 +2277,101 @@ private slots:
         QTest::qWait(300);
         app.shot("size-5-done");
 #endif
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join("\n")));
+    }
+
+    // Arrows go picture by picture whatever the recording's timing; leaving asks; a saved clip can be deleted and brought back.
+    void cutKeysLeavingDeleting()
+    {
+        const QString state = QDir(m_path).filePath("keys"), clips = QDir(m_path).filePath("keys-clips");
+        for (const QString &dir : {state, clips}) {
+            QDir(dir).removeRecursively();
+            QVERIFY(QDir().mkpath(dir));
+        }
+        // As games record: some pictures are missing, so they are not equally long.
+        const QString clip = clips + "/uneven.mp4";
+        QProcess ffmpeg;
+        ffmpeg.start("ffmpeg", {"-v", "error", "-y", "-i", m_clip, "-t", "8", "-map", "0:v", "-map", "0:a", "-vf", "scale=640:-2,select='not(eq(mod(n,7),3)+eq(mod(n,11),5))'",
+                                "-fps_mode", "vfr", "-c:v", "libx264", "-preset", "veryfast", "-c:a", "copy", clip});
+        QVERIFY(ffmpeg.waitForFinished(60000) && ffmpeg.exitCode() == 0);
+        ffmpeg.start("ffprobe", {"-v", "error", "-select_streams", "v", "-show_entries", "frame=pts_time", "-of", "csv=p=0", clip});
+        QVERIFY(ffmpeg.waitForFinished(60000));
+        QList<double> times;
+        for (const QByteArray &line : ffmpeg.readAllStandardOutput().split('\n'))
+            if (!line.trimmed().isEmpty()) times.append(line.split(',').first().trimmed().toDouble());
+        QVERIFY(times.size() > 200);
+        QStringList warnings; // outlives the engine
+        Launch app(state, clip, QDir(m_path).filePath("keys.log"));
+        QVERIFY(app.mpv);
+        QObject::connect(&app.engine, &QQmlEngine::warnings, &app.engine, [&](const QList<QQmlError> &all) { for (const QQmlError &e : all) warnings << e.toString(); });
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        app.services.i18n.setLanguage("tr"); // the maintainer looks at these pictures
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        const auto screen = [&] { return app.item("cutScreen"); };
+        QTRY_VERIFY(screen());
+        QTest::qWait(600);
+        const auto at = [&] { return screen()->property("at").toDouble(); };
+        const auto pictureAt = [&](double time) { // which picture that is
+            qsizetype best = 0;
+            for (qsizetype i = 0; i < times.size(); ++i)
+                if (std::abs(times[i] - time) < std::abs(times[best] - time)) best = i;
+            return best;
+        };
+        app.key(Qt::Key_Right);
+        QTest::qWait(500);
+        qsizetype picture = pictureAt(at());
+        QVERIFY2(std::abs(times[picture] - at()) < 0.002, qPrintable(QString::number(at())));
+        for (int i = 0; i < 40; ++i) { // on, then back: one at a time, none left out
+            const int way = i < 25 ? 1 : -1;
+            app.key(way > 0 ? Qt::Key_Right : Qt::Key_Left);
+            picture += way;
+            QTRY_VERIFY2(std::abs(at() - times[picture]) < 0.002, qPrintable(QString("press %1: at %2, not %3").arg(i).arg(at()).arg(times[picture])));
+            QTest::qWait(30);
+            QCOMPARE(pictureAt(at()), picture);
+        }
+        for (int i = 0; i < 4; ++i) QTest::keyClick(app.window, Qt::Key_Right); // faster than the pictures come: all count
+        QTRY_VERIFY2(pictureAt(at()) == picture + 4, qPrintable(QString::number(pictureAt(at()) - picture)));
+
+        app.key(Qt::Key_F1);
+        QTRY_VERIFY(app.item("cutKeysMenu")->isVisible());
+        QTest::qWait(200);
+        app.shot("keys-1-list");
+        app.key(Qt::Key_F1);
+        app.key(Qt::Key_N); // a clip: now there is something to lose
+        QTRY_COMPARE(screen()->property("parts").toList().size(), 2);
+        QVERIFY(app.click("cutBack"));
+        QTRY_VERIFY(app.item("cutLeaveQuestion")->isVisible());
+        QTest::qWait(200);
+        app.shot("keys-2-leave");
+        app.key(Qt::Key_Escape); // not after all
+        QTRY_VERIFY(!app.item("cutLeaveQuestion")->isVisible());
+        QVERIFY(screen());
+        app.window->close(); // closing asks too
+        QTRY_VERIFY(app.item("cutLeaveQuestion")->isVisible());
+        QVERIFY(app.window->isVisible());
+        QVERIFY(app.click("cutLeaveSave"));
+        QTRY_VERIFY(app.item("cutGo") && app.item("cutGo")->isVisible());
+        QTRY_VERIFY(app.item("cutGo")->opacity() > 0.9);
+        QTest::qWait(300);
+        app.shot("keys-3-folder-left");
+        app.key(Qt::Key_S, Qt::ControlModifier);
+        QTRY_VERIFY_WITH_TIMEOUT(app.services.cuts.state() == "done", 30000);
+        const QStringList made = app.services.cuts.outputs();
+        QCOMPARE(made.size(), 2);
+        QTest::qWait(300);
+        app.shot("keys-4-done");
+        QVERIFY(app.click("cutDelete-0"));
+        QTRY_VERIFY(!QFileInfo::exists(made[0]));
+        QTRY_VERIFY(!app.item("cutMade-0")->isVisible());
+        QCOMPARE(app.services.clipBin.count(), 1);
+        QVERIFY(QFileInfo::exists(made[1]) && QFileInfo::exists(clip));
+        app.shot("keys-5-deleted");
+        QVERIFY(app.click("toastAction"));
+        QTRY_VERIFY(QFileInfo::exists(made[0]));
+        QTRY_VERIFY(app.item("cutMade-0")->isVisible());
+        QTRY_COMPARE(app.services.clipBin.count(), 0);
+        QVERIFY(app.click("cutDoneBack")); // all saved: nothing to ask
+        QTRY_VERIFY(!screen());
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join("\n")));
     }
 
@@ -2644,8 +2740,9 @@ private slots:
         QVERIFY(app.click("cutSounds"));
         QTRY_VERIFY(!seen("cutLane-0"));
 
-        // Out and in again: nothing asked, nothing lost.
+        // Out and in again: asked once, nothing lost.
         app.key(Qt::Key_Escape);
+        QVERIFY(app.click("cutLeaveGo"));
         QTRY_VERIFY(!screen());
         QTRY_VERIFY(app.item("controlBar")->isVisible());
         QTRY_COMPARE(app.mpv->height(), app.window->contentItem()->height());

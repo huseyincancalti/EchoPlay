@@ -422,7 +422,9 @@ Window {
         function onStateChanged() {
             if (!root.closeWhenSaved || CutSaver.state === "saving") return
             root.closeWhenSaved = false
-            if (CutSaver.state === "done") root.close() // failed: it stays and shows why
+            if (CutSaver.state !== "done") return // failed: it stays and shows why
+            root.leavingCut = true // whichever hears of the save first: the clips are there
+            root.close()
         }
     }
     onClosing: close => {
@@ -433,7 +435,7 @@ Window {
             return
         }
         const cut = ui.item ? ui.item.cutScreen : null
-        if (cut && cut.unsaved && !root.leavingCut) {
+        if (cut && cut.unsaved && !root.leavingCut && CutSaver.state !== "saving") {
             close.accepted = false
             cut.askToLeave(() => { root.leavingCut = true; root.close() })
             return
@@ -716,7 +718,7 @@ Window {
     }
     Connections {
         target: Updater
-        function onQuitRequested() { root.close() } // the setup is running and replaces the files
+        function onQuitRequested() { root.leavingCut = true; root.close() } // the setup is running and replaces the files; the marks are kept
     }
     readonly property bool cardShown: updateNotice.active || whatsNew.active // they outlast the chrome: PlayerUi's glass stays live
     Loader { // bottom right, above the bar when there is one; not over settings, whose About has it too

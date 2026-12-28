@@ -267,6 +267,7 @@
   "bin_n_gb": "最多 %1 GB",
   "bin_always": "一直保留",
   "bin_no_limit": "不限",
+  "bin_restore": "恢复最近删除的片段",
   "cut_size": "视频最大多少？",
   "cut_size_same": "保持原样",
   "cut_size_same_note": "画面与录像相同。Discord 等平台不接受大文件。",

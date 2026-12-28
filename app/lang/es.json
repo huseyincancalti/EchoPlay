@@ -267,6 +267,7 @@
   "bin_n_gb": "hasta %1 GB",
   "bin_always": "siempre",
   "bin_no_limit": "sin límite",
+  "bin_restore": "Recuperar el último",
   "cut_size": "¿Cuánto puede pesar un video?",
   "cut_size_same": "Como está",
   "cut_size_same_note": "La misma imagen que la grabación. Sitios como Discord rechazan archivos grandes.",

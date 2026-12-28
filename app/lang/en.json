@@ -279,6 +279,7 @@
   "bin_n_gb": "up to %1 GB",
   "bin_always": "for ever",
   "bin_no_limit": "no limit",
+  "bin_restore": "Bring the last one back",
   "cut_size": "How big may a video be?",
   "cut_size_same": "As it is",
   "cut_size_same_note": "Same picture as the recording. Some places, like Discord, refuse big files.",

@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QTimeZone>
+#include <algorithm>
 
 namespace {
 const QString From = QStringLiteral("from");
@@ -47,10 +48,10 @@ double ClipBin::bytes() const
 // Copied under another name first: half a file never passes for the clip, and the clip goes only when the copy is whole.
 bool ClipBin::move(const QString &from, const QString &to)
 {
-    const QString half = to + ".part";
+    QString half = to + ".part"; // a new file, whatever is there: only our own is ever removed
+    for (int n = 2; QFileInfo::exists(half); ++n) half = to + QString(".%1.part").arg(n);
     if (QFileInfo::exists(to)) return false;
-    if (QDir(QFileInfo(from).absolutePath()).rootPath() == QDir(QFileInfo(to).absolutePath()).rootPath()
-        && QFileInfo(from).absoluteFilePath().left(3).compare(QFileInfo(to).absoluteFilePath().left(3), Qt::CaseInsensitive) == 0
+    if (QFileInfo(from).absoluteFilePath().left(3).compare(QFileInfo(to).absoluteFilePath().left(3), Qt::CaseInsensitive) == 0
         && QFile::rename(from, to))
         return true;
     if (!QFile::copy(from, half) || QFileInfo(half).size() != QFileInfo(from).size() || !QFile::rename(half, to)) {
@@ -64,6 +65,7 @@ bool ClipBin::move(const QString &from, const QString &to)
 
 void ClipBin::put(const QString &path)
 {
+    if (m_going.contains(path)) return; // clicked twice
     const QFileInfo clip(path);
     // By time, so the names sort by age; a number for two in one moment.
     const QString stamp = QDateTime::currentDateTimeUtc().toString("yyyyMMdd-HHmmsszzz");
@@ -77,9 +79,11 @@ void ClipBin::put(const QString &path)
         return;
     }
     from.close();
+    m_going.insert(path);
     QThread *thread = QThread::create([this, path, home, id, name = clip.fileName()] {
         const bool there = move(path, home + '/' + name);
         QMetaObject::invokeMethod(this, [this, there, path, home, id] {
+            m_going.remove(path);
             if (!there) QDir(home).removeRecursively();
             emit changed();
             if (there) emit deleted(path, id);
@@ -116,27 +120,32 @@ void ClipBin::restore(const QString &id)
     thread->start();
 }
 
-void ClipBin::empty()
+void ClipBin::restoreLast()
 {
-    for (const QString &id : ids())
-        if (clipIn(m_folder + '/' + id).exists()) QDir(m_folder + '/' + id).removeRecursively();
-    emit changed();
+    const QStringList all = ids();
+    const auto last = std::find_if(all.rbegin(), all.rend(), [this](const QString &id) { return clipIn(m_folder + '/' + id).exists(); });
+    if (last != all.rend()) restore(*last);
 }
 
 void ClipBin::tidy(int days, double bytes)
 {
-    QStringList all;
-    for (const QString &id : ids())
-        if (clipIn(m_folder + '/' + id).exists()) all.append(id);
-    double held = this->bytes();
     const QDateTime now = QDateTime::currentDateTimeUtc();
-    bool gone = false;
-    for (qsizetype i = 0; i + 1 < all.size(); ++i) {
-        const QString home = m_folder + '/' + all[i];
-        QDateTime since = QDateTime::fromString(all[i].left(18), "yyyyMMdd-HHmmsszzz");
+    const auto age = [&now](const QString &id) { // in days; -1: not one of our folders
+        QDateTime since = QDateTime::fromString(id.left(18), "yyyyMMdd-HHmmsszzz");
         since.setTimeZone(QTimeZone::UTC);
-        const bool old = days > 0 && since.isValid() && since.daysTo(now) >= days;
-        if (!old && (bytes <= 0 || held <= bytes)) continue;
+        return since.isValid() ? double(since.secsTo(now)) / 86400 : -1.0;
+    };
+    QStringList all;
+    bool gone = false;
+    for (const QString &id : ids()) {
+        const QString home = m_folder + '/' + id;
+        if (clipIn(home).exists() ? days > 0 && age(id) >= days : age(id) >= 1) // no clip: a power cut left half a copy
+            gone = QDir(home).removeRecursively() || gone;
+        else if (clipIn(home).exists()) all.append(id);
+    }
+    double held = this->bytes();
+    for (qsizetype i = 0; i + 1 < all.size() && bytes > 0 && held > bytes; ++i) {
+        const QString home = m_folder + '/' + all[i];
         held -= double(clipIn(home).size());
         gone = QDir(home).removeRecursively() || gone;
     }

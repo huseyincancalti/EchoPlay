@@ -352,6 +352,11 @@ private slots:
         const QString only = saved(saver, sound, part(2.5, 4, "no picture"), keep(2)).value(0);
         QCOMPARE(streams(only, &duration), (QStringList{"aac,audio", "aac,audio"}));
         QVERIFY2(std::abs(duration - 1.5) < 0.06, qPrintable(QString::number(duration)));
+        const QString cover = m_dir.filePath("cover.png"), song = m_dir.filePath("song.m4a");
+        run(ECHOPLAY_FFMPEG, {"-v", "error", "-y", "-i", m_moving, "-frames:v", "1", cover});
+        run(ECHOPLAY_FFMPEG, {"-v", "error", "-y", "-i", m_moving, "-i", cover, "-map", "0:a:0", "-map", "1", "-c:a", "copy", "-c:v", "copy", "-disposition:v:0", "attached_pic", song});
+        QVERIFY(QFileInfo(song).size() > 0);
+        QVERIFY2(!saved(saver, song, part(2.5, 4, "song"), keep(1)).isEmpty(), qPrintable(saver.error()));
         checkExact(upright, saved(saver, upright, part(1.3, 3.1, "tall"), keep(0)).value(0), {{1.3, 3.1}});
         checkExact(tiny, saved(saver, tiny, part(0.1, 0.4, "tiny clip"), keep(2)).value(0), {{0.1, 0.4}});
     }
@@ -439,6 +444,8 @@ private slots:
             QCOMPARE(streams(one, &duration), (QStringList{"aac,audio", "h264,video"}));
             QVERIFY2(QFileInfo(one).size() <= limit && QFileInfo(one).size() > limit / 5, qPrintable(QString::number(QFileInfo(one).size())));
             QVERIFY2(std::abs(duration - 5) < 0.15, qPrintable(QString::number(duration)));
+            const qsizetype shown = pictures(one).size(); // 60 a second would be too many for so few bits
+            QVERIFY2(shown > 140 && shown < 160, qPrintable(QString::number(shown)));
         }
         const QStringList both = saved(saver, m_moving, part(1, 2, "s1") + part(6, 7.5, "s2"), with(keep(1), "limit", limit));
         QCOMPARE(both.size(), 2);
@@ -447,6 +454,98 @@ private slots:
         QVERIFY2(std::abs(duration - 2.5) < 0.2, qPrintable(QString::number(duration)));
         QCOMPARE(streams(saved(saver, m_moving, part(1, 2, "mute"), with(keep(0), "limit", limit)).value(0), &duration), QStringList{"h264,video"});
         QVERIFY(CutSaver::longest(10e6) > 150 && CutSaver::longest(10e6) < 240);
+    }
+
+    // Odd sizes, upright, HDR, wide sound, very short, picture that never compresses, and a limit far too small.
+    void unusualIntoASize()
+    {
+        if (!CutSaver::canShrink()) QSKIP("no encoder here");
+        CutSaver saver(nullptr);
+        double duration = 0;
+        const auto make = [this](const char *name, const QStringList &how) {
+            const QString file = m_dir.filePath(name);
+            run(ECHOPLAY_FFMPEG, QStringList{"-v", "error", "-y"} + how + QStringList{file});
+            return file;
+        };
+        const QStringList sound = {"-f", "lavfi", "-i", "anoisesrc=d=6:c=pink:a=0.3"};
+        const QStringList x264 = {"-c:v", "libx264", "-g", "60", "-c:a", "aac"};
+        const QList<QPair<QString, double>> all = {
+            {make("odd.mkv", QStringList{"-f", "lavfi", "-i", "testsrc2=s=641x363:r=30:d=6"} + sound + QStringList{"-pix_fmt", "yuv444p"} + x264), 400e3},
+            {make("upright2.mp4", QStringList{"-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=60:d=6"} + sound + QStringList{"-pix_fmt", "yuv420p"} + x264), 800e3},
+            {make("hdr.mp4", QStringList{"-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=6"} + sound + QStringList{"-pix_fmt", "yuv420p10le", "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc"} + x264), 800e3},
+            {make("six.mkv", QStringList{"-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=6"} + sound + QStringList{"-pix_fmt", "yuv420p", "-ac", "6"} + x264), 400e3},
+            {make("noise.mp4", QStringList{"-f", "lavfi", "-i", "nullsrc=s=640x360:r=30:d=6,geq=random(1)*255:128:128"} + sound + QStringList{"-pix_fmt", "yuv420p"} + x264), 600e3}};
+        for (const auto &[file, limit] : all) {
+            for (const auto &[from, to] : {QPair<double, double>{1.2, 5.4}, {2.0, 2.3}}) {
+                const QString one = saved(saver, file, part(from, to, "fit"), with(keep(1), "limit", limit)).value(0);
+                QVERIFY2(!one.isEmpty(), qPrintable(file + ": " + saver.error()));
+                QCOMPARE(streams(one, &duration), (QStringList{"aac,audio", "h264,video"}));
+                QVERIFY2(QFileInfo(one).size() <= limit, qPrintable(file + ' ' + QString::number(QFileInfo(one).size())));
+                QVERIFY2(std::abs(duration - (to - from)) < 0.2, qPrintable(file + ' ' + QString::number(duration)));
+            }
+        }
+        const QString folder = m_dir.filePath("nofit");
+        QVERIFY(QDir().mkpath(folder));
+        saved(saver, m_moving, part(0, 9), with(with(keep(1), "limit", 20e3), "folder", folder)); // cannot be: said, nothing left
+        QCOMPARE(saver.state(), QString("failed"));
+        QVERIFY(QDir(folder).isEmpty(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot));
+    }
+
+    // ECHOPLAY_CUT_ROUNDS=<n>: that many saves with everything drawn by lot, some stopped halfway. The recording stays as it
+    // is, no file is lost or written over, and nothing half done stays. ECHOPLAY_CUT_SEED repeats a run,
+    // ECHOPLAY_CUT_ONLY=<n> from its nth save on.
+    void anythingAtRandom()
+    {
+        const int rounds = qEnvironmentVariableIntValue("ECHOPLAY_CUT_ROUNDS");
+        if (!rounds) QSKIP("ECHOPLAY_CUT_ROUNDS names no number");
+        const quint32 seed = qEnvironmentVariableIsSet("ECHOPLAY_CUT_SEED") ? qEnvironmentVariable("ECHOPLAY_CUT_SEED").toUInt() : QRandomGenerator::global()->generate();
+        qInfo() << "seed" << seed;
+        QRandomGenerator lot(seed);
+        const QString folder = m_dir.filePath("random"), mkv = m_dir.filePath("random-source.mkv");
+        QVERIFY(QDir().mkpath(folder));
+        run(ECHOPLAY_FFMPEG, {"-v", "error", "-y", "-i", m_moving, "-map", "0", "-c", "copy", mkv});
+        const auto hash = [](const QString &file) {
+            QFile f(file);
+            QCryptographicHash h(QCryptographicHash::Sha1);
+            return f.open(QIODevice::ReadOnly) && h.addData(&f) ? h.result() : QByteArray();
+        };
+        const QByteArray before = hash(m_moving) + hash(mkv);
+        QHash<QString, QByteArray> there;
+        CutSaver saver(nullptr);
+        int made = 0, stopped = 0;
+        for (int n = 0; n < rounds; ++n) {
+            QVariantList parts;
+            for (int i = 0, count = lot.bounded(1, 4); i < count; ++i) {
+                const double start = lot.bounded(9.0);
+                parts += part(start, std::min(10.0, start + 0.2 + lot.bounded(4.0)), QString("r%1").arg(lot.bounded(3)));
+            }
+            QVariantMap options = with(with(keep(lot.bounded(3)), "folder", folder), "join", bool(lot.bounded(2)));
+            const bool fit = CutSaver::canShrink() && lot.bounded(3) == 0;
+            if (options["tracks"].toList().size() == 2 && (fit || lot.bounded(2)))
+                options["mix"] = "[aid1]volume=1.50[ev1];[aid2]volume=0.00[ev2];[ev1][ev2]amix=inputs=2:normalize=0[ao]";
+            if (fit) options["limit"] = 1e6;
+            const QString source = lot.bounded(2) ? m_moving : mkv;
+            if (n < qEnvironmentVariableIntValue("ECHOPLAY_CUT_ONLY")) { if (lot.bounded(4) == 0) lot.bounded(1500); continue; }
+            QVERIFY(saver.save(source, parts, options));
+            if (lot.bounded(4) == 0) {
+                QTest::qWait(lot.bounded(1500));
+                saver.cancel();
+                ++stopped;
+            }
+            QTRY_VERIFY_WITH_TIMEOUT(saver.state() != "saving", Slow * 2);
+            QVERIFY2(saver.state() != "failed", qPrintable(QString("round %1: %2; %3").arg(n).arg(saver.error(), QDebug::toString(QVariantList{source, parts, options}))));
+            if (saver.state() == "done") made += int(saver.outputs().size());
+            for (const QString &one : saver.state() == "done" ? saver.outputs() : QStringList()) {
+                QVERIFY2(!there.contains(one), qPrintable(one));
+                there[one] = hash(one);
+                if (fit) QVERIFY(QFileInfo(one).size() <= 1000000);
+            }
+            saver.dismiss();
+            QCOMPARE(QDir(folder).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), there.size());
+        }
+        for (auto it = there.begin(); it != there.end(); ++it) QCOMPARE(hash(it.key()), it.value());
+        QCOMPARE(hash(m_moving) + hash(mkv), before);
+        qInfo() << rounds << "saves," << made << "clips," << stopped << "stopped";
     }
 
     void cancelLeavesNothing()

@@ -2372,6 +2372,48 @@ private slots:
         QTRY_COMPARE(app.services.clipBin.count(), 0);
         QVERIFY(app.click("cutDoneBack")); // all saved: nothing to ask
         QTRY_VERIFY(!screen());
+
+        // Later on, from the settings.
+        app.services.clipBin.put(made[1]);
+        QTRY_COMPARE(app.services.clipBin.count(), 1);
+        QQuickItem *ui = app.item("controlBar");
+        while (ui && !ui->property("settingsOpen").isValid()) ui = ui->parentItem();
+        QVERIFY(ui);
+        ui->setProperty("settingsOpen", true);
+        QTRY_VERIFY(app.item("settingsTab-playback"));
+        QTest::qWait(400);
+        QVERIFY(app.click("settingsTab-playback"));
+        QTRY_VERIFY(app.item("binRestore") && app.item("binRestore")->isVisible());
+        QTest::qWait(300);
+        for (QQuickItem *up = app.item("binRestore"); up; up = up->parentItem())
+            if (up->property("contentY").isValid() && up->property("contentHeight").toReal() > up->height()) {
+                up->setProperty("contentY", std::clamp(app.item("binRestore")->mapToItem(up, QPointF()).y() - up->height() / 2, 0.0, up->property("contentHeight").toReal() - up->height()));
+                break;
+            }
+        QTest::qWait(300);
+        app.shot("keys-6-settings");
+        QVERIFY(app.click("binRestore"));
+        QTRY_VERIFY(QFileInfo::exists(made[1]));
+        QTRY_VERIFY(!app.item("binRestore")->isVisible());
+        app.key(Qt::Key_Escape);
+        QTest::qWait(500);
+
+        // Closed while the clips are written: it waits for them, then goes without a question.
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(screen());
+        QTest::qWait(600);
+        app.key(Qt::Key_N);
+        QTRY_COMPARE(screen()->property("parts").toList().size(), 3);
+        app.key(Qt::Key_S, Qt::ControlModifier); // to the save screen
+        QTRY_VERIFY(app.item("cutGo") && app.item("cutGo")->isVisible() && app.item("cutGo")->opacity() > 0.9);
+        QTest::qWait(300);
+        app.key(Qt::Key_S, Qt::ControlModifier);
+        QTRY_COMPARE(app.services.cuts.state(), QString("saving"));
+        app.window->close();
+        QVERIFY(app.window->isVisible());
+        QTRY_VERIFY_WITH_TIMEOUT(!app.window->isVisible(), 30000);
+        QCOMPARE(app.services.cuts.outputs().size(), 1);
+        QVERIFY(QFileInfo::exists(app.services.cuts.outputs()[0]));
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join("\n")));
     }
 
@@ -3295,7 +3337,8 @@ private slots:
         const auto checkMaximized = [&](const char *how) {
             QTRY_COMPARE(app.window->visibility(), QWindow::Maximized);
             QTRY_VERIFY(IsZoomed(hwnd));
-            QTRY_COMPARE(pictureOnScreen(), workArea());
+            // Within a pixel: at 125 % a window of 1038 pixels is 830.4 of Qt's, which counts it as 830.
+            QTRY_VERIFY(workArea().adjusted(-1, -1, 1, 1).contains(pictureOnScreen()) && pictureOnScreen().contains(workArea().adjusted(1, 1, -1, -1)));
             qInfo("%s: picture %d,%d %dx%d", how, pictureOnScreen().x(), pictureOnScreen().y(), pictureOnScreen().width(), pictureOnScreen().height());
             checkHits(false);
         };

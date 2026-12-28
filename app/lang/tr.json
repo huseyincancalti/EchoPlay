@@ -279,6 +279,7 @@
   "bin_n_gb": "en fazla %1 GB",
   "bin_always": "hep",
   "bin_no_limit": "sınırsız",
+  "bin_restore": "Sonuncuyu geri getir",
   "cut_size": "Video en fazla ne kadar olsun?",
   "cut_size_same": "Olduğu gibi",
   "cut_size_same_note": "Görüntü kayıttakiyle aynı. Discord gibi yerler büyük dosyaları kabul etmez.",

@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QMimeData>
+#include <QMimeDatabase>
 #include <QRegularExpression>
 #include <algorithm>
 #ifdef Q_OS_WIN
@@ -72,7 +73,10 @@ bool MediaFiles::opens(const QString &path)
     static const QRegularExpression link("^[a-z][a-z0-9+.-]+://", QRegularExpression::CaseInsensitiveOption);
     const QString type = QFileInfo(path).suffix();
     if (type.isEmpty() || link.match(path).hasMatch() || QFileInfo(path).isDir()) return true;
-    return (VideoExtensions + AudioExtensions + PlaylistExtensions).contains(type, Qt::CaseInsensitive);
+    if ((VideoExtensions + AudioExtensions + PlaylistExtensions).contains(type, Qt::CaseInsensitive)) return true;
+    // "Match 2026.10.05" or "clip.mp4.bak": the name says nothing, the file itself may.
+    const QString kind = QFileInfo(path).isFile() ? QMimeDatabase().mimeTypeForFile(path, QMimeDatabase::MatchContent).name() : QString();
+    return kind.startsWith("video/") || kind.startsWith("audio/");
 }
 
 QString MediaFiles::pathToOpen(const QUrl &url)

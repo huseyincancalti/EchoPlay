@@ -68,6 +68,13 @@ Item {
         CutSaver.save(ui.cutPath, parts, {folder: folder, tracks: ids, limit: limit * 1e6, join: join,
                                           mix: mixed ? MixerController.mixOf(ids, levels()) : ""})
     }
+    // A deleted clip is not there any more: the next save makes it again, with other choices perhaps.
+    function setSaved(file, saved) {
+        const made = CutSaver.outputs.length === written.length ? [written[CutSaver.outputs.indexOf(file)]] : written // or all in one
+        for (const part of cut.parts) if (made.some(p => p.start === part.start && p.end === part.end)) part.saved = saved
+        cut.parts = cut.parts.slice()
+        cut.keep()
+    }
     function toggleTrack(id) { cut.trackOff = cut.trackOff.includes(id) ? cut.trackOff.filter(t => t !== id) : cut.trackOff.concat([id]) }
     // Here and not in their rows: what these do takes the rows away, and a row's own code ends with it.
     function chooseFolder(value) {
@@ -106,8 +113,16 @@ Item {
 
     Connections {
         target: ClipBin
-        function onDeleted(path) { if (CutSaver.outputs.includes(path)) render.gone = render.gone.concat([path]) }
-        function onRestored(path) { render.gone = render.gone.filter(file => file !== path) }
+        function onDeleted(path) {
+            if (!CutSaver.outputs.includes(path)) return
+            render.gone = render.gone.concat([path])
+            render.setSaved(path, false)
+        }
+        function onRestored(path) {
+            if (!render.gone.includes(path)) return
+            render.gone = render.gone.filter(file => file !== path)
+            render.setSaved(path, true)
+        }
     }
     Shortcut { context: Qt.ApplicationShortcut; enabled: render.visible && render.phase === "idle"; sequence: "Ctrl+S"; onActivated: render.start() }
     Timer { id: keepNames; interval: 300; onTriggered: render.cut.keep() }

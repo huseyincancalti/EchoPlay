@@ -323,6 +323,35 @@ Column {
         }
     }
 
+    Row_ { // clips deleted after saving: ClipBin
+        tab: "playback"
+        title: content.strings.bin_title
+        description: content.strings.bin_desc.arg(ClipBin.count).arg(Format.bytes(ClipBin.bytes))
+        Grid { // two and two: four in a line leave the words no room
+            spacing: 8
+            columns: 2
+            horizontalItemAlignment: Grid.AlignRight
+            Drop {
+                objectName: "binDays"
+                implicitWidth: 170
+                name: content.strings.bin_days
+                options: [1, 7, 30, 90].map(n => ({value: n, label: content.strings.bin_n_days.arg(n)})).concat([{value: 0, label: content.strings.bin_always}])
+                value: PlayerSettings.cut.keep_days
+                onChosen: value => { PlayerSettings.setCut("keep_days", value); content.ui.window.tidyClips() }
+            }
+            Drop {
+                objectName: "binSize"
+                implicitWidth: 170
+                name: content.strings.bin_size
+                options: [1, 5, 10, 20].map(n => ({value: n, label: content.strings.bin_n_gb.arg(n)})).concat([{value: 0, label: content.strings.bin_no_limit}])
+                value: PlayerSettings.cut.keep_gb
+                onChosen: value => { PlayerSettings.setCut("keep_gb", value); content.ui.window.tidyClips() }
+            }
+            Button_ { objectName: "binRestore"; visible: ClipBin.count > 0; text: content.strings.bin_restore; onClicked: ClipBin.restoreLast() }
+            Button_ { visible: ClipBin.count > 0; icon: "folder_open"; text: ""; Accessible.name: content.strings.open_folder || content.strings.show_in_folder; onClicked: Qt.openUrlExternally("file:///" + ClipBin.folder) }
+        }
+    }
+
     Details { tab: "playback"; note: content.strings.details_playback }
     Row_ {
         detail: true
@@ -590,32 +619,6 @@ Column {
             options: I18n.languages.map(l => ({value: l.code, label: l.name}))
             value: I18n.language
             onChosen: value => I18n.language = value
-        }
-    }
-
-    Row_ { // clips deleted after saving: ClipBin
-        tab: "playback"
-        title: content.strings.bin_title
-        description: content.strings.bin_desc.arg(ClipBin.count).arg(Format.bytes(ClipBin.bytes))
-        Row {
-            spacing: 8
-            Drop {
-                objectName: "binDays"
-                implicitWidth: 130
-                name: content.strings.bin_days
-                options: [1, 7, 30, 90].map(n => ({value: n, label: content.strings.bin_n_days.arg(n)})).concat([{value: 0, label: content.strings.bin_always}])
-                value: PlayerSettings.cut.keep_days
-                onChosen: value => { PlayerSettings.setCut("keep_days", value); content.ui.window.tidyClips() }
-            }
-            Drop {
-                objectName: "binSize"
-                implicitWidth: 130
-                name: content.strings.bin_size
-                options: [1, 5, 10, 20].map(n => ({value: n, label: content.strings.bin_n_gb.arg(n)})).concat([{value: 0, label: content.strings.bin_no_limit}])
-                value: PlayerSettings.cut.keep_gb
-                onChosen: value => { PlayerSettings.setCut("keep_gb", value); content.ui.window.tidyClips() }
-            }
-            Button_ { visible: ClipBin.count > 0; icon: "folder_open"; text: ""; Accessible.name: content.strings.open_folder || content.strings.show_in_folder; onClicked: Qt.openUrlExternally("file:///" + ClipBin.folder) }
         }
     }
 

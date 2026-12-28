@@ -158,7 +158,9 @@ private:
     double m_squeeze = 1;     // it came out too big: this much of the rate
     int m_tries = 0;
     bool m_hardware = true;   // the graphics card's encoder; without one Windows' own
-    double m_width = 0, m_height = 0, m_rate = 0; // the picture of what was looked at last
+    double m_rate = 0;       // the recording's pictures a second, 0: unknown
+    bool m_pictures = false; // it has any
+    double m_width = 0, m_height = 0; // the picture of what was looked at last
     bool m_hdr = false;
     // What is only a stage on the way to a Matroska clip: MP4 keeps the order in which B-frames are decoded, from the first
     // one on. NUT, which takes every codec, where MP4 refuses (VP8, FFV1: they have no B-frames).

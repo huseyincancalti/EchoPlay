@@ -193,6 +193,7 @@ void CutSaver::run(Step step, const QString &source)
     QByteArray load = source.toUtf8(), graph, from = "0", ahead = "1000000", aid = "no";
     std::vector<std::pair<const char *, QByteArray>> options = {
         {"hwdec", "no"}, {"idle", "yes"}, // idle=no: on a busy PC mpv quit, with nothing to play yet, before loadfile came
+        {"audio-display", "no"}, // a song's cover is no picture to cut
         {"sid", "no"}, {"sub-auto", "no"}, {"audio-file-auto", "no"}, {"ytdl", "no"}, {"load-scripts", "no"},
         {"input-default-bindings", "no"}, {"load-stats-overlay", "no"}, {"load-console", "no"},
         {"load-osd-console", "no"}, {"load-auto-profiles", "no"}, {"load-select", "no"}, {"load-positioning", "no"},
@@ -368,6 +369,10 @@ void CutSaver::stop()
 void CutSaver::stepDone(const QString &error)
 {
     if (error.isEmpty() && m_step == Step::Look) return looked();
+    if (m_step == Step::Read && m_mpv) { // of the recording itself: a Matroska piece does not say its rate
+        m_rate = number(m_mpv, "container-fps");
+        m_pictures = number(m_mpv, "video-params/w") > 0;
+    }
     stop();
     QString why = error;
     if (why.isEmpty() && (m_writeFailed || QFileInfo(m_target).size() <= 0)) why = m_lastLog.isEmpty() ? "no output" : m_lastLog;
@@ -379,7 +384,13 @@ void CutSaver::stepDone(const QString &error)
     if (m_step == Step::Shrink) {
         const double size = double(QFileInfo(m_target).size());
         if (!why.isEmpty() && m_hardware) m_hardware = false; // no encoder in this graphics card, or it is busy
-        else if (why.isEmpty() && size > m_limit && ++m_tries < 5) m_squeeze *= m_limit / size * 0.95;
+        else if (why.isEmpty() && size > m_limit && ++m_tries < 6) {
+            m_squeeze *= m_limit / size * 0.95;
+            if (m_tries == 2 && m_hardware) { // below some size a graphics card does not go, whatever it is asked for
+                m_hardware = false;
+                m_squeeze = 1;
+            }
+        }
         else if (why.isEmpty()) {
             if (size > m_limit) return finish("the clip does not get small enough");
             ++m_stepsDone;
@@ -418,12 +429,12 @@ void CutSaver::looked()
     }
     m_width = number(m_mpv, "video-params/w");
     m_height = number(m_mpv, "video-params/h");
-    m_rate = number(m_mpv, "container-fps");
     m_hdr = HdrTone::isHdr(m_mpv);
     stop();
     if (audio != (m_mix.isEmpty() || (!m_checking && (m_wrote == Step::Read || m_wrote == Step::Together)) ? m_tracks.size() : 1))
         return finish(QString("the clip has %1 audio tracks").arg(audio));
 
+    if (m_pictures && m_width <= 0) return finish("the clip has no picture");
     if (m_checking) {
         double wanted = 0;
         for (const auto &[from, to] : std::as_const(m_clips.last().shown)) wanted += to - from;
@@ -479,11 +490,18 @@ void CutSaver::looked()
 
 bool CutSaver::canShrink()
 {
-#ifdef Q_OS_WIN
-    return true;
-#else
-    return false;
-#endif
+    static const bool can = [] { // asked of libmpv itself: not every build has it
+        mpv_handle *mpv = mpv_create();
+        if (!mpv) return false;
+        mpv_set_option_string(mpv, "vo", "null");
+        mpv_set_option_string(mpv, "ao", "null");
+        char *all = mpv_initialize(mpv) < 0 ? nullptr : mpv_get_property_string(mpv, "encoder-list");
+        const bool found = all && strstr(all, "h264_mf");
+        mpv_free(all);
+        mpv_terminate_destroy(mpv);
+        return found;
+    }();
+    return can;
 }
 
 // How the clip in m_pieces gets into the limit: the bits are shared out over its length, and the picture is made as small as
@@ -501,7 +519,7 @@ std::vector<std::pair<const char *, QByteArray>> CutSaver::shrinking() const
     const double side = std::min(m_width, m_height), wanted = picture >= 12e6 ? 2160 : picture >= 8e6 ? 1440 : picture >= 4e6 ? 1080 : picture >= 1.8e6 ? 720 : picture >= 800e3 ? 480 : 360;
     const QByteArray small = QByteArray::number(int(std::min(side, wanted)) / 2 * 2);
     const QByteArray scale = m_width >= m_height ? "scale=w=-2:h=" + small : "scale=w=" + small + ":h=-2";
-    const QByteArray slower = m_rate > 31 && picture < 3e6 ? "fps=30," : ""; // first: the frames left out need no work
+    const QByteArray slower = (m_rate > 31 || m_rate <= 0) && picture < 3e6 ? "fps=30," : ""; // first: the frames left out need no work
     if (m_hdr) options.push_back({"vf", HdrTone::filter(slower + scale)});
     else options.push_back({"vf", "lavfi=[" + slower + scale + ",format=nv12]"});
     if (!exact() && !m_join) { // Matroska begins at a key frame before the clip; encoded anew it can begin right

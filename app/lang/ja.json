@@ -267,6 +267,7 @@
   "bin_n_gb": "最大 %1 GB",
   "bin_always": "ずっと",
   "bin_no_limit": "無制限",
+  "bin_restore": "最後の 1 つを元に戻す",
   "cut_size": "動画の大きさの上限は？",
   "cut_size_same": "そのまま",
   "cut_size_same_note": "画質は録画と同じです。Discord などは大きなファイルを受け付けません。",

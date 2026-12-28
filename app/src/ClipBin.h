@@ -31,8 +31,8 @@ public:
     Q_INVOKABLE void put(const QString &path);
     // Back where it was, under a free name. Then restored(path), or failed(path).
     Q_INVOKABLE void restore(const QString &id);
-    // For good: all of them, or those too old or too many. The one that came last always stays. days 0: for ever; bytes 0: no limit.
-    Q_INVOKABLE void empty();
+    Q_INVOKABLE void restoreLast(); // the one deleted last
+    // For good: those too old or too many. Too much never takes the one that came last. days 0: for ever; bytes 0: no limit.
     Q_INVOKABLE void tidy(int days, double bytes);
 
     static ClipBin *create(QQmlEngine *, QJSEngine *)
@@ -55,4 +55,5 @@ private:
     static inline ClipBin *s_instance = nullptr;
     QString m_folder;
     QList<QThread *> m_moving;
+    QSet<QString> m_going; // clips on their way in
 };

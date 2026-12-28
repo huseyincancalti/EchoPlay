@@ -88,6 +88,16 @@ private slots:
         for (const QString &video : MediaFiles::videoExtensions().split(',')) QVERIFY2(MediaFiles::opens("a." + video), qPrintable(video));
         QTemporaryDir dir;
         QVERIFY(QDir(dir.path()).mkdir("My.Clips") && MediaFiles::opens(dir.filePath("My.Clips")));
+        const auto make = [&](const char *name, const QByteArray &begin) {
+            QFile file(dir.filePath(name));
+            if (file.open(QIODevice::WriteOnly)) file.write(begin + QByteArray(2000, '\0'));
+            return file.fileName();
+        };
+        const QByteArray mp4("\0\0\0\x20" "ftypisom\0\0\2\0isomiso2avc1mp41", 32);
+        QVERIFY(MediaFiles::opens(make("Match 2026.10.05", mp4))); // a dot in the name is not a type
+        QVERIFY(MediaFiles::opens(make("clip.mp4.bak", mp4)));
+        QVERIFY(!MediaFiles::opens(make("photo.2026", QByteArray("\x89PNG\r\n\x1a\n", 8))));
+        QVERIFY(!MediaFiles::opens(make("notes.2026", "some words")));
     }
 
     void displayNames()

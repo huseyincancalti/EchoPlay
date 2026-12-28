@@ -37,9 +37,10 @@ void MixerController::setTrackList(const QVariantList &trackList)
     emit tracksChanged();
 }
 
-QString MixerController::mixOf(const QVariantList &ids) const
+QString MixerController::mixOf(const QVariantList &ids, const QVariantMap &levels) const
 {
     Mixer chosen = m_mixer;
+    for (auto it = levels.begin(); it != levels.end(); ++it) chosen.setGain(it.key().toInt(), it.value().toDouble());
     chosen.setAllEnabled(false);
     for (const QVariant &id : ids) chosen.setEnabled(id.toInt(), true);
     const QList<int> on = chosen.enabledTracks();

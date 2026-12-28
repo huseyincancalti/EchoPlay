@@ -24,10 +24,15 @@ Item {
     readonly property var tracks: ui.tracks
     readonly property var kept: tracks.filter(t => !cut.trackOff.includes(t.id))
     readonly property bool join: choice.join && parts.length > 1
-    readonly property bool mixed: choice.mixed && kept.length > 1
+    readonly property int limit: CutSaver.canShrink && ui.hasVideo ? choice.limit : 0 // MB each video must fit in, 0: as recorded
+    readonly property bool mixed: (choice.mixed || limit > 0) && kept.length > 1 // places with a limit play one sound only
+    readonly property real longest: join ? seconds : Math.max(...parts.map(p => p.end - p.start), 0)
+    readonly property bool tooLong: limit > 0 && longest > CutSaver.longest(limit * 1e6)
+    function level(track) { const own = cut.levels[track.id]; return own === undefined ? track.gain : own }
+    function setLevel(id, value) { const all = Object.assign({}, cut.levels); all[id] = value; cut.levels = all }
     readonly property int files: join ? 1 : parts.length
     readonly property real seconds: parts.reduce((sum, p) => sum + p.end - p.start, 0)
-    readonly property string type: CutSaver.typeFor(ui.cutPath)
+    readonly property string type: limit > 0 ? ".mp4" : CutSaver.typeFor(ui.cutPath)
     readonly property string beside: ui.cutPath.replace(/\\/g, "/").replace(/\/[^\/]*$/, "/").replace(/(.)\/$/, "$1").replace(/^([A-Za-z]:)$/, "$1/")
     readonly property string folder: folderOf(choice.folder)
     readonly property real perSecond: CutSaver.fileSize(ui.cutPath) / Math.max(0.1, ui.duration)
@@ -38,7 +43,7 @@ Item {
     readonly property var disk: CutSaver.folders[folder] || {ok: false, free: 0, names: [], given: [], unknown: true}
     property int typing: 0 // raised with every letter of a name
     readonly property var problems: typing >= 0 ? parts.slice(0, files).map(p => CutSaver.nameProblem(p.name)) : []
-    readonly property bool ready: disk.ok && disk.free > room && problems.every(p => p === "")
+    readonly property bool ready: !tooLong && disk.ok && disk.free > room && problems.every(p => p === "")
     property bool choosing: false // the folder menu
     property var written: []      // {start, end} of the clips just saved, for their pictures
 
@@ -46,6 +51,7 @@ Item {
     onFolderChanged: look()
     onFilesChanged: look()
     onTypingChanged: look()
+    onTypeChanged: look()
     function folderOf(value) { return value === "" ? beside : value === "desktop" ? PlayerSettings.desktopFolder() : value }
     function shownPath(path) { return Qt.platform.os === "windows" ? path.replace(/\//g, "\\") : path }
     function start() {
@@ -55,7 +61,8 @@ Item {
         written = parts.map(p => ({start: p.start, end: p.end}))
         const ids = kept.map(t => t.id)
         cut.keep() // the names too
-        CutSaver.save(ui.cutPath, parts, {folder: folder, tracks: ids, mix: mixed ? MixerController.mixOf(ids) : "", join: join})
+        CutSaver.save(ui.cutPath, parts, {folder: folder, tracks: ids, limit: limit * 1e6, join: join,
+                                          mix: mixed ? MixerController.mixOf(ids, Object.fromEntries(kept.map(t => [t.id, level(t)]))) : ""})
     }
     function toggleTrack(id) { cut.trackOff = cut.trackOff.includes(id) ? cut.trackOff.filter(t => t !== id) : cut.trackOff.concat([id]) }
     // Here and not in their rows: what these do takes the rows away, and a row's own code ends with it.
@@ -160,11 +167,12 @@ Item {
                 spacing: 8
                 TextButton {
                     objectName: "cutDefaults"
-                    visible: render.choice.join || render.choice.mixed || render.choice.folder !== ""
+                    visible: render.choice.join || render.choice.mixed || render.choice.limit > 0 || Object.keys(render.cut.levels).length > 0 || render.choice.folder !== ""
                     style: "plain"
                     icon: "restart_alt"
                     text: render.strings.cut_defaults
-                    onClicked: { for (const [name, value] of [["join", false], ["mixed", false], ["folder", ""]]) PlayerSettings.setCut(name, value) }
+                    onClicked: { for (const [name, value] of [["join", false], ["mixed", false], ["limit", 0], ["folder", ""]]) PlayerSettings.setCut(name, value)
+                                 render.cut.levels = {} }
                 }
                 Muted { visible: settings.width >= 720; anchors.verticalCenter: parent.verticalCenter; text: render.strings.cut_remembered }
             }
@@ -413,7 +421,9 @@ Item {
                             height: Math.max(implicitHeight, oneSound.implicitHeight)
                             stacked: true
                             bars: render.kept.length
-                            chosen: !render.choice.mixed
+                            chosen: !render.mixed
+                            enabled: render.limit === 0
+                            opacity: enabled ? 1 : 0.45
                             title: render.strings.cut_separate.arg(render.kept.length)
                             note: render.strings.cut_separate_note.arg(render.kept.length > 0 ? Format.trackName(render.kept[0], render.strings) : "")
                             onClicked: PlayerSettings.setCut("mixed", false)
@@ -424,12 +434,72 @@ Item {
                             width: (parent.width - 8) / 2
                             height: Math.max(implicitHeight, separate.implicitHeight)
                             stacked: true
-                            chosen: render.choice.mixed
+                            chosen: render.mixed
                             title: render.strings.cut_mixed
                             note: render.strings.cut_mixed_note
                             onClicked: PlayerSettings.setCut("mixed", true)
                         }
                     }
+                    Repeater { // how loud each is in that one sound; the player's own mixer stays as it is
+                        model: render.mixed ? render.kept.length : 0
+                        Item {
+                            id: levelRow
+                            required property int index
+                            readonly property var info: render.kept[index] || {id: 0, name: "", gain: 1}
+                            objectName: "cutLevel-" + index
+                            width: parent.width
+                            height: 40
+                            Label {
+                                id: levelName
+                                width: parent.width * 0.34
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: Format.trackName(levelRow.info, render.strings)
+                                color: render.glass.text
+                                font.weight: Font.DemiBold
+                            }
+                            TrackSlider {
+                                objectName: "cutLevelSlider"
+                                anchors.left: levelName.right
+                                anchors.leftMargin: 12
+                                anchors.right: levelValue.left
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                from: 0
+                                to: Math.max(2, levelRow.info.gain)
+                                value: render.level(levelRow.info)
+                                stepSize: 0.01
+                                mark: 1
+                                name: levelName.text
+                                onMoved: value => render.setLevel(levelRow.info.id, Math.abs(value - 1) < 0.04 ? 1 : value)
+                            }
+                            Label {
+                                id: levelValue
+                                objectName: "cutLevelValue"
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 48 * TextSize.scale
+                                horizontalAlignment: Text.AlignRight
+                                text: Math.round(render.level(levelRow.info) * 100) + "%"
+                                color: render.glass.text
+                                font.weight: Font.Bold
+                                font.features: {"tnum": 1}
+                            }
+                        }
+                    }
+                }
+                Column {
+                    visible: CutSaver.canShrink && render.ui.hasVideo
+                    width: parent.width
+                    spacing: 7
+                    Heading { text: render.strings.cut_size }
+                    Segmented {
+                        objectName: "cutLimit"
+                        value: render.choice.limit
+                        options: [{value: 0, label: render.strings.cut_size_same}].concat([10, 20, 50, 100].map(mb => ({value: mb, label: mb + " MB"})))
+                        onChosen: value => PlayerSettings.setCut("limit", value)
+                    }
+                    Muted { width: parent.width; textSize: Theme.tokens.type.small; text: render.limit > 0 ? render.strings.cut_size_fit_note : render.strings.cut_size_same_note }
+                    Warning { objectName: "cutTooLong"; visible: render.tooLong; width: parent.width; text: render.strings.cut_too_long.arg(render.limit).arg(Format.length(CutSaver.longest(render.limit * 1e6), render.strings)) }
                 }
                 Column {
                     width: parent.width
@@ -461,7 +531,7 @@ Item {
                             onClicked: { render.forceActiveFocus(); render.choosing = !render.choosing }
                         }
                     }
-                    Muted { visible: !CutSaver.exactStart(render.ui.cutPath); width: parent.width; text: render.strings.cut_early; textSize: Theme.tokens.type.small }
+                    Muted { visible: render.limit === 0 && !CutSaver.exactStart(render.ui.cutPath); width: parent.width; text: render.strings.cut_early; textSize: Theme.tokens.type.small }
                 }
             }
         }
@@ -494,6 +564,7 @@ Item {
                 color: bad ? render.glass.warning : render.glass.textMuted
                 text: render.disk.unknown ? "" : !render.disk.ok ? render.strings.cut_no_folder
                       : bad ? render.strings.cut_no_room.arg(Format.bytes(render.room)).arg(Format.bytes(render.disk.free))
+                      : render.limit > 0 ? render.strings.cut_room_fit.arg(render.limit).arg(Format.bytes(render.disk.free))
                       : render.strings.cut_room.arg(Format.bytes(render.size)).arg(Format.bytes(render.disk.free))
             }
             TextButton {

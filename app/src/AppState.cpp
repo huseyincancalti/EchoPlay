@@ -177,6 +177,8 @@ bool AppState::setCut(const QString &name, const QVariant &value)
         || (it->typeId() == QMetaType::QString) != (value.typeId() == QMetaType::QString) || !checked.convert(it->metaType()))
         return false;
     if (name == "seconds") checked = std::clamp(checked.toInt(), 5, 120);
+    if (name == "limit" && !QList<int>{0, 10, 20, 50, 100}.contains(checked.toInt())) return false;
+    if (name == "place" && !QStringList{"first", "before", "here", "last"}.contains(checked.toString())) return false;
     if (*it == checked) return false;
     *it = checked;
     changed();

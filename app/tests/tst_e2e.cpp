@@ -942,9 +942,9 @@ private slots:
         QTRY_VERIFY(app.item("controlBar"));
         QTRY_COMPARE(app.window->title(), QFileInfo(m_clip).fileName());
 
-        // A photo does not: it says why, and the video plays on.
-        QVERIFY(QMetaObject::invokeMethod(app.window, "openPath", Q_ARG(QVariant, QString("C:/pictures/photo.png"))));
-        QTRY_COMPARE(app.item("toastText")->property("text").toString(), app.services.i18n.strings().value("no_pictures").toString());
+        // A text or a photo does not: it says why, and the video plays on.
+        QVERIFY(QMetaObject::invokeMethod(app.window, "openPath", Q_ARG(QVariant, QString("C:/notes/list.txt"))));
+        QTRY_COMPARE(app.item("toastText")->property("text").toString(), app.services.i18n.strings().value("only_videos").toString());
         QCOMPARE(app.window->title(), QFileInfo(m_clip).fileName());
 
         // A file dropped over a playing video replaces it.
@@ -2210,6 +2210,75 @@ private slots:
     // The cut screen the way a person uses it: two clips marked with the mouse and typed times, undo, the marks still there
     // after leaving, then one save apart and one together. The recording is never touched.
     // One key while watching marks a moment, and what was saved goes straight into another program.
+    // Saving with one sound: how loud each is, only for the clip. A size to fit in. And "Add a clip" in one click.
+    void soundsAndSize()
+    {
+        const QString state = QDir(m_path).filePath("size"), clips = QDir(m_path).filePath("size-clips");
+        for (const QString &dir : {state, clips}) {
+            QDir(dir).removeRecursively();
+            QVERIFY(QDir().mkpath(dir));
+        }
+        const QString clip = clips + "/long.mp4";
+        QVERIFY(QFile::copy(m_clip, clip));
+        QStringList warnings; // outlives the engine
+        Launch app(state, clip, QDir(m_path).filePath("size.log"));
+        QVERIFY(app.mpv);
+        QObject::connect(&app.engine, &QQmlEngine::warnings, &app.engine, [&](const QList<QQmlError> &all) { for (const QQmlError &e : all) warnings << e.toString(); });
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        const auto count = [&] { return app.item("cutScreen")->property("parts").toList().size(); };
+        const auto part = [&](int i) { return app.item("cutScreen")->property("parts").value<QVariant>().toList().value(i).toMap(); };
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(app.item("cutScreen"));
+        QTRY_COMPARE(count(), 1);
+        QTest::qWait(500);
+        app.shot("size-1-add");
+        // One click: round the white line. Another place, chosen once, is what the button does from then on.
+        app.item("cutScreen")->setProperty("at", 40.0);
+        QVERIFY(app.click("cutAdd"));
+        QTRY_COMPARE(count(), 2);
+        QCOMPARE(part(1).value("start").toDouble(), 30.0);
+        QVERIFY(app.click("cutAddWhere"));
+        QTRY_VERIFY(app.item("cutAddMenu")->isVisible());
+        app.shot("size-2-menu");
+        QVERIFY(app.click("cutAddLast"));
+        QTRY_COMPARE(count(), 3);
+        QCOMPARE(app.services.player.cut().value("place").toString(), QString("last"));
+        app.key(Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(count(), 2);
+        QVERIFY(app.click("cutAdd"));
+        QTRY_COMPARE(count(), 3);
+        QVERIFY(part(2).value("end").toDouble() > 59);
+        app.key(Qt::Key_Z, Qt::ControlModifier);
+        app.key(Qt::Key_Z, Qt::ControlModifier);
+        QTRY_COMPARE(count(), 1);
+
+        QVERIFY(app.click("cutRender"));
+        QTRY_VERIFY(app.item("cutMixed") && app.item("cutMixed")->isVisible());
+        QVERIFY(!app.item("cutLevel-0"));
+        QVERIFY(app.click("cutMixed"));
+        QTRY_VERIFY(app.item("cutLevel-1"));
+        QVERIFY(QMetaObject::invokeMethod(Launch::searchVisible(app.item("cutLevel-1"), "cutLevelSlider"), "moved", Q_ARG(double, 0.5)));
+        QTRY_COMPARE(Launch::searchVisible(app.item("cutLevel-1"), "cutLevelValue")->property("text").toString(), QString("50%"));
+        QCOMPARE(app.services.mixer.tracks().value(1).toMap().value("gain").toDouble(), 1.0); // the player's mix is as it was
+        QTest::qWait(300);
+        app.shot("size-3-levels");
+#ifdef Q_OS_WIN
+        app.services.player.setCut("limit", 10);
+        QTRY_VERIFY(app.item("cutLimit")->isVisible());
+        QTRY_VERIFY(app.item("cutGo")->opacity() > 0.9);
+        QTest::qWait(300);
+        app.shot("size-4-limit");
+        QVERIFY(app.click("cutGo"));
+        QTRY_VERIFY_WITH_TIMEOUT(app.services.cuts.state() != "saving", 60000);
+        QVERIFY2(app.services.cuts.state() == "done", qPrintable(app.services.cuts.error()));
+        const QFileInfo made(app.services.cuts.outputs().value(0));
+        QVERIFY2(made.size() > 0 && made.size() <= 10e6, qPrintable(QString::number(made.size())));
+        QTest::qWait(300);
+        app.shot("size-5-done");
+#endif
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join("\n")));
+    }
+
     void markAndShare()
     {
         const QString state = QDir(m_path).filePath("mark"), clips = QDir(m_path).filePath("mark-clips");
@@ -2538,7 +2607,7 @@ private slots:
         QTRY_VERIFY(std::abs(screen()->property("at").toDouble() - 6.25) < 0.1);
 
         // A second one: the recording's last seconds. Off the list, and back.
-        QVERIFY(app.click("cutAdd"));
+        QVERIFY(app.click("cutAddWhere"));
         QTRY_VERIFY(seen("cutAddLast"));
         QVERIFY(app.click("cutShorter"));
         QVERIFY(app.click("cutShorter"));
@@ -2555,7 +2624,7 @@ private slots:
         // One before both: the numbers go by the place in the recording, and so do the names nobody chose.
         const auto name = [&](int i) { return part(i).value("name").toString(); };
         const QString pattern = app.services.i18n.strings().value("cut_clip_name").toString().arg("clip");
-        QVERIFY(app.click("cutAdd"));
+        QVERIFY(app.click("cutAddWhere"));
         QTRY_VERIFY(seen("cutAddFirst"));
         QVERIFY(app.click("cutAddFirst"));
         QTRY_COMPARE(count(), 3);
@@ -3701,7 +3770,7 @@ private slots:
                 look(at + "cut-fine");
                 app.services.player.setCut("fine", false);
                 app.services.player.setCut("waves", false);
-                QVERIFY(app.click("cutAdd"));
+                QVERIFY(app.click("cutAddWhere"));
                 look(at + "cut-add");
                 app.key(Qt::Key_Escape);
                 QVERIFY(app.click("cutRender"));

@@ -101,6 +101,19 @@ Item {
         go(added.start)
         fit()
     }
+    // Where "Add a clip" puts one: chosen in its menu, remembered.
+    readonly property var places: {
+        const s = PlayerSettings.cut.seconds
+        return {here: [at - s / 2, at + s / 2], before: [at - s, at], first: [0, s], last: [duration - s, duration]}
+    }
+    function shownAt(range) { // as add() would do it
+        const start = Math.min(Math.max(0, range[0]), Math.max(0, duration - 0.2))
+        return {start: start, end: Math.min(duration, Math.max(range[1], start + 0.2))}
+    }
+    function addAt(place) { // out here: choosing makes the menu's rows anew, and a row's own code would end with it
+        const range = places[place]
+        act(() => { PlayerSettings.setCut("place", place); add(range[0], range[1]) })
+    }
     function addHere() { const half = PlayerSettings.cut.seconds / 2; add(at - half, at + half) }
     function edited(edge, seconds) { // a new part object: undo keeps the old one
         const p = Object.assign({}, part, {saved: false}) // another clip than the saved one
@@ -266,6 +279,7 @@ Item {
     // --- opening and leaving
     property bool wasPaused: true
     property var loop: [] // the A-B loop's ends, given back when this closes
+    property var levels: ({}) // each sound's volume in clips with one sound, by track; none: the player's own
     property var trackOff: [] // the tracks left out of the clips: for this visit only, so none goes missing unnoticed later
     Component.onCompleted: {
         wasPaused = ui.paused
@@ -490,7 +504,7 @@ Item {
                 ListView {
                     id: tabList
                     objectName: "cutTabs"
-                    width: Math.min(contentWidth, tools.x - addButton.width - 8)
+                    width: Math.min(contentWidth, tools.x - addButton.width - addWhere.width - 16)
                     height: parent.height
                     orientation: ListView.Horizontal
                     spacing: 8
@@ -558,11 +572,29 @@ Item {
                 ToolButton {
                     id: addButton
                     objectName: "cutAdd"
-                    x: tabList.width + (tabList.count > 0 ? 4 : 0)
-                    style: "plain"
+                    x: tabList.width + (tabList.count > 0 ? 8 : 0)
+                    controlColor: Qt.alpha(Theme.accent, 0.20)
+                    borderColor: Theme.accent
                     icon: "add"
                     text: cutter.tight ? "" : cutter.strings.cut_add
                     Accessible.name: cutter.strings.cut_add
+                    onClicked: cutter.act(() => cutter.add(...cutter.places[PlayerSettings.cut.place]))
+                    HoverHandler { // what it would do, on the strip
+                        onHoveredChanged: {
+                            if (hovered) cutter.ghost = Object.assign(cutter.shownAt(cutter.places[PlayerSettings.cut.place]), {why: cutter.strings.cut_add_ghost, by: addButton})
+                            else if (cutter.ghost && cutter.ghost.by === addButton) cutter.ghost = null
+                        }
+                    }
+                }
+                ToolButton { // another place, or another length
+                    id: addWhere
+                    objectName: "cutAddWhere"
+                    x: addButton.x + addButton.width + 4
+                    padding: 7
+                    controlColor: Qt.alpha(Theme.accent, 0.20)
+                    borderColor: Theme.accent
+                    icon: cutter.popup === "add" ? "expand_less" : "expand_more"
+                    Accessible.name: cutter.strings.cut_add_ask
                     onClicked: {
                         const open = cutter.popup === "add"
                         cutter.act(() => cutter.popup = open ? "" : "add")
@@ -570,9 +602,9 @@ Item {
                 }
                 Row { // what the strip shows, or what to do next
                     id: hint
-                    readonly property real room: tools.x - addButton.x - addButton.width
+                    readonly property real room: tools.x - addWhere.x - addWhere.width
                     visible: hintText.text !== "" && width < room - 16
-                    x: Math.max(addButton.x + addButton.width + 8, Math.min(tools.x - width - 8, (parent.width - width) / 2))
+                    x: Math.max(addWhere.x + addWhere.width + 8, Math.min(tools.x - width - 8, (parent.width - width) / 2))
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 7
                     Icon {
@@ -1382,22 +1414,23 @@ Item {
             color: cutter.glass.text
             font.weight: Font.Bold
         }
-        component AddRow: MenuRow { // where the new clip goes, seen on the whole recording before it is added
-            property real from
-            property real to
-            readonly property real start: Math.min(Math.max(0, from), Math.max(0, cutter.duration - 0.2))
-            readonly property real end: Math.min(cutter.duration, Math.max(to, start + 0.2))
-            note: Format.time(start) + " – " + Format.time(end)
-            onPointedChanged: {
-                if (pointed) cutter.ghost = {start: start, end: end, why: cutter.strings.cut_add_ghost, by: this}
-                else if (cutter.ghost && cutter.ghost.by === this) cutter.ghost = null // not the next one's
+        Repeater { // the one "Add a clip" takes comes first, with a check
+            model: [PlayerSettings.cut.place].concat(["here", "before", "first", "last"].filter(p => p !== PlayerSettings.cut.place))
+            MenuRow { // where the new clip goes, seen on the whole recording before it is added
+                id: place
+                required property string modelData
+                readonly property var range: cutter.shownAt(cutter.places[modelData])
+                objectName: "cutAdd" + modelData[0].toUpperCase() + modelData.slice(1)
+                icon: modelData === PlayerSettings.cut.place ? "check" : ({here: "my_location", before: "replay", first: "first_page", last: "last_page"})[modelData]
+                text: cutter.strings["cut_add_" + modelData].arg(addMenu.seconds)
+                note: Format.time(range.start) + " – " + Format.time(range.end)
+                onPointedChanged: {
+                    if (pointed) cutter.ghost = {start: range.start, end: range.end, why: cutter.strings.cut_add_ghost, by: this}
+                    else if (cutter.ghost && cutter.ghost.by === this) cutter.ghost = null // not the next one's
+                }
+                onClicked: cutter.addAt(modelData)
             }
-            onClicked: cutter.act(() => cutter.add(from, to))
         }
-        AddRow { objectName: "cutAddFirst"; icon: "first_page"; text: cutter.strings.cut_add_first.arg(addMenu.seconds); from: 0; to: addMenu.seconds }
-        AddRow { objectName: "cutAddBefore"; icon: "replay"; text: cutter.strings.cut_add_before.arg(addMenu.seconds); from: cutter.at - addMenu.seconds; to: cutter.at }
-        AddRow { objectName: "cutAddHere"; icon: "my_location"; text: cutter.strings.cut_add_here.arg(addMenu.seconds); from: cutter.at - addMenu.seconds / 2; to: cutter.at + addMenu.seconds / 2 }
-        AddRow { objectName: "cutAddLast"; icon: "last_page"; text: cutter.strings.cut_add_last.arg(addMenu.seconds); from: cutter.duration - addMenu.seconds; to: cutter.duration }
         Item {
             width: parent.width
             height: 46

@@ -26,8 +26,9 @@ public:
     static QString subtitleGlobs();
     // An existing local file with a subtitle extension (any case); a folder, a missing file or a link is not.
     Q_INVOKABLE static bool isSubtitle(const QUrl &url);
-    // A photo or a drawing, by its name: EchoPlay is for videos. mpv would still show a PNG or a JPEG as a still.
-    Q_INVOKABLE static bool isPicture(const QString &path);
+    // False for a file whose name says it is something else (a photo, a text): mpv would show some of them as a still. Videos,
+    // sounds, playlists, links and folders open, and so does a name without a type: mpv finds out.
+    Q_INVOKABLE static bool opens(const QString &path);
     // A file: its path. A folder: its first video by natural sort (clip2 before clip10), "" when it has none. Not
     // a local file (a link): the URL as it is, mpv opens those too.
     Q_INVOKABLE static QString pathToOpen(const QUrl &url);

@@ -11,6 +11,8 @@
 #include <QtQml/qqmlregistration.h>
 #include <memory>
 #include <mutex>
+#include <utility>
+#include <vector>
 
 struct mpv_handle;
 struct mpv_node;
@@ -21,6 +23,7 @@ struct mpv_node;
 //   Together  all parts one after the other in one file (an EDL, dumped the same way)
 //   Mix       the chosen tracks as one (mpv's encode mode)
 //   Join      the untouched picture with that sound (an EDL again)
+//   Shrink    the finished clip again as H.264, small enough for a limit: the one step that encodes the picture
 //   Look      opens what was written: where its picture starts, how long it is, which tracks it has
 // Video can only start at a key frame, so a written part starts at the last one before the start: up to 0.5 s early in
 // NVIDIA's recordings, a few seconds in some others. In MP4 and MOV an edit list hides those frames: the clip plays from the
@@ -51,7 +54,8 @@ public:
 
     // parts: [{start, end, name}], seconds and a file name without its type. options: folder; tracks, the audio tracks to keep
     // (mpv's ids, any number of them); mix, empty or the graph that makes one track of those, counted from 1
-    // (MixerController::mixOf); join, all parts in one clip under the first name. False when a save already runs or there is
+    // (MixerController::mixOf); join, all parts in one clip under the first name; limit, the bytes a clip may have at most, 0 = as
+    // recorded (then it is always an MP4, and several tracks need mix). False when a save already runs or there is
     // nothing to save.
     Q_INVOKABLE bool save(const QString &file, const QVariantList &parts, const QVariantMap &options);
     Q_INVOKABLE void cancel();
@@ -59,6 +63,10 @@ public:
 
     // The clips' type: the recording's own where mpv can write it, else Matroska, which takes every codec.
     Q_INVOKABLE static QString typeFor(const QString &file);
+    Q_PROPERTY(bool canShrink READ canShrink CONSTANT) // Windows' own encoder does it
+    static bool canShrink();
+    // The longest clip that still looks like something in so many bytes, in seconds.
+    Q_INVOKABLE static double longest(double bytes) { return bytes * 8 * Filling / (LeastPicture + SoundRate); }
     Q_INVOKABLE static bool exactStart(const QString &file) { return typeFor(file) != ".mkv"; }
     // The names the clips will get in that folder: " (2)" and on for one that is taken, there or earlier in the list.
     Q_INVOKABLE static QStringList freeNames(const QString &folder, const QStringList &names, const QString &type);
@@ -88,7 +96,8 @@ private slots:
     void drainEvents();
 
 private:
-    enum class Step { Read, Together, Mix, Join, Look };
+    enum class Step { Read, Together, Mix, Join, Shrink, Look };
+    static constexpr double Filling = 0.94, LeastPicture = 300e3, SoundRate = 128e3; // of the limit; bits a second
     struct Part
     {
         double start = 0, end = 0;
@@ -102,10 +111,18 @@ private:
         QList<QPair<double, double>> shown;                 // what of it the clip shows
     };
 
+    static double shownLength(const Piece &piece)
+    {
+        double all = 0;
+        for (const auto &[from, to] : piece.shown) all += to - from;
+        return all;
+    }
     void run(Step step, const QString &source);
     void stepDone(const QString &error); // empty: it went well
     void written();
     void looked();
+    std::vector<std::pair<const char *, QByteArray>> shrinking() const;
+    QString outputType() const { return m_limit > 0 ? QStringLiteral(".mp4") : m_type; }
     void cacheGrew(const mpv_node &state);
     void dump();
     void finish(const QString &error); // empty: done
@@ -137,6 +154,12 @@ private:
     QList<Part> m_parts;
     QList<int> m_tracks;
     bool m_join = false;
+    double m_limit = 0;       // bytes, 0: none
+    double m_squeeze = 1;     // it came out too big: this much of the rate
+    int m_tries = 0;
+    bool m_hardware = true;   // the graphics card's encoder; without one Windows' own
+    double m_width = 0, m_height = 0, m_rate = 0; // the picture of what was looked at last
+    bool m_hdr = false;
     // What is only a stage on the way to a Matroska clip: MP4 keeps the order in which B-frames are decoded, from the first
     // one on. NUT, which takes every codec, where MP4 refuses (VP8, FFV1: they have no B-frames).
     QString m_between;

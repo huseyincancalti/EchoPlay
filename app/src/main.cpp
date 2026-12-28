@@ -155,7 +155,8 @@ int main(int argc, char *argv[])
     // Absolute: a running instance resolves paths against its own working folder, and resume positions are
     // keyed by path. URLs pass unchanged.
     const QString arg = cli.positionalArguments().value(0);
-    const QString file = MediaFiles::isPicture(arg) ? QString() : QFileInfo::exists(arg) ? QFileInfo(arg).absoluteFilePath() : arg;
+    const QString asked = QFileInfo::exists(arg) ? QFileInfo(arg).absoluteFilePath() : arg;
+    const QString file = MediaFiles::opens(asked) ? asked : QString();
 
     // One window per user: a second launch hands its file to the running one and exits. Bench and shot runs
     // stay independent (tools/bench.sh starts many in a row).
@@ -164,7 +165,7 @@ int main(int argc, char *argv[])
         instance = std::make_unique<SingleInstance>(SingleInstance::defaultName());
         const qint64 age = MpvItem::processAgeMsNow(); // the hand-over time counts from this process's creation
         const qint64 created = QDateTime::currentMSecsSinceEpoch() - (age < 0 ? 0 : age);
-        if (instance->sendToRunning(file, created)) return 0;
+        if (instance->sendToRunning(asked, created)) return 0;
         instance->listen();
     }
 
@@ -206,6 +207,8 @@ int main(int argc, char *argv[])
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); },
                      Qt::QueuedConnection);
     engine.loadFromModule("EchoPlay", "Main");
+    if (file != asked && !engine.rootObjects().isEmpty()) // it says why, on the start screen
+        QMetaObject::invokeMethod(engine.rootObjects().first(), "openPath", Q_ARG(QVariant, asked));
 #ifdef Q_OS_WIN
     if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().value(0)))
         QObject::connect(window, &QQuickWindow::frameSwapped, &app, [&graphics] { graphics.release(); }, Qt::SingleShotConnection);

@@ -13,6 +13,7 @@
 #include <cstring>
 #include <utility>
 #include <vector>
+#include "HdrTone.h"
 #include "Mp4TrackNames.h"
 
 namespace {
@@ -156,9 +157,11 @@ bool CutSaver::save(const QString &file, const QVariantList &parts, const QVaria
     m_mix = m_tracks.size() > 1 ? options.value("mix").toString() : QString(); // one track is its own mix
     m_join = options.value("join").toBool() && m_parts.size() > 1;
     m_between = ".mp4";
+    m_limit = canShrink() ? options.value("limit").toDouble() : 0;
+    if (m_limit > 0 && m_tracks.size() > 1 && m_mix.isEmpty()) return false;
     m_part = m_stepsDone = 0;
     const int perClip = m_mix.isEmpty() ? 0 : 2;
-    m_steps = int(m_parts.size()) + (m_join ? 1 + perClip : perClip * int(m_parts.size()));
+    m_steps = int(m_parts.size()) + (m_join ? 1 + perClip : perClip * int(m_parts.size())) + (m_limit <= 0 ? 0 : m_join ? 1 : int(m_parts.size()));
     m_pieces.clear();
     m_clips.clear();
     m_outputs.clear();
@@ -237,13 +240,20 @@ void CutSaver::run(Step step, const QString &source)
         aid = QByteArray::number(m_tracks.size() + 1);
         m_end = m_pieces.first().length + 60;
         break;
+    case Step::Shrink:
+        m_target = temporary(QString("small%1.mp4").arg(serial));
+        aid = m_tracks.isEmpty() ? "no" : "1";
+        break;
     case Step::Look:
         m_target.clear();
         aid = m_tracks.isEmpty() ? "no" : "1";
         break;
     }
     const QByteArray target = QDir::toNativeSeparators(m_target).toUtf8(), cacheDir = m_dir->path().toUtf8();
-    if (step == Step::Mix) {
+    if (step == Step::Shrink) {
+        options.insert(options.end(), {{"o", target}, {"aid", aid}});
+        for (const auto &option : shrinking()) options.push_back(option);
+    } else if (step == Step::Mix) {
         options.insert(options.end(), {{"o", target}, {"vid", "no"}, {"oac", "aac"}, {"oacopts", "b=256k"}});
     } else {
         options.insert(options.end(), {{"vo", "null"}, {"ao", "null"}, {"pause", "yes"}, {"aid", aid}});
@@ -258,7 +268,8 @@ void CutSaver::run(Step step, const QString &source)
     for (const auto &[name, value] : options) mpv_set_option_string(m_mpv, name, value.constData());
     if (mpv_initialize(m_mpv) < 0) return finish("mpv_initialize failed");
     mpv_request_log_messages(m_mpv, "error");
-    if (step != Step::Mix && step != Step::Look) mpv_observe_property(m_mpv, 0, "demuxer-cache-state", MPV_FORMAT_NODE);
+    if (step == Step::Shrink) mpv_observe_property(m_mpv, 0, "time-pos", MPV_FORMAT_DOUBLE);
+    else if (step != Step::Mix && step != Step::Look) mpv_observe_property(m_mpv, 0, "demuxer-cache-state", MPV_FORMAT_NODE);
     mpv_set_wakeup_callback(
         m_mpv, [](void *ctx) { QMetaObject::invokeMethod(static_cast<CutSaver *>(ctx), "drainEvents", Qt::QueuedConnection); },
         this);
@@ -328,10 +339,11 @@ void CutSaver::drainEvents()
         } else if (e->event_id == MPV_EVENT_PROPERTY_CHANGE) {
             const auto *p = static_cast<mpv_event_property *>(e->data);
             if (p->format == MPV_FORMAT_NODE) cacheGrew(*static_cast<mpv_node *>(p->data));
+            else if (p->format == MPV_FORMAT_DOUBLE && m_pieces.size() == 1) setProgress(std::clamp(*static_cast<double *>(p->data) / shownLength(m_pieces.first()), 0.0, 1.0));
         } else if (e->event_id == MPV_EVENT_PLAYBACK_RESTART) {
             m_restarted = true;
             if (m_step == Step::Look) stepDone({});
-            else if (m_step != Step::Mix) dump();
+            else if (m_step != Step::Mix && m_step != Step::Shrink) dump();
         } else if (e->event_id == MPV_EVENT_COMMAND_REPLY && e->reply_userdata == DumpReply) {
             if (e->error < 0) stepDone(QString::fromUtf8(mpv_error_string(e->error)));
             else m_over = true;
@@ -339,7 +351,7 @@ void CutSaver::drainEvents()
             stepDone(QString::fromUtf8(mpv_error_string(e->error)));
         } else if (e->event_id == MPV_EVENT_END_FILE) {
             const auto *end = static_cast<mpv_event_end_file *>(e->data);
-            if (m_step == Step::Mix && end->reason == MPV_END_FILE_REASON_EOF) m_over = true; // encoded to its end
+            if ((m_step == Step::Mix || m_step == Step::Shrink) && end->reason == MPV_END_FILE_REASON_EOF) m_over = true; // encoded to its end
             else stepDone(QString::fromUtf8(mpv_error_string(end->error < 0 ? end->error : MPV_ERROR_LOADING_FAILED)));
         } else if (e->event_id == MPV_EVENT_SHUTDOWN) {
             stepDone("mpv ended");
@@ -364,6 +376,25 @@ void CutSaver::stepDone(const QString &error)
         m_between = ".nut";
         return run(m_step, m_step == Step::Read ? m_file : QString());
     }
+    if (m_step == Step::Shrink) {
+        const double size = double(QFileInfo(m_target).size());
+        if (!why.isEmpty() && m_hardware) m_hardware = false; // no encoder in this graphics card, or it is busy
+        else if (why.isEmpty() && size > m_limit && ++m_tries < 5) m_squeeze *= m_limit / size * 0.95;
+        else if (why.isEmpty()) {
+            if (size > m_limit) return finish("the clip does not get small enough");
+            ++m_stepsDone;
+            setProgress(0);
+            Piece small{m_target, 0, 0, 0, {{0, shownLength(m_pieces.first())}}};
+            QFile::remove(m_pieces.first().path);
+            m_pieces.clear();
+            m_clips.append(small);
+            m_checking = true;
+            m_target.clear();
+            return run(Step::Look, small.path);
+        } else return finish(why);
+        QFile::remove(m_target);
+        return run(Step::Shrink, m_pieces.first().path);
+    }
     if (!why.isEmpty()) return finish(why);
     ++m_stepsDone;
     setProgress(0);
@@ -385,6 +416,10 @@ void CutSaver::looked()
         audio += type && !strcmp(type, "audio");
         mpv_free(type);
     }
+    m_width = number(m_mpv, "video-params/w");
+    m_height = number(m_mpv, "video-params/h");
+    m_rate = number(m_mpv, "container-fps");
+    m_hdr = HdrTone::isHdr(m_mpv);
     stop();
     if (audio != (m_mix.isEmpty() || (!m_checking && (m_wrote == Step::Read || m_wrote == Step::Together)) ? m_tracks.size() : 1))
         return finish(QString("the clip has %1 audio tracks").arg(audio));
@@ -430,9 +465,50 @@ void CutSaver::looked()
         for (int id : std::as_const(m_tracks)) names.append(all.value(id - 1));
     }
     if (exact() && !Mp4TrackNames::writeAudio(piece.path, names, piece.shown)) return finish("the clip's start could not be written");
+    if (m_limit > 0) {
+        m_pieces = {piece};
+        m_squeeze = 1;
+        m_tries = 0;
+        m_hardware = true;
+        return run(Step::Shrink, piece.path);
+    }
     m_clips.append(piece);
     m_checking = true;
     run(Step::Look, piece.path);
+}
+
+bool CutSaver::canShrink()
+{
+#ifdef Q_OS_WIN
+    return true;
+#else
+    return false;
+#endif
+}
+
+// How the clip in m_pieces gets into the limit: the bits are shared out over its length, and the picture is made as small as
+// those bits can still fill, or it would fall apart into blocks.
+std::vector<std::pair<const char *, QByteArray>> CutSaver::shrinking() const
+{
+    const Piece &piece = m_pieces.first();
+    const double seconds = std::max(0.5, shownLength(piece)), all = m_limit * 8 * Filling / seconds * m_squeeze;
+    const double sound = m_tracks.isEmpty() ? 0 : all > 800e3 ? SoundRate : 64e3, picture = std::clamp(all - sound, 60e3, 40e6);
+    std::vector<std::pair<const char *, QByteArray>> options = {
+        {"ovc", "h264_mf"}, {"oac", "aac"}, {"oacopts", "b=" + QByteArray::number(qint64(sound))},
+        {"ovcopts", "rate_control=pc_vbr,hw_encoding=" + QByteArray(m_hardware ? "1" : "0") + ",b=" + QByteArray::number(qint64(picture)) + ",maxrate=" + QByteArray::number(qint64(picture * 1.4))},
+        {"ofopts", "movflags=+faststart"}, {"audio-channels", "stereo"}};
+    if (m_width <= 0 || m_height <= 0) return options;
+    const double side = std::min(m_width, m_height), wanted = picture >= 12e6 ? 2160 : picture >= 8e6 ? 1440 : picture >= 4e6 ? 1080 : picture >= 1.8e6 ? 720 : picture >= 800e3 ? 480 : 360;
+    const QByteArray small = QByteArray::number(int(std::min(side, wanted)) / 2 * 2);
+    const QByteArray scale = m_width >= m_height ? "scale=w=-2:h=" + small : "scale=w=" + small + ":h=-2";
+    const QByteArray slower = m_rate > 31 && picture < 3e6 ? "fps=30," : ""; // first: the frames left out need no work
+    if (m_hdr) options.push_back({"vf", HdrTone::filter(slower + scale)});
+    else options.push_back({"vf", "lavfi=[" + slower + scale + ",format=nv12]"});
+    if (!exact() && !m_join) { // Matroska begins at a key frame before the clip; encoded anew it can begin right
+        options.push_back({"start", QByteArray::number(piece.shown.first().first - piece.fileStart, 'f', 3)});
+        options.push_back({"length", QByteArray::number(seconds, 'f', 3)});
+    }
+    return options;
 }
 
 // Same disk, so a rename: a clip is there whole or not at all. QFile::rename never replaces a file.
@@ -440,9 +516,9 @@ bool CutSaver::giveNames()
 {
     QStringList names;
     for (const Part &part : std::as_const(m_parts)) names.append(part.name);
-    names = freeNames(m_folder, names.mid(0, m_clips.size()), m_type);
+    names = freeNames(m_folder, names.mid(0, m_clips.size()), outputType());
     for (int i = 0; i < m_clips.size(); ++i) {
-        const QString output = QDir(m_folder).filePath(names[i] + m_type);
+        const QString output = QDir(m_folder).filePath(names[i] + outputType());
         if (!QFile::rename(m_clips[i].path, output)) return false;
         m_outputs.append(output);
     }

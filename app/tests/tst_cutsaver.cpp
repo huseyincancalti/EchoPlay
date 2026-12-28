@@ -422,6 +422,33 @@ private slots:
         if (qEnvironmentVariableIsSet("ECHOPLAY_CUT_KEEP")) QFile::copy(saver.outputs().value(0), qEnvironmentVariable("ECHOPLAY_CUT_KEEP")); // to look at it
     }
 
+    // Into a size: never over it, the right length, one sound, an MP4 whatever the recording was. By Windows' own encoder.
+    void fitsIntoASize()
+    {
+        if (!CutSaver::canShrink()) QSKIP("no encoder here");
+        CutSaver saver(nullptr);
+        const QString mix = "[aid1]volume=1.00[ev1];[aid2]volume=0.50[ev2];[ev1][ev2]amix=inputs=2:normalize=0[ao]";
+        const QString mkv = m_dir.filePath("small-source.mkv");
+        run(ECHOPLAY_FFMPEG, {"-v", "error", "-y", "-i", m_moving, "-map", "0:v", "-map", "0:a", "-c", "copy", mkv});
+        const double limit = 400e3;
+        QVERIFY(!saver.save(m_moving, part(1, 4), with(keep(2), "limit", limit))); // two sounds and nothing said about mixing them
+        double duration = 0;
+        for (const QString &source : {m_moving, mkv}) {
+            const QString one = saved(saver, source, part(1.5, 6.5, "small"), with(with(keep(2), "mix", mix), "limit", limit)).value(0);
+            QVERIFY(one.endsWith(".mp4"));
+            QCOMPARE(streams(one, &duration), (QStringList{"aac,audio", "h264,video"}));
+            QVERIFY2(QFileInfo(one).size() <= limit && QFileInfo(one).size() > limit / 5, qPrintable(QString::number(QFileInfo(one).size())));
+            QVERIFY2(std::abs(duration - 5) < 0.15, qPrintable(QString::number(duration)));
+        }
+        const QStringList both = saved(saver, m_moving, part(1, 2, "s1") + part(6, 7.5, "s2"), with(keep(1), "limit", limit));
+        QCOMPARE(both.size(), 2);
+        const QString joined = saved(saver, m_moving, part(1, 2, "sj") + part(6, 7.5), with(with(keep(1), "limit", limit), "join", true)).value(0);
+        QCOMPARE(streams(joined, &duration), (QStringList{"aac,audio", "h264,video"}));
+        QVERIFY2(std::abs(duration - 2.5) < 0.2, qPrintable(QString::number(duration)));
+        QCOMPARE(streams(saved(saver, m_moving, part(1, 2, "mute"), with(keep(0), "limit", limit)).value(0), &duration), QStringList{"h264,video"});
+        QVERIFY(CutSaver::longest(10e6) > 150 && CutSaver::longest(10e6) < 240);
+    }
+
     void cancelLeavesNothing()
     {
         const QString folder = m_dir.filePath("cancelled");

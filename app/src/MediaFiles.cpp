@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QMimeData>
+#include <QRegularExpression>
 #include <algorithm>
 #ifdef Q_OS_WIN
 #define WIN32_LEAN_AND_MEAN
@@ -27,8 +28,7 @@ const QStringList AudioExtensions = {"aac", "ac3", "aiff", "ape", "au", "dff", "
                                      "mka", "mp1", "mp2", "mp3", "mpc", "oga", "ogg", "ogm", "opus", "tak", "thd",
                                      "tta", "wav", "wma", "wv"};
 
-const QStringList PictureExtensions = {"apng", "avif", "bmp", "gif", "heic", "heif", "ico", "jfif", "jpeg", "jpg", "jxl", "png", "psd",
-                                       "svg", "tif", "tiff", "webp"};
+const QStringList PlaylistExtensions = {"m3u", "m3u8", "pls"};
 const QStringList SubtitleExtensions = {"ass", "srt", "ssa", "sub", "sup", "vtt"};
 
 QStringList globs(const QStringList &extensions)
@@ -67,9 +67,12 @@ bool MediaFiles::isSubtitle(const QUrl &url)
     return file.isFile() && SubtitleExtensions.contains(file.suffix(), Qt::CaseInsensitive);
 }
 
-bool MediaFiles::isPicture(const QString &path)
+bool MediaFiles::opens(const QString &path)
 {
-    return PictureExtensions.contains(QFileInfo(path).suffix(), Qt::CaseInsensitive);
+    static const QRegularExpression link("^[a-z][a-z0-9+.-]+://", QRegularExpression::CaseInsensitiveOption);
+    const QString type = QFileInfo(path).suffix();
+    if (type.isEmpty() || link.match(path).hasMatch() || QFileInfo(path).isDir()) return true;
+    return (VideoExtensions + AudioExtensions + PlaylistExtensions).contains(type, Qt::CaseInsensitive);
 }
 
 QString MediaFiles::pathToOpen(const QUrl &url)

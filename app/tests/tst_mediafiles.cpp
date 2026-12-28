@@ -81,11 +81,13 @@ private slots:
         QCOMPARE(MediaFiles::subtitleGlobs(), QString("*.ass *.srt *.ssa *.sub *.sup *.vtt"));
     }
 
-    void pictures()
+    void onlyVideos()
     {
-        QVERIFY(MediaFiles::isPicture("C:/a/Photo.PNG") && MediaFiles::isPicture("b.jpg"));
-        QVERIFY(!MediaFiles::isPicture("b.mp4") && !MediaFiles::isPicture("") && !MediaFiles::isPicture("https://example.com/a"));
-        for (const QString &video : MediaFiles::videoExtensions().split(',')) QVERIFY2(!MediaFiles::isPicture("a." + video), qPrintable(video));
+        for (const char *no : {"C:/a/Photo.PNG", "b.jpg", "notes.txt", "a.pdf", "setup.exe", "a.zip"}) QVERIFY2(!MediaFiles::opens(no), no);
+        for (const char *yes : {"b.mp4", "b.MKV", "song.mp3", "list.m3u8", "", "noname", "https://example.com/a.php"}) QVERIFY2(MediaFiles::opens(yes), yes);
+        for (const QString &video : MediaFiles::videoExtensions().split(',')) QVERIFY2(MediaFiles::opens("a." + video), qPrintable(video));
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkdir("My.Clips") && MediaFiles::opens(dir.filePath("My.Clips")));
     }
 
     void displayNames()

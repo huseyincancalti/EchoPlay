@@ -34,8 +34,8 @@ public:
     Q_INVOKABLE void setTrackList(const QVariantList &trackList);
 
     // The graph that makes one track of these (mpv's ids), each at its volume and mono, switched on or not. For a file that
-    // holds only them, so they count from 1 (CutSaver). Empty with fewer than two.
-    Q_INVOKABLE QString mixOf(const QVariantList &ids) const;
+    // holds only them, so they count from 1 (CutSaver). Empty with fewer than two. levels: other volumes than the mixer's, by id.
+    Q_INVOKABLE QString mixOf(const QVariantList &ids, const QVariantMap &levels = {}) const;
 
     Q_INVOKABLE void toggle(int id);
     Q_INVOKABLE void setAllEnabled(bool on);

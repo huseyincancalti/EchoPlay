@@ -158,7 +158,8 @@ private:
     int m_subtitlePosition = 100;
     QString m_resumeMode = QStringLiteral("ask");
     bool m_firstRunHintDone = false;
-    QVariantMap m_cut{{"mixed", false}, {"join", false}, {"folder", ""}, {"seconds", 20}, {"waves", false}, {"fine", false}};
+    QVariantMap m_cut{{"mixed", false}, {"join", false}, {"folder", ""}, {"seconds", 20}, {"waves", false}, {"fine", false},
+                      {"limit", 0}, {"place", "here"}}; // limit: MB a clip must fit in, 0 = as recorded; place: where "Add a clip" puts one
     bool m_clickPauses = true;
     bool m_showRemaining = false;
     bool m_alwaysOnTop = false;

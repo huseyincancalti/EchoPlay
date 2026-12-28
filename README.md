@@ -270,8 +270,8 @@ Bug reports, translations and code are all welcome. See [CONTRIBUTING.md](CONTRI
 ## License
 
 EchoPlay's own code is [MIT](LICENSE). EchoPlay 2 for Windows ships [libmpv](https://mpv.io) built with GPL parts, so
-the Windows program as a whole is under the **GPL v3**; it also ships [Qt](https://www.qt.io) (LGPL v3) and the Vulkan
-loader (Apache 2.0). Details and full texts: [app/THIRD_PARTY_NOTICES.md](app/THIRD_PARTY_NOTICES.md),
+the Windows program as a whole is under the **GPL v3**; it also ships [Qt](https://www.qt.io)
+(LGPL v3). Details and full texts: [app/THIRD_PARTY_NOTICES.md](app/THIRD_PARTY_NOTICES.md),
 [`licenses/`](licenses/). EchoPlay 1.x bundles mpv, [uosc](https://github.com/tomasklaen/uosc),
 [thumbfast](https://github.com/po5/thumbfast) and [memo](https://github.com/po5/memo):
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

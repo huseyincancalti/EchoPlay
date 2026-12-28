@@ -14,7 +14,8 @@
 # Exit: 0 = passed, 1 = a check failed, 3 = could not run
 cd "$(dirname "$0")/.." || exit 3
 . .out/devenv.sh || exit 3
-[ -x .out/build-v2/tst_e2e.exe ] || { echo "tst_e2e not built: run bash tools/check.sh v2"; exit 3; }
+BUILD="${BUILD:-.out/build-v2}" # another build, to try another libmpv
+[ -x "$BUILD/tst_e2e.exe" ] || { echo "tst_e2e not built: run bash tools/check.sh v2"; exit 3; }
 mkdir -p .out/e2e/edge
 hidden() { if [ -n "$VISIBLE" ]; then "$@"; else python tools/hidden-desktop.py --timeout "${E2E_TIMEOUT:-600}" "$@"; fi; }
 clip=.out/e2e/two-tracks-60s.mp4 # 60 s: resume keeps 15 s .. duration-20 s
@@ -36,7 +37,7 @@ hdr=$edge/hdr10-1000nits.mp4
 
 rm -f .out/e2e/result.txt # an old one must not pass for this run
 # Qt Test prints nothing to a redirected stdout here (Qt 6.10 MinGW): results go to a file.
-ECHOPLAY_E2E_CLIP="$(pwd)/$clip" ECHOPLAY_E2E_HDR="$(pwd)/$hdr" ECHOPLAY_E2E_DIR="$(pwd)/.out/e2e/run" hidden .out/build-v2/tst_e2e.exe "$@" -o .out/e2e/result.txt,txt
+ECHOPLAY_E2E_CLIP="$(pwd)/$clip" ECHOPLAY_E2E_HDR="$(pwd)/$hdr" ECHOPLAY_E2E_DIR="$(pwd)/.out/e2e/run" hidden "$BUILD"/tst_e2e.exe "$@" -o .out/e2e/result.txt,txt
 code=$?
 grep -E "^(PASS|FAIL!|XFAIL|SKIP|QINFO)|^ +(Actual|Expected|Loc)|^Totals" .out/e2e/result.txt
 failed=0
@@ -46,7 +47,7 @@ failed=0
 for name in video-only.mp4 audio-only.m4a; do
   log="$(pwd)/$edge/$name.log"
   rm -f "$log"
-  E2E_TIMEOUT=60 hidden .out/build-v2/EchoPlay.exe --bench 3 --log-file "$log" "$(pwd)/$edge/$name"
+  E2E_TIMEOUT=60 hidden "$BUILD"/EchoPlay.exe --bench 3 --log-file "$log" "$(pwd)/$edge/$name"
   played=$(grep -o '"playback-time":[0-9.]*' "$log" 2>/dev/null | cut -d: -f2)
   # On the hidden desktop every frame waits for a screen that is not there: it plays, but slower.
   if awk -v t="${played:-0}" -v least="${VISIBLE:+2}" 'BEGIN { exit !(t > (least ? least : 0.5)) }'; then

@@ -11,14 +11,12 @@ MIT and may be reused under MIT on its own.
 
 ## libmpv (mpv, with FFmpeg and the libraries it is built with)
 
-<https://mpv.io> - the playback engine (`libmpv-2.dll`). EchoPlay ships the developer build from
-[zhongfly/mpv-winbuild](https://github.com/zhongfly/mpv-winbuild), release `2026-10-29-cf764c61d1`
-(mpv commit `cf764c61d1`):
-<https://github.com/zhongfly/mpv-winbuild/releases/tag/2026-10-29-cf764c61d1>. That build links FFmpeg and
-other libraries statically and includes GPL components, so this `libmpv-2.dll` is licensed under the
-**GNU General Public License, version 2 or later** (`licenses/GPL-2.0.txt`, `licenses/GPL-3.0.txt`). Source:
-mpv at <https://github.com/mpv-player/mpv>, the build scripts and the exact library versions at the release
-link above.
+<https://mpv.io> - the playback engine (`libmpv-2.dll`): mpv 0.42.0 with FFmpeg 9.1 and, among others, libass, libplacebo,
+dav1d, zimg, shaderc, SPIRV-Cross, FreeType, HarfBuzz, FriBidi and uchardet inside, all unmodified. EchoPlay builds it itself, without the
+parts it does not use: `tools/libmpv/build.sh` is the whole recipe, with the exact commits. It includes GPL components, so this `libmpv-2.dll`
+is licensed under the **GNU General Public License, version 3 or later** (`licenses/GPL-3.0.txt`). Source: mpv and FFmpeg as
+archives beside the binary at <https://github.com/huseyincancalti/EchoPlay/releases/tag/libmpv-0.42.0-echoplay1>; the
+libraries' names and versions are in its `SOURCE.txt`.
 
 ## Qt 6
 
@@ -44,13 +42,6 @@ Embedded in `EchoPlay.exe`, unmodified:
   `licenses/OFL-Manrope.txt`, `licenses/OFL-PlusJakartaSans.txt`). Source: <https://github.com/google/fonts>.
 - Material Symbols Rounded (the icons), cut down to the glyphs EchoPlay uses by `tools/make-fonts.sh`: Apache License 2.0
   (`licenses/Apache-2.0.txt`). Source: <https://github.com/google/material-design-icons>.
-
-## Vulkan loader
-
-`vulkan-1.dll`: the Khronos Vulkan loader, unmodified, from LunarG's Vulkan Runtime 1.4.363.0. libmpv needs
-it to start; it is shipped for a Windows whose graphics driver did not install one. Apache License 2.0
-(`licenses/Apache-2.0.txt`). Source: <https://github.com/KhronosGroup/Vulkan-Loader>, binaries from
-<https://vulkan.lunarg.com>.
 
 ## Microsoft D3DCompiler
 

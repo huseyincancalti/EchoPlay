@@ -17,7 +17,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 # includes "render.h" from its own folder. Linux and macOS: the system's libmpv through pkg-config.
 add_library(libmpv INTERFACE)
 if(WIN32)
-    set(MPV_DIR "$ENV{MPV_DIR}" CACHE PATH "libmpv dev package directory")
+    set(MPV_DIR "$ENV{MPV_DIR}") # not cached: an old build folder went on linking and shipping the libmpv before
     if(NOT EXISTS "${MPV_DIR}/include/mpv/render.h")
         message(FATAL_ERROR "libmpv not found in MPV_DIR='${MPV_DIR}'. Run tools/setup-dev.sh and source .out/devenv.sh.")
     endif()
@@ -145,9 +145,6 @@ if(WIN32)
     install(TARGETS echoplay RUNTIME DESTINATION .)
     install(CODE "set(QT_DEPLOY_BIN_DIR .)") # read by the deploy script below; its default is bin/
     install(FILES "${MPV_DIR}/libmpv-2.dll" theme/theme.json DESTINATION .)
-    # libmpv imports vulkan-1.dll, which a graphics driver installs, not Windows: without it next to the exe the
-    # app does not start on a Windows that has no such driver (a virtual machine, Windows Sandbox).
-    install(FILES "$ENV{VULKAN_DLL}" DESTINATION .)
     install(DIRECTORY lang DESTINATION .)
     # --no-opengl-sw: Qt's 20 MB software OpenGL; EchoPlay renders through Direct3D 11 only.
     qt_generate_deploy_qml_app_script(TARGET echoplay OUTPUT_SCRIPT deploy_script NO_TRANSLATIONS

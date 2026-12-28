@@ -4,7 +4,8 @@ private = memory only this program has (what a rewrite could save); working = wh
 dlls = the program's files in memory. No frame ever reaches a screen there: do not read drops or speed off this.
 --check: EchoPlay alone, against the limits below; exit 1 = over one of them, 3 = the clips are not there. tools/package-v2.sh
 runs it, so EchoPlay does not grow from release to release unnoticed. The limits are for the maintainer's PC (graphics drivers
-differ), about a tenth over what 2.5.0 used there. Raise one only on purpose, and say why here.
+differ), about a tenth over what it used there on 2026-12-28 with our own libmpv. Only
+private memory counts: how much of it Windows keeps in RAM (working) moved by 100 MB from one day to the next. Raise one only on purpose, and say why here.
 Usage: python tools/ram.py [--check] [clip...]   (SECONDS_EACH=9, EXE=path/EchoPlay.exe)    Needs: tools/check.sh v2, run with .out/devenv.sh sourced.
 """
 import ctypes
@@ -16,7 +17,7 @@ from ctypes import wintypes as w
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LIMITS = {"no clip": (290, 215), "1080p": (550, 300), "4k60": (1150, 520)}  # MB: private, working
+LIMITS = {"no clip": 245, "1080p": 560, "4k60": 1060}  # MB private
 SECONDS = float(os.environ.get("SECONDS_EACH", "9"))
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 psapi = ctypes.WinDLL("psapi")
@@ -91,8 +92,8 @@ for name, command in jobs:
     r = measure(command)
     print(f"{name:44}" + (f"{r[0]:6.0f} MB{r[1]:6.0f} MB{r[2]:8.0f} %" if r else "  did not run"), flush=True)
     if check:
-        private, working = next(v for k, v in LIMITS.items() if k in name)
-        if not r or r[0] > private or r[1] > working:
-            print(f"  FAIL  over the limit: {private} MB private, {working} MB working")
+        limit = next(v for k, v in LIMITS.items() if k in name)
+        if not r or r[0] > limit:
+            print(f"  FAIL  over the limit: {limit} MB private")
             over = True
 sys.exit(1 if over else 0)

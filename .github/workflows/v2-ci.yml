@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Cache the toolchain (Qt, MinGW, libmpv, Vulkan loader)
+      - name: Cache the toolchain (Qt, MinGW, libmpv)
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/../echoplay-dev

@@ -41,6 +41,7 @@ for module in $(grep -hoE '^import Qt[A-Za-z.]+' app/qml/*.qml | cut -d' ' -f2 |
   [ -f "$STAGE/qml/${module//.//}/qmldir" ] || { echo "FAIL: QML module $module is not in the stage"; exit 1; }
 done
 echo "  ok    every imported QML module is staged"
+cmp -s "$STAGE/libmpv-2.dll" "$MPV_DIR/libmpv-2.dll" || { echo "FAIL: the stage has another libmpv than tools/setup-dev.sh chose"; exit 1; }
 clean "$STAGE/EchoPlay.exe" --smoke
 if [ -z "${NO_WINDOW:-}" ]; then
 mkdir -p .out/package

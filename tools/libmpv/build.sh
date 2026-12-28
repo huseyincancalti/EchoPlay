@@ -4,6 +4,7 @@
 # Kept: FFmpeg's own video and sound decoders and demuxers plus dav1d (whatever played before still plays), D3D11 and d3d11va,
 # WASAPI, ASS and other subtitles with uchardet, zscale (HDR pictures), https through Windows' own TLS, Windows' media overlay,
 # and for saving clips and pictures: FFmpeg's muxers, AAC, PNG and JPEG (the last two also for the cover in a music file).
+# To make a clip fit a size: H.264 by Windows itself (Media Foundation), which uses the graphics card of any maker.
 # Gone (the maintainer, 2026-12-28: EchoPlay watches and cuts videos, nothing else): photos, animated pictures, text art, discs,
 # capture devices, and every filter EchoPlay and mpv do not name.
 # After mpv's own ci/build-mingw64-full.sh, and like it runs inside an FFmpeg-Builds container (toolchain and static
@@ -37,8 +38,8 @@ pushd ffmpeg
   --extra-cflags="$FF_CFLAGS" --extra-cxxflags="$FF_CXXFLAGS" --extra-libs="$FF_LIBS" --extra-ldflags="$FF_LDFLAGS" \
   --cc="$CC" --cxx="$CXX" --ar="$AR" --ranlib="$RANLIB" --nm="$NM" \
   --enable-gpl --enable-version3 --enable-static --disable-shared --disable-{doc,programs,debug,autodetect,avdevice} \
-  --enable-{zlib,lzma,iconv,libxml2,schannel,libdav1d,libzimg,d3d11va,dxva2} \
-  --disable-encoders --enable-encoder=aac,png,mjpeg,pcm_s16le,pcm_s24le,pcm_f32le,flac \
+  --enable-{mediafoundation,zlib,lzma,iconv,libxml2,schannel,libdav1d,libzimg,d3d11va,dxva2} \
+  --disable-encoders --enable-encoder=h264_mf,aac,png,mjpeg,pcm_s16le,pcm_s24le,pcm_f32le,flac \
   --disable-decoder=$PICTURES,$TEXT_ART --disable-demuxer='image*,apng,gif,ico,webp_anim,tty,bin,xbin,adf,idf' \
   --disable-filters --enable-filter=$FILTERS \
   || { tail -50 ffbuild/config.log; exit 1; }

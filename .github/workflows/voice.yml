@@ -1,0 +1,30 @@
+name: Voice cleaner for Windows
+
+# Builds tools/voice (DeepFilterNet 3 as a plugin for the video engine). Only when it changes or by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - tools/voice/**
+      - .github/workflows/voice.yml
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: bash
+        working-directory: tools/voice
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          rustc --version
+          cargo build --release $([ -f Cargo.lock ] && echo --locked)
+          mkdir -p out && cp target/release/echoplay_voice.dll Cargo.lock out/
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: echoplay-voice-windows-x86_64
+          path: tools/voice/out

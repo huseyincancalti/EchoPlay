@@ -20,7 +20,7 @@ WINDOWS_RS=73
 
 PICTURES=bmp,dds,dpx,exr,gem,hdr,jpegls,pam,pbm,pcx,pfm,pgm,pgmyuv,pgx,phm,photocd,pictor,ppm,psd,qdraw,qoi,sgi,sunrast,targa,tiff,vbn,webp,xbm,xface,xpm,xwd,apng,gif
 TEXT_ART=ansi,bintext,xbin,idf
-FILTERS=null,anull,format,aformat,scale,zscale,tonemap,aresample,fps,setpts,asetpts,settb,asettb,trim,atrim,split,asplit,concat,crop,pad,transpose,hflip,vflip,rotate,yadif,bwdif,hwdownload,hwupload,overlay,hstack,vstack,amix,amerge,join,channelmap,channelsplit,pan,volume,atempo,apad,astats,dynaudnorm,loudnorm,acompressor,alimiter,silencedetect,highpass,adeclick,afwtdn,agate
+FILTERS=null,anull,format,aformat,scale,zscale,tonemap,aresample,fps,setpts,asetpts,settb,asettb,trim,atrim,split,asplit,concat,crop,pad,transpose,hflip,vflip,rotate,yadif,bwdif,hwdownload,hwupload,overlay,hstack,vstack,amix,amerge,join,channelmap,channelsplit,pan,volume,atempo,apad,astats,dynaudnorm,loudnorm,acompressor,alimiter,silencedetect,highpass,adeclick,afwtdn,agate,ladspa
 
 group() { echo "::group::$1"; }
 endgroup() { echo "::endgroup::"; }
@@ -32,12 +32,15 @@ mkdir -p work out/include/mpv && cd work
 
 group "FFmpeg"
 fetch https://github.com/FFmpeg/FFmpeg.git $FFMPEG ffmpeg
+# The ladspa filter runs tools/voice. Its header is the same since 2007; dlfcn.h is ours, Windows has none.
+apt-get update -qq && apt-get install -y -qq ladspa-sdk > /dev/null
+cp /usr/include/ladspa.h "$here/tools/libmpv/include/dlfcn.h" "$FFBUILD_PREFIX/include/"
 pushd ffmpeg
 # FF_CONFIGURE, the image's list of everything, is left out on purpose.
 ./configure --prefix="$FFBUILD_PREFIX" --pkg-config-flags=--static $FFBUILD_TARGET_FLAGS \
   --extra-cflags="$FF_CFLAGS" --extra-cxxflags="$FF_CXXFLAGS" --extra-libs="$FF_LIBS" --extra-ldflags="$FF_LDFLAGS" \
   --cc="$CC" --cxx="$CXX" --ar="$AR" --ranlib="$RANLIB" --nm="$NM" \
-  --enable-gpl --enable-version3 --enable-static --disable-shared --disable-{doc,programs,debug,autodetect,avdevice} \
+  --enable-gpl --enable-version3 --enable-ladspa --enable-static --disable-shared --disable-{doc,programs,debug,autodetect,avdevice} \
   --enable-{mediafoundation,zlib,lzma,iconv,libxml2,schannel,libdav1d,libzimg,d3d11va,dxva2} \
   --disable-encoders --enable-encoder=h264_mf,aac,png,mjpeg,pcm_s16le,pcm_s24le,pcm_f32le,flac \
   --disable-decoder=$PICTURES,$TEXT_ART --disable-demuxer='image*,apng,gif,ico,webp_anim,tty,bin,xbin,adf,idf' \

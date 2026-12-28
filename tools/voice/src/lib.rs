@@ -1,0 +1,183 @@
+//! DeepFilterNet 3 as a LADSPA plugin, for FFmpeg's `ladspa` filter inside EchoPlay's libmpv: "Clean" for a voice.
+//!
+//! DeepFilterNet's own plugin works on a thread of its own and lets its delay grow when that falls behind: right for a live
+//! microphone, wrong here, where a clip is written many times faster than it plays. This one works in the caller's time and
+//! is always DELAY samples late, so the caller can take exactly that off again.
+//!
+//! Stereo in and out at 48 kHz. A microphone recorded on two equal channels is worked out once.
+
+use df::tract::{DfParams, DfTract, RuntimeParams};
+use ndarray::Array2;
+use std::ffi::{c_char, c_int, c_ulong, c_void};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::ptr;
+
+const RATE: c_ulong = 48000;
+const HOP: usize = 480;
+
+struct Channel {
+    model: Option<DfTract>, // None: it could not be made, and the sound passes as it is
+    noisy: Array2<f32>,
+    clean: Array2<f32>,
+}
+
+impl Channel {
+    fn new() -> Self {
+        let model = catch_unwind(|| DfTract::new(DfParams::default(), &RuntimeParams::default_with_ch(1)).ok())
+            .ok()
+            .flatten()
+            .filter(|m| m.hop_size == HOP);
+        Channel { model, noisy: Array2::zeros((1, HOP)), clean: Array2::zeros((1, HOP)) }
+    }
+    fn work(&mut self) {
+        let Channel { model, noisy, clean } = self;
+        let done = match model {
+            Some(m) => catch_unwind(AssertUnwindSafe(|| m.process(noisy.view(), clean.view_mut()).is_ok())).unwrap_or(false),
+            None => false,
+        };
+        if !done {
+            clean.assign(noisy);
+        }
+    }
+}
+
+struct Voice {
+    ports: [*mut f32; 4], // left in, right in, left out, right out
+    left: Channel,
+    right: Option<Channel>, // from the first moment the two differ
+    input: [[f32; HOP]; 2],
+    output: [[f32; HOP]; 2],
+    at: usize,
+}
+
+impl Voice {
+    fn block(&mut self) {
+        let same = self.input[0].iter().zip(&self.input[1]).all(|(l, r)| (l - r).abs() < 1e-5);
+        for (to, from) in self.left.noisy.iter_mut().zip(&self.input[0]) {
+            *to = *from;
+        }
+        self.left.work();
+        for (to, from) in self.output[0].iter_mut().zip(self.left.clean.iter()) {
+            *to = *from;
+        }
+        if same && self.right.is_none() {
+            self.output[1] = self.output[0];
+            return;
+        }
+        let right = self.right.get_or_insert_with(Channel::new);
+        for (to, from) in right.noisy.iter_mut().zip(&self.input[1]) {
+            *to = *from;
+        }
+        right.work();
+        for (to, from) in self.output[1].iter_mut().zip(right.clean.iter()) {
+            *to = *from;
+        }
+    }
+}
+
+unsafe extern "C" fn instantiate(_: *const Descriptor, rate: c_ulong) -> *mut c_void {
+    if rate != RATE {
+        return ptr::null_mut();
+    }
+    Box::into_raw(Box::new(Voice {
+        ports: [ptr::null_mut(); 4],
+        left: Channel::new(),
+        right: None,
+        input: [[0.0; HOP]; 2],
+        output: [[0.0; HOP]; 2],
+        at: 0,
+    })) as *mut c_void
+}
+
+unsafe extern "C" fn connect_port(handle: *mut c_void, port: c_ulong, data: *mut f32) {
+    if let Some(place) = (*(handle as *mut Voice)).ports.get_mut(port as usize) {
+        *place = data;
+    }
+}
+
+unsafe extern "C" fn run(handle: *mut c_void, samples: c_ulong) {
+    let voice = &mut *(handle as *mut Voice);
+    if voice.ports.iter().any(|p| p.is_null()) {
+        return;
+    }
+    for i in 0..samples as usize {
+        for ch in 0..2 {
+            let sample = *voice.ports[ch].add(i);
+            voice.input[ch][voice.at] = if sample.is_finite() { sample } else { 0.0 };
+            *voice.ports[ch + 2].add(i) = voice.output[ch][voice.at];
+        }
+        voice.at += 1;
+        if voice.at == HOP {
+            voice.at = 0;
+            voice.block();
+        }
+    }
+}
+
+unsafe extern "C" fn cleanup(handle: *mut c_void) {
+    drop(Box::from_raw(handle as *mut Voice));
+}
+
+// ladspa.h 1.1
+#[repr(C)]
+struct Hint {
+    kind: c_int,
+    lower: f32,
+    upper: f32,
+}
+#[repr(C)]
+pub struct Descriptor {
+    id: c_ulong,
+    label: *const c_char,
+    properties: c_int,
+    name: *const c_char,
+    maker: *const c_char,
+    copyright: *const c_char,
+    port_count: c_ulong,
+    ports: *const c_int,
+    port_names: *const *const c_char,
+    hints: *const Hint,
+    data: *mut c_void,
+    instantiate: Option<unsafe extern "C" fn(*const Descriptor, c_ulong) -> *mut c_void>,
+    connect_port: Option<unsafe extern "C" fn(*mut c_void, c_ulong, *mut f32)>,
+    activate: Option<unsafe extern "C" fn(*mut c_void)>,
+    run: Option<unsafe extern "C" fn(*mut c_void, c_ulong)>,
+    run_adding: Option<unsafe extern "C" fn(*mut c_void, c_ulong)>,
+    set_run_adding_gain: Option<unsafe extern "C" fn(*mut c_void, f32)>,
+    deactivate: Option<unsafe extern "C" fn(*mut c_void)>,
+    cleanup: Option<unsafe extern "C" fn(*mut c_void)>,
+}
+struct Shared<T>(T);
+unsafe impl<T> Sync for Shared<T> {} // never written
+
+const IN: c_int = 1 | 8; // LADSPA_PORT_INPUT | LADSPA_PORT_AUDIO
+const OUT: c_int = 2 | 8;
+static PORTS: [c_int; 4] = [IN, IN, OUT, OUT];
+static NAMES: Shared<[*const c_char; 4]> = Shared([c"Left in".as_ptr(), c"Right in".as_ptr(), c"Left out".as_ptr(), c"Right out".as_ptr()]);
+static HINTS: [Hint; 4] = [const { Hint { kind: 0, lower: 0.0, upper: 0.0 } }; 4];
+static DESCRIPTOR: Shared<Descriptor> = Shared(Descriptor {
+    id: 0x4550, // of no registry
+    label: c"voice".as_ptr(),
+    properties: 2, // LADSPA_PROPERTY_INPLACE_BROKEN
+    name: c"EchoPlay voice (DeepFilterNet 3)".as_ptr(),
+    maker: c"EchoPlay".as_ptr(),
+    copyright: c"MIT; DeepFilterNet: Hendrik Schroeter, MIT or Apache-2.0".as_ptr(),
+    port_count: 4,
+    ports: PORTS.as_ptr(),
+    port_names: NAMES.0.as_ptr(),
+    hints: HINTS.as_ptr(),
+    data: ptr::null_mut(),
+    instantiate: Some(instantiate),
+    connect_port: Some(connect_port),
+    activate: None,
+    run: Some(run),
+    run_adding: None,
+    set_run_adding_gain: None,
+    deactivate: None,
+    cleanup: Some(cleanup),
+});
+
+#[no_mangle]
+pub extern "C" fn ladspa_descriptor(index: c_ulong) -> *const Descriptor {
+    if index == 0 { &DESCRIPTOR.0 } else { ptr::null() }
+}

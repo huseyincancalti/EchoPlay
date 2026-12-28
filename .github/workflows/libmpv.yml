@@ -1,0 +1,28 @@
+name: libmpv for Windows
+
+# Builds the video engine EchoPlay ships on Windows (tools/libmpv/build.sh says why and what is in it). Only when its recipe
+# changes or by hand: the result is an artifact of the run, and tools/setup-dev.sh takes the one that was published.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - tools/libmpv/**
+      - .github/workflows/libmpv.yml
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/ffmpeg-builds/ffmpeg-builds/win64-gpl@sha256:5fe6fa7f309afe276aef084d5c3c83ff164b1d5c89017241032533c141bb882e
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: bash
+        env:
+          IMAGE: win64-gpl@sha256:5fe6fa7f309afe276aef084d5c3c83ff164b1d5c89017241032533c141bb882e
+        run: bash tools/libmpv/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-windows-x86_64
+          path: out

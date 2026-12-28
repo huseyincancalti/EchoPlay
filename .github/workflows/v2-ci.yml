@@ -1,12 +1,13 @@
 name: EchoPlay 2
 
-# Every push to main and every pull request: EchoPlay 2 (app/) builds on clean Windows, Linux and macOS runners and its unit
-# tests pass. The same steps as on the maintainer's PC: tools/setup-dev.sh, then tools/check.sh v2 (configure, build, ctest
+# Every push to main and every pull request: EchoPlay 2 (app/) builds on clean Windows and Linux runners and its unit
+# tests pass. macOS is on hold (README): its job runs only by hand (Actions > Run workflow), for whoever takes it up. The same steps as on the maintainer's PC: tools/setup-dev.sh, then tools/check.sh v2 (configure, build, ctest
 # without the e2e suite, which needs a screen). The player-window tests stay local (tools/e2e.sh).
 on:
   push:
     branches: [main, "claude/**"]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build-and-test:
@@ -93,6 +94,7 @@ jobs:
 
   # macOS on Apple Silicon: the same build and unit tests (OpenGL render path) with Homebrew's Qt and libmpv.
   build-and-test-macos:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     env:
       QT_QPA_PLATFORM: offscreen

@@ -120,7 +120,8 @@ jobs:
 
   # Apple Silicon, macOS 15 or newer (Homebrew's bottles on this runner are built for 15; GitHub retired macos-14).
   # Unsigned: ad-hoc signature only (README says how to open it the first time).
-  dmg:
+  dmg: # macOS is on hold (README): only by hand
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1

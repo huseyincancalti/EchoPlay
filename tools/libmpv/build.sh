@@ -34,7 +34,7 @@ fetch https://github.com/FFmpeg/FFmpeg.git $FFMPEG ffmpeg
 pushd ffmpeg
 # FF_CONFIGURE, the image's list of everything, is left out on purpose.
 ./configure --prefix="$FFBUILD_PREFIX" --pkg-config-flags=--static $FFBUILD_TARGET_FLAGS \
-  --extra-cflags="$FF_CFLAGS -ffunction-sections -fdata-sections" --extra-cxxflags="$FF_CXXFLAGS" --extra-libs="$FF_LIBS" --extra-ldflags="$FF_LDFLAGS" \
+  --extra-cflags="$FF_CFLAGS" --extra-cxxflags="$FF_CXXFLAGS" --extra-libs="$FF_LIBS" --extra-ldflags="$FF_LDFLAGS" \
   --cc="$CC" --cxx="$CXX" --ar="$AR" --ranlib="$RANLIB" --nm="$NM" \
   --enable-gpl --enable-version3 --enable-static --disable-shared --disable-{doc,programs,debug,autodetect,avdevice} \
   --enable-{zlib,lzma,iconv,libxml2,schannel,libdav1d,libzimg,d3d11va,dxva2} \
@@ -68,7 +68,7 @@ group "mpv"
 fetch https://github.com/mpv-player/mpv.git $MPV mpv
 cd mpv
 meson setup build --cross-file /cross.meson --buildtype=release --prefer-static --default-library=shared --auto-features=disabled \
-  -Dc_link_args="$FF_LIBS -L$FFBUILD_PREFIX/lib -liconv -Wl,--gc-sections,-Map=libmpv.map" -Dcpp_link_args="$FF_LIBS -L$FFBUILD_PREFIX/lib -liconv -Wl,--gc-sections,-Map=libmpv.map" \
+  -Dc_link_args="$FF_LIBS -L$FFBUILD_PREFIX/lib -liconv -Wl,-Map=libmpv.map" -Dcpp_link_args="$FF_LIBS -L$FFBUILD_PREFIX/lib -liconv -Wl,-Map=libmpv.map" \
   -Dlibmpv=true -Dcplayer=false -Dbuild-date=false -Dgl=disabled \
   -D{iconv,uchardet,zlib,win32-threads,wasapi,d3d11,shaderc,spirv-cross,d3d-hwaccel,win32-smtc}=enabled \
   || { tail -80 build/meson-logs/meson-log.txt; exit 1; }

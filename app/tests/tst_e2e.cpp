@@ -2259,9 +2259,18 @@ private slots:
         QTRY_COMPARE(marks().size(), 2);
         QTest::qWait(200);
         app.shot("mark-3-two");
-        app.window->resize(1000, 600);
-        QTest::qWait(400);
-        app.shot("mark-3-narrower");
+        app.services.i18n.setLanguage("ru"); // the longest words
+        for (const int width : {1060, 1020, 860, 700}) { // the button beside the time, at every step the bar takes
+            app.window->resize(width, 600);
+            QTest::qWait(300);
+            app.wake();
+            QTRY_VERIFY(app.item("controlBar")->isVisible());
+            app.shot("mark-3-wide-" + QString::number(width));
+            const auto left = [&](const char *name) { return app.item(name)->mapToScene(QPointF(0, 0)).x(); };
+            QQuickItem *first = app.item(app.item("markButton")->isVisible() ? "markButton" : "cutButton");
+            QVERIFY2(left("timeDisplay") + app.item("timeDisplay")->width() < first->mapToScene(QPointF(0, 0)).x(), qPrintable(QString::number(width)));
+        }
+        app.services.i18n.setLanguage("en");
         app.window->resize(1280, 720);
         QTest::qWait(300);
 

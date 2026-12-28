@@ -2,7 +2,7 @@ import QtQuick
 import EchoPlay
 import "Format.js" as Format
 
-// The control bar: a floating island or edge to edge (Theme.barStyle). Below ~820 px the volume slider and
+// The control bar: a floating island or edge to edge (Theme.barStyle). Below ~900 px the volume slider and
 // the mixer chip's text collapse.
 GlassPanel {
     id: bar
@@ -10,7 +10,7 @@ GlassPanel {
 
     required property var ui
     readonly property bool flush: Theme.barStyle === "full"
-    readonly property bool narrow: width < 820 * Math.max(1, TextSize.scale)
+    readonly property bool narrow: width < 900 * Math.max(1, TextSize.scale)
     readonly property bool hovered: hover.hovered
     readonly property real chipCenter: x + rightGroup.x + chip.x + chip.width / 2
     readonly property real gearCenter: x + rightGroup.x + gear.x + gear.width / 2
@@ -130,7 +130,7 @@ GlassPanel {
         spacing: 2
         IconButton { // one press while watching; the clip waits behind the button beside it
             objectName: "markButton"
-            visible: bar.ui.canCut && !bar.narrow
+            visible: bar.ui.canCut && bar.width >= 600 * Math.max(1, TextSize.scale)
             icon: "bookmark_add"
             tip: I18n.strings.action_mark_moment
             onClicked: bar.ui.markMoment()

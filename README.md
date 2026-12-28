@@ -50,8 +50,13 @@ Pick the file for your system from **[Releases](https://github.com/huseyincancal
 
 EchoPlay 2 for Windows is tested on Windows 11; Windows 10 should work but has not been tested.
 
-EchoPlay 2 for macOS is a test build: it is built and started on Apple's machines in GitHub's CI, but not yet on a real
-Mac. The same goes for the Linux package. Intel Macs, older macOS and older Linux keep 1.4.0 (mpv with EchoPlay's script) for now.
+**Mac: help wanted.** macOS is on hold: the people EchoPlay is made for record with NVIDIA or OBS, mostly on Windows, and we
+have no Mac to work on. 2.1.0 is the last Mac build and has never been tried on a real Mac. Do you have one and would like to build EchoPlay on it? We
+would be glad: the code for it is there, but the current version does not link in GitHub's checks (Homebrew's mpv). The macOS job in
+[`v2-ci.yml`](.github/workflows/v2-ci.yml) shows the steps; a pull request or an [issue](https://github.com/huseyincancalti/EchoPlay/issues) is welcome.
+
+The Linux package is a test build: built and started in GitHub's CI, not yet tried on a real PC. Intel Macs, older macOS and older Linux
+have 1.4.0 (mpv with EchoPlay's script).
 
 - **Windows:** the installer is not code-signed yet, so SmartScreen may say "Windows protected your PC": choose
   **More info → Run anyway**. It installs for your Windows user only, so it does not ask for administrator rights, and

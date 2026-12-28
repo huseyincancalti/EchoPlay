@@ -107,6 +107,10 @@ void Thumbnailer::request(double seconds)
         const QByteArray file = m_file.toUtf8(), start = "start=" + QByteArray::number(seconds, 'f', 3);
         if (m_toned) mpv_set_property_string(m_mpv, "vf", scaleFilter().constData()); // the last file was HDR
         m_toned = m_toneChecked = false;
+        // Every decoder thread holds frames of its own. 4K: 2 threads take 167 MB, 4 take 247; the first picture comes as fast,
+        // the exact one 0.1 to 0.45 s later (1.4 s). 1080p: 36 and 48 MB, so there it keeps the 4 and the exact picture's 0.13 s.
+        // tools/thumbs-bench.sh in turns, 2026-12-28.
+        mpv_set_property_string(m_mpv, "vd-lavc-threads", m_large ? "2" : "4");
         const char *load[] = {"loadfile", file.constData(), "replace", "-1", start.constData(), nullptr};
         mpv_command_async(m_mpv, 0, load);
         m_loaded = m_starting = m_busy = true;
@@ -134,12 +138,11 @@ bool Thumbnailer::ensurePlayer()
     if (!m_mpv) return false;
     // thumbfast's settings: no window, no audio or subtitles, a small software decode (fast, low quality is
     // fine at this size), scaled in the filter chain so grabbing the frame copies only MaxSize pixels.
-    // 4 decoder threads instead of thumbfast's 2: exact seeks ~1.6x faster (measured 2026-10-31).
     const QByteArray vf = scaleFilter();
     const std::pair<const char *, const char *> options[] = {
         {"vo", "null"}, {"aid", "no"}, {"sid", "no"}, {"sub-auto", "no"}, {"audio-file-auto", "no"},
         {"idle", "yes"}, {"pause", "yes"}, {"keep-open", "always"}, {"hr-seek", "no"}, {"hwdec", "no"},
-        {"vd-lavc-threads", "4"}, {"vd-lavc-skiploopfilter", "all"}, {"vd-lavc-fast", "yes"},
+        {"vd-lavc-skiploopfilter", "all"}, {"vd-lavc-fast", "yes"},
         {"demuxer-readahead-secs", "0"}, {"demuxer-max-bytes", "128KiB"}, {"sws-scaler", "fast-bilinear"},
         {"vf", vf.constData()}, {"ytdl", "no"}, {"load-scripts", "no"}, {"input-default-bindings", "no"},
         {"load-stats-overlay", "no"}, {"load-console", "no"}, {"load-osd-console", "no"},

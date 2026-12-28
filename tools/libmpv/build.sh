@@ -31,7 +31,7 @@ pushd ffmpeg
   --extra-cflags="$FF_CFLAGS" --extra-cxxflags="$FF_CXXFLAGS" --extra-libs="$FF_LIBS" --extra-ldflags="$FF_LDFLAGS" \
   --cc="$CC" --cxx="$CXX" --ar="$AR" --ranlib="$RANLIB" --nm="$NM" \
   --enable-gpl --enable-version3 --enable-static --disable-shared --disable-{doc,programs,debug,autodetect,avdevice} \
-  --enable-{zlib,bzlib,lzma,iconv,libxml2,schannel,libdav1d,libzimg,d3d11va,dxva2} \
+  --enable-{zlib,lzma,iconv,libxml2,schannel,libdav1d,libzimg,d3d11va,dxva2} \
   --disable-encoders --enable-encoder=aac,png,mjpeg,pcm_s16le,pcm_s24le,pcm_f32le,flac \
   || { tail -50 ffbuild/config.log; exit 1; }
 make -j"$(nproc)"

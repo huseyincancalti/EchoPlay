@@ -2,7 +2,10 @@
 on this engine can use). Each runs for SECONDS_EACH on the invisible desktop, muted; the last two thirds are averaged.
 private = memory only this program has (what a rewrite could save); working = what Task Manager's details show in RAM;
 dlls = the program's files in memory. No frame ever reaches a screen there: do not read drops or speed off this.
-Usage: python tools/ram.py [clip...]   (SECONDS_EACH=9)    Needs: tools/check.sh v2, run with .out/devenv.sh sourced.
+--check: EchoPlay alone, against the limits below; exit 1 = over one of them, 3 = the clips are not there. tools/package-v2.sh
+runs it, so EchoPlay does not grow from release to release unnoticed. The limits are for the maintainer's PC (graphics drivers
+differ), about a tenth over what 2.5.0 used there. Raise one only on purpose, and say why here.
+Usage: python tools/ram.py [--check] [clip...]   (SECONDS_EACH=9, EXE=path/EchoPlay.exe)    Needs: tools/check.sh v2, run with .out/devenv.sh sourced.
 """
 import ctypes
 import os
@@ -13,6 +16,7 @@ from ctypes import wintypes as w
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+LIMITS = {"no clip": (290, 215), "1080p": (550, 300), "4k60": (1150, 520)}  # MB: private, working
 SECONDS = float(os.environ.get("SECONDS_EACH", "9"))
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 psapi = ctypes.WinDLL("psapi")
@@ -65,15 +69,30 @@ def measure(command):
     return mean(1), mean(2), (rows[-1][3] - rows[0][3]) / (rows[-1][0] - rows[0][0]) * 100
 
 
-echo = str(ROOT / ".out/build-v2/EchoPlay.exe")
+echo = str(Path(os.environ.get("EXE", ROOT / ".out/build-v2/EchoPlay.exe")).resolve())
+check = "--check" in sys.argv
+if check:
+    sys.argv.remove("--check")
 mpv = str(Path.home() / ".echoplay-dev/mpv/mpv.exe")
 clips = sys.argv[1:] or sorted(str(p) for p in (ROOT / ".out/clips").glob("*.mp4"))
+if check and not all(any(kind in c for c in clips) for kind in ("1080p", "4k60")):
+    print("RAM: no 1080p and 4k60 clip in .out/clips (tools/make-clips.sh)")
+    sys.exit(3)
 quiet = ["--no-config", "--mute=yes", "--vo=gpu-next", "--gpu-api=d3d11", "--hwdec=d3d11va", "--loop-file=inf"]
 print(f"{'':44}{'private':>9}{'working':>9}{'one core':>10}")
 jobs = [("EchoPlay, no clip", [echo, "--bench", "60"]), ("mpv.exe, no clip", [mpv, *quiet, "--idle=yes", "--force-window=yes"])]
 for clip in clips:
     name = Path(clip).stem[-14:]
     jobs += [(f"EchoPlay, {name}", [echo, "--bench", "60", clip]), (f"mpv.exe, {name}", [mpv, *quiet, clip])]
+over = False
 for name, command in jobs:
+    if check and name.startswith("mpv.exe"):
+        continue
     r = measure(command)
     print(f"{name:44}" + (f"{r[0]:6.0f} MB{r[1]:6.0f} MB{r[2]:8.0f} %" if r else "  did not run"), flush=True)
+    if check:
+        private, working = next(v for k, v in LIMITS.items() if k in name)
+        if not r or r[0] > private or r[1] > working:
+            print(f"  FAIL  over the limit: {private} MB private, {working} MB working")
+            over = True
+sys.exit(1 if over else 0)

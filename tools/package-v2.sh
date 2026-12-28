@@ -57,6 +57,11 @@ else
   echo "  --    the clip check was skipped (NO_WINDOW)"
 fi
 
+# Memory while playing, on the invisible desktop. 3: this PC has no recordings to measure with.
+EXE="$STAGE/EchoPlay.exe" python tools/ram.py --check > .out/ram.txt 2>&1 && ram=0 || ram=$?
+sed 's/^/  /' .out/ram.txt
+[ $ram -ne 1 ] || { echo "FAIL: EchoPlay uses more memory than it may (tools/ram.py)"; exit 1; }
+
 echo "installer"
 # MSYS_NO_PATHCONV: Git Bash would turn the /Q and /D switches into paths.
 MSYS_NO_PATHCONV=1 "$ISCC" /Q /DMyAppVersion="$VERSION" /DMyFileVersion="${VERSION%%-*}" installer/windows/v2/EchoPlay.iss >> "$LOG" 2>&1

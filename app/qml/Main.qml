@@ -348,7 +348,10 @@ Window {
         function onScreenshotFinished(saved) { toast.show(saved ? I18n.strings.shot_saved : I18n.strings.shot_failed, 2000) }
         function onFrameCopied(ok) { toast.show(ok ? I18n.strings.frame_copied : I18n.strings.frame_copy_failed, 2000) }
         function onPropertyChanged(name, value) {
-            if (name === "track-list") MixerController.setTrackList(value || [])
+            if (name === "track-list") {
+                MixerController.setTrackList(value || [])
+                Thumbnailer.large = (value || []).some(t => t.type === "video" && t["demux-h"] > 1440)
+            }
             else if (name === "volume" && typeof value === "number") AppState.volume = value
             else if (name === "speed" && root.speedKeyUsed) {
                 root.speedKeyUsed = false

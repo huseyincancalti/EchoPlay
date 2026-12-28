@@ -107,7 +107,8 @@ bool Updater::store()
 void Updater::finish()
 {
     if (!store() || m_reply->error() != QNetworkReply::NoError || m_received == 0
-        || QString::fromLatin1(m_hash.result().toHex()) != m_sha256) {
+        || QString::fromLatin1(m_hash.result().toHex()) != m_sha256
+        || !m_file->flush()) { // the hash is of what arrived: a disk that is full now holds less
         fail();
         return;
     }

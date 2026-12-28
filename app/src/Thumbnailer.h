@@ -26,6 +26,7 @@ class Thumbnailer : public QObject
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(QString file READ file WRITE setFile NOTIFY fileChanged)
+    Q_PROPERTY(bool large MEMBER m_large) // the file is taller than 1440 px: set before its first request
     Q_PROPERTY(QUrl source READ source NOTIFY imageChanged) // empty until the file's first picture
 
 public:
@@ -58,6 +59,7 @@ private slots:
 
 private:
     static QByteArray scaleFilter();
+    bool m_large = false;
     bool ensurePlayer();
     void seek(bool exact);
     void grab();

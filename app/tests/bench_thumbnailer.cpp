@@ -61,6 +61,7 @@ int main(int argc, char *argv[])
 
     const double memoryBefore = privateMb();
     Thumbnailer t(nullptr);
+    t.setProperty("large", qEnvironmentVariableIsSet("LARGE")); // as Main.qml sets it for a 4K file
     t.setFile(video.absoluteFilePath());
     QSignalSpy pictures(&t, &Thumbnailer::imageChanged); // after setFile: its clearing signal is no picture
     auto nextPicture = [&](const QElapsedTimer &since) { // ms from `since`, -1 on timeout

@@ -22,6 +22,7 @@
 #include <d3d11.h>
 #include <future>
 #endif
+#include "MediaFiles.h"
 #include "MpvItem.h"
 #include "Services.h"
 #include "SetupLock.h"
@@ -154,7 +155,7 @@ int main(int argc, char *argv[])
     // Absolute: a running instance resolves paths against its own working folder, and resume positions are
     // keyed by path. URLs pass unchanged.
     const QString arg = cli.positionalArguments().value(0);
-    const QString file = QFileInfo::exists(arg) ? QFileInfo(arg).absoluteFilePath() : arg;
+    const QString file = MediaFiles::isPicture(arg) ? QString() : QFileInfo::exists(arg) ? QFileInfo(arg).absoluteFilePath() : arg;
 
     // One window per user: a second launch hands its file to the running one and exits. Bench and shot runs
     // stay independent (tools/bench.sh starts many in a row).

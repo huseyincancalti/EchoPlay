@@ -14,7 +14,7 @@ QT_ARCH=win64_mingw
 MINGW_TOOL=tools_mingw1310
 MINGW_VARIANT=qt.tools.win64_mingw1310
 LIBMPV=libmpv-0.42.0-echoplay1 # the release's tag and the folder; the zip in it is $LIBMPV-x86_64.zip
-LIBMPV_SHA=d967d6c0a31e6172f3aff80dca6c275ff67cb5a0643ef095e7313aa8bcb5d662
+LIBMPV_SHA=2ee353f35521d42a93c109c8298fbf4e5b9510f1bd17488f2c0393fdac8651d5
 
 cd "$(dirname "$0")/.."
 DEV="$(cygpath -u "${ECHOPLAY_DEV:-$HOME/.echoplay-dev}")"

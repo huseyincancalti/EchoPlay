@@ -27,6 +27,8 @@ const QStringList AudioExtensions = {"aac", "ac3", "aiff", "ape", "au", "dff", "
                                      "mka", "mp1", "mp2", "mp3", "mpc", "oga", "ogg", "ogm", "opus", "tak", "thd",
                                      "tta", "wav", "wma", "wv"};
 
+const QStringList PictureExtensions = {"apng", "avif", "bmp", "gif", "heic", "heif", "ico", "jfif", "jpeg", "jpg", "jxl", "png", "psd",
+                                       "svg", "tif", "tiff", "webp"};
 const QStringList SubtitleExtensions = {"ass", "srt", "ssa", "sub", "sup", "vtt"};
 
 QStringList globs(const QStringList &extensions)
@@ -63,6 +65,11 @@ bool MediaFiles::isSubtitle(const QUrl &url)
     if (!url.isLocalFile()) return false;
     const QFileInfo file(url.toLocalFile());
     return file.isFile() && SubtitleExtensions.contains(file.suffix(), Qt::CaseInsensitive);
+}
+
+bool MediaFiles::isPicture(const QString &path)
+{
+    return PictureExtensions.contains(QFileInfo(path).suffix(), Qt::CaseInsensitive);
 }
 
 QString MediaFiles::pathToOpen(const QUrl &url)

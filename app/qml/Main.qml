@@ -93,6 +93,7 @@ Window {
     }
     // Every way of opening after the first start: the start screen, a drop, a second launch's hand-over.
     function openPath(path) {
+        if (MediaFiles.isPicture(path)) { toast.show(I18n.strings.no_pictures, 4000); return } // what plays goes on
         if (!root.measuring) UpdateCheck.clipOpened()
         root.file = path
         root.earlyRestart = root.endedEarly = root.videoRetried = false

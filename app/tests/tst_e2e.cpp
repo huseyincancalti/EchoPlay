@@ -940,6 +940,11 @@ private slots:
         QTRY_VERIFY(app.item("controlBar"));
         QTRY_COMPARE(app.window->title(), QFileInfo(m_clip).fileName());
 
+        // A photo does not: it says why, and the video plays on.
+        QVERIFY(QMetaObject::invokeMethod(app.window, "openPath", Q_ARG(QVariant, QString("C:/pictures/photo.png"))));
+        QTRY_COMPARE(app.item("toastText")->property("text").toString(), app.services.i18n.strings().value("no_pictures").toString());
+        QCOMPARE(app.window->title(), QFileInfo(m_clip).fileName());
+
         // A file dropped over a playing video replaces it.
         const QString second = QFileInfo(m_clip).absolutePath() + "/edge/video-only.mp4";
         QVERIFY(QFileInfo::exists(second));

@@ -113,6 +113,7 @@ private:
     void setProgress(double ofStep);
     void stop();
     bool exact() const { return m_type != ".mkv"; }
+    QString pieceType(bool last) const { return exact() || last ? m_type : m_between; }
     QString temporary(const QString &name) const { return m_dir->filePath(name); }
 
     // A look can outlive this object (a network folder that never answers): it asks here whether there is still someone.
@@ -136,6 +137,9 @@ private:
     QList<Part> m_parts;
     QList<int> m_tracks;
     bool m_join = false;
+    // What is only a stage on the way to a Matroska clip: MP4 keeps the order in which B-frames are decoded, from the first
+    // one on. NUT, which takes every codec, where MP4 refuses (VP8, FFV1: they have no B-frames).
+    QString m_between;
 
     int m_part = 0;
     int m_stepsDone = 0, m_steps = 1;
@@ -149,5 +153,6 @@ private:
     double m_sourceEnd = 0;        // the last second of it, as far as it was read
     QString m_target;              // where it writes
     bool m_restarted = false, m_cached = false, m_seeking = false;
+    bool m_over = false;           // the step is over; what mpv has still to say about it comes after that
     bool m_writeFailed = false;    // a full disk, for one: dump-cache itself does not say
 };

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 #include <vector>
 #include "Mp4TrackNames.h"
 
@@ -154,6 +155,7 @@ bool CutSaver::save(const QString &file, const QVariantList &parts, const QVaria
     std::sort(m_tracks.begin(), m_tracks.end());
     m_mix = m_tracks.size() > 1 ? options.value("mix").toString() : QString(); // one track is its own mix
     m_join = options.value("join").toBool() && m_parts.size() > 1;
+    m_between = ".mp4";
     m_part = m_stepsDone = 0;
     const int perClip = m_mix.isEmpty() ? 0 : 2;
     m_steps = int(m_parts.size()) + (m_join ? 1 + perClip : perClip * int(m_parts.size()));
@@ -181,7 +183,7 @@ void CutSaver::run(Step step, const QString &source)
 {
     m_step = step;
     if (step != Step::Look) m_wrote = step;
-    m_restarted = m_cached = m_seeking = m_writeFailed = false;
+    m_restarted = m_cached = m_seeking = m_writeFailed = m_over = false;
     m_lastLog.clear();
     m_mpv = mpv_create();
     if (!m_mpv) return finish("mpv_create failed");
@@ -205,7 +207,10 @@ void CutSaver::run(Step step, const QString &source)
     m_start = 0;
     switch (step) {
     case Step::Read:
-        m_target = temporary(QString("part%1").arg(serial) + m_type);
+        m_target = temporary(QString("part%1").arg(serial) + pieceType(!m_join && m_mix.isEmpty()));
+        // Matroska does not say in which order B-frames are decoded, and without that mpv's writer refuses them: of a
+        // recording with B-frames three frames in four were missing in the clip (2.3 to 2.5). libavformat does, asked to look closer.
+        if (!exact()) options.push_back({"demuxer", "lavf"});
         m_start = m_parts[m_part].start;
         m_end = m_parts[m_part].end + (exact() ? EndRoom : 0);
         from = QByteArray::number(std::max(0.0, m_start - KeyFrameRoom), 'f', 3);
@@ -213,7 +218,7 @@ void CutSaver::run(Step step, const QString &source)
         select(m_tracks);
         break;
     case Step::Together:
-        m_target = temporary(QString("part%1").arg(serial) + m_type);
+        m_target = temporary(QString("part%1").arg(serial) + pieceType(m_mix.isEmpty()));
         load = "edl://";
         m_end = 60;
         for (const Piece &piece : std::as_const(m_pieces)) {
@@ -248,6 +253,7 @@ void CutSaver::run(Step step, const QString &source)
                                             // on disk: what is in memory is only the index
                                             {"demuxer-max-bytes", "1TiB"}, {"demuxer-max-back-bytes", "1TiB"}});
     }
+    if (!exact()) options.push_back({"demuxer-lavf-probe-info", "yes"}); // works out that order
     options.push_back({"lavfi-complex", graph});
     for (const auto &[name, value] : options) mpv_set_option_string(m_mpv, name, value.constData());
     if (mpv_initialize(m_mpv) < 0) return finish("mpv_initialize failed");
@@ -309,7 +315,11 @@ void CutSaver::drainEvents()
 {
     while (m_mpv) {
         mpv_event *e = mpv_wait_event(m_mpv, 0);
-        if (e->event_id == MPV_EVENT_NONE) break;
+        if (e->event_id == MPV_EVENT_NONE) {
+            // Only now: mpv hands out its messages after its events, so "Failed writing packet" comes behind the reply.
+            if (std::exchange(m_over, false)) stepDone({});
+            break;
+        }
         if (e->event_id == MPV_EVENT_LOG_MESSAGE) {
             const auto *message = static_cast<mpv_event_log_message *>(e->data);
             m_lastLog = QString::fromUtf8(message->text).trimmed();
@@ -323,12 +333,13 @@ void CutSaver::drainEvents()
             if (m_step == Step::Look) stepDone({});
             else if (m_step != Step::Mix) dump();
         } else if (e->event_id == MPV_EVENT_COMMAND_REPLY && e->reply_userdata == DumpReply) {
-            stepDone(e->error < 0 ? QString::fromUtf8(mpv_error_string(e->error)) : QString());
+            if (e->error < 0) stepDone(QString::fromUtf8(mpv_error_string(e->error)));
+            else m_over = true;
         } else if (e->event_id == MPV_EVENT_COMMAND_REPLY && e->reply_userdata == SeekReply && e->error < 0) {
             stepDone(QString::fromUtf8(mpv_error_string(e->error)));
         } else if (e->event_id == MPV_EVENT_END_FILE) {
             const auto *end = static_cast<mpv_event_end_file *>(e->data);
-            if (m_step == Step::Mix && end->reason == MPV_END_FILE_REASON_EOF) stepDone({}); // encoded to its end
+            if (m_step == Step::Mix && end->reason == MPV_END_FILE_REASON_EOF) m_over = true; // encoded to its end
             else stepDone(QString::fromUtf8(mpv_error_string(end->error < 0 ? end->error : MPV_ERROR_LOADING_FAILED)));
         } else if (e->event_id == MPV_EVENT_SHUTDOWN) {
             stepDone("mpv ended");
@@ -348,6 +359,11 @@ void CutSaver::stepDone(const QString &error)
     stop();
     QString why = error;
     if (why.isEmpty() && (m_writeFailed || QFileInfo(m_target).size() <= 0)) why = m_lastLog.isEmpty() ? "no output" : m_lastLog;
+    if (!why.isEmpty() && !exact() && m_target.endsWith(".mp4") && (m_step == Step::Read || m_step == Step::Together)) {
+        QFile::remove(m_target);
+        m_between = ".nut";
+        return run(m_step, m_step == Step::Read ? m_file : QString());
+    }
     if (!why.isEmpty()) return finish(why);
     ++m_stepsDone;
     setProgress(0);

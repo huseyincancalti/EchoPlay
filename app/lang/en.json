@@ -391,7 +391,7 @@
   "download_progress_close": "%1 of %2 MB. Installs when you close EchoPlay.",
   "whats_new": "What's new in EchoPlay %1",
   "notes_for": "2.6.0",
-  "notes": "- **Smaller download:** EchoPlay now has a video engine of its own build, without the parts it never used. It takes much less room on your disk.\n- **Less memory** while playing, and much less for the seek bar's previews of 4K videos.\n- **Everyday videos play as before.** Photos, DVD and Blu-ray discs are no longer opened: EchoPlay is for videos and recordings.",
+  "notes": "- **Clips from MKV recordings are complete now.** From some of them (with B-frames) pictures were missing, so the clip stuttered. If one of yours does, take it out again: the recording was never touched.\n- **Videos start sooner.**\n- **Smaller download:** EchoPlay now has a video engine of its own build, without the parts it never used. It takes much less room on your disk.\n- **Less memory** while playing, and much less for the seek bar's previews of 4K videos.\n- **Everyday videos play as before.** Photos, DVD and Blu-ray discs are no longer opened: EchoPlay is for videos and recordings.",
   "close": "Close",
   "downloading": "Downloading EchoPlay %1",
   "download_progress": "%1 of %2 MB. EchoPlay restarts when it is ready.",

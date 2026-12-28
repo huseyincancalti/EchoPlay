@@ -298,6 +298,37 @@ private slots:
         const QString joined = saved(saver, mkv, part(1, 2, "both") + part(6, 7), with(keep(1), "join", true)).value(0);
         QVERIFY(joined.endsWith("both.mkv"));
         QCOMPARE(streams(joined, &duration), (QStringList{"aac,audio", "h264,video"}));
+
+        // Every picture, B-frames too, one after the other as in the recording: 2.3 to 2.5 lost three in four.
+        const auto pictures = [this](const QString &file) {
+            QStringList all;
+            for (const QByteArray &line : run(ECHOPLAY_FFMPEG, {"-v", "error", "-i", file, "-map", "0:v", "-f", "framemd5", "-"}).split('\n'))
+                if (!line.isEmpty() && line[0] != '#') all.append(QString::fromLatin1(line.split(',').last().trimmed()));
+            return all;
+        };
+        const QStringList source = pictures(mkv);
+        const auto unbroken = [&](const QStringList &some) { // it is a stretch of the recording with nothing missing
+            for (qsizetype at = source.indexOf(some.value(0)); at >= 0; at = source.indexOf(some[0], at + 1))
+                if (source.mid(at, some.size()) == some) return true;
+            return false;
+        };
+        const QStringList end = pictures(output), start = pictures(saved(saver, mkv, part(0, 2, "start"), keep(1)).value(0));
+        QVERIFY2(end.size() > 60 && unbroken(end) && end.last() == source.last(), qPrintable(QString::number(end.size())));
+        QVERIFY2(start.size() > 60 && unbroken(start) && start.first() == source.first(), qPrintable(QString::number(start.size())));
+        const QStringList both = pictures(joined);
+        qsizetype cut = 1; // where the second part begins; the end, where the key frames before both leave no gap
+        while (cut < both.size() && unbroken(both.mid(0, cut + 1))) ++cut;
+        QVERIFY2(both.size() > 120 && (cut == both.size() || unbroken(both.mid(cut))), qPrintable(QString("%1 of %2").arg(cut).arg(both.size())));
+
+        // The sounds as one, which takes the picture through one file more. And a codec MP4 does not take.
+        const QString two = m_dir.filePath("two.mkv"), vp8 = m_dir.filePath("vp8.webm");
+        run(ECHOPLAY_FFMPEG, {"-v", "error", "-y", "-i", m_moving, "-map", "0:v", "-map", "0:a:0", "-map", "0:a:1", "-c", "copy", two});
+        const QString mix = "[aid1]volume=1.00[ev1];[aid2]volume=1.00[ev2];[ev1][ev2]amix=inputs=2:normalize=0[ao]";
+        const QStringList mixed = pictures(saved(saver, two, part(2.5, 5, "mixed"), with(keep(2), "mix", mix)).value(0));
+        QVERIFY2(mixed.size() > 60 && unbroken(mixed), qPrintable(QString::number(mixed.size())));
+        run(ECHOPLAY_FFMPEG, {"-v", "error", "-y", "-i", m_moving, "-t", "4", "-map", "0:v", "-map", "0:a:0", "-s", "160x90", "-c:v", "libvpx", "-deadline", "realtime", "-g", "30", "-c:a", "libvorbis", vp8});
+        const QString old = saved(saver, vp8, part(0.5, 1, "old") + part(2.5, 3), with(keep(1), "join", true)).value(0);
+        QCOMPARE(streams(old, &duration), (QStringList{"vorbis,audio", "vp8,video"}));
     }
 
     // To the end of an MP4; its first pictures; a part shorter than the time between two key frames; no sound; no picture;

@@ -391,7 +391,7 @@
   "download_progress_close": "%1 / %2 MB. EchoPlay'i kapatınca kurulur.",
   "whats_new": "EchoPlay %1 yenilikleri",
   "notes_for": "2.6.0",
-  "notes": "- **Daha küçük kurulum:** EchoPlay'in artık kendi derlediğimiz bir video motoru var, hiç kullanmadığı parçalar içinde değil. Diskte çok daha az yer kaplıyor.\n- **Daha az bellek:** oynatırken, özellikle de 4K videolarda arama çubuğundaki önizlemelerde.\n- **Günlük videoların eskisi gibi oynar.** Fotoğraflar, DVD ve Blu-ray diskleri artık açılmaz: EchoPlay videolar ve kayıtlar içindir.",
+  "notes": "- **MKV kayıtlarından çıkan klipler artık eksiksiz.** Bazılarında (B-kareli) görüntü kareleri eksikti ve klip takılıyordu. Böyle bir klibin varsa yeniden çıkar: kayda hiç dokunulmadı.\n- **Videolar daha çabuk başlıyor.**\n- **Daha küçük kurulum:** EchoPlay'in artık kendi derlediğimiz bir video motoru var, hiç kullanmadığı parçalar içinde değil. Diskte çok daha az yer kaplıyor.\n- **Daha az bellek:** oynatırken, özellikle de 4K videolarda arama çubuğundaki önizlemelerde.\n- **Günlük videoların eskisi gibi oynar.** Fotoğraflar, DVD ve Blu-ray diskleri artık açılmaz: EchoPlay videolar ve kayıtlar içindir.",
   "close": "Kapat",
   "downloading": "EchoPlay %1 indiriliyor",
   "download_progress": "%1 / %2 MB. Hazır olunca EchoPlay yeniden başlar.",

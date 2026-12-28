@@ -857,10 +857,12 @@ private slots:
             QVERIFY(app.window->isVisible());
             QVERIFY(app.item("loadingScreen")->isVisible());
             QTRY_VERIFY(app.window->property("painted").toBool());
-#ifdef Q_OS_WIN // elsewhere the renderer is there within a frame or two, too fast to tell from here
-            QVERIFY2(!app.window->property("videoOn").toBool(), "the window's first frame waited for mpv's renderer");
-#endif
             QVERIFY2(app.playing(), "the clip did not start playing");
+#ifdef Q_OS_WIN // by the program's own clock: with our libmpv the renderer is there some 40 ms after the window's first frame
+            const QVariantMap startup = app.window->property("startup").value<QVariant>().toMap();
+            const qint64 painted = startup.value("paint_ms").toLongLong(), rendered = startup.value("render_ms").toLongLong();
+            QVERIFY2(painted > 0 && painted <= rendered, qPrintable(QString("first frame at %1 ms, mpv's renderer at %2 ms").arg(painted).arg(rendered)));
+#endif
             QVERIFY(!app.item("loadingScreen")->isVisible());
         }
         // A source that never answers, as a sleeping network drive: the title bar comes, to see what loads and to close it.

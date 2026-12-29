@@ -1,6 +1,8 @@
 #include "Mixer.h"
 #include "Language.h"
 
+#include <QCoreApplication>
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QStringList>
 #include <QVariantMap>
@@ -110,10 +112,22 @@ void Mixer::setClean(int id, bool clean)
     m_enabled.insert(id);
 }
 
+QString Mixer::cleaning()
+{
+#ifdef Q_OS_WIN
+    static const bool there = QFileInfo::exists(QCoreApplication::applicationDirPath() + "/echoplay_voice.dll");
+    // Hum goes after the model, which hears a voice better with its low end. It gives everything back 1920 samples late: 0.04 s taken off again, and added at the end so the last word is whole.
+    if (there)
+        return "aformat=sample_rates=48000:channel_layouts=stereo,apad=pad_dur=0.04,ladspa=file=./echoplay_voice.dll:plugin=voice,"
+               "asetpts=PTS-0.04/TB,atrim=start=0,highpass=f=80,agate=threshold=0.008:ratio=3:range=0.1:attack=3:release=250:knee=6";
+#endif
+    return Cleaning;
+}
+
 QString Mixer::chain(int id, const QString &out) const
 {
     QString f = QString("[aid%1]").arg(id);
-    if (isClean(id)) f += QString(Cleaning) + ',';
+    if (isClean(id)) f += cleaning() + ',';
     f += "volume=" + QString::number(gain(id), 'f', 2);
     if (isMono(id)) f += ",pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1"; // a mic recorded on one ear
     return f + out;

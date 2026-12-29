@@ -84,7 +84,7 @@ set_tests_properties(clipinfo PROPERTIES FIXTURES_REQUIRED "clipinfo-clips;${HDR
 
 # CutSaver saves parts of a clip the test makes; ffprobe and ffmpeg read the result back.
 find_program(FFPROBE ffprobe REQUIRED)
-echoplay_test(cutsaver ../src/CutSaver.h ../src/CutSaver.cpp ../src/Mp4TrackNames.h ../src/Mp4TrackNames.cpp)
+echoplay_test(cutsaver ../src/CutSaver.h ../src/CutSaver.cpp ../src/Mp4TrackNames.h ../src/Mp4TrackNames.cpp ../src/Mixer.h ../src/Mixer.cpp ../src/Language.h )
 target_link_libraries(tst_cutsaver PRIVATE Qt6::Quick libmpv)
 target_compile_definitions(tst_cutsaver PRIVATE ECHOPLAY_FFPROBE="${FFPROBE}" ECHOPLAY_FFMPEG="${FFMPEG}")
 

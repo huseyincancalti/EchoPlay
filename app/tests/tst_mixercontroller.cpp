@@ -94,7 +94,7 @@ private slots:
         m_mixer->setMono(1, true);
         m_mixer->setClean(2, true);
         QCOMPARE(outputs(spy).last().first, QString("[aid1]volume=1.00,pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1[ev1];[aid2]%1,volume=1.50[ev2];"
-                                                    "[ev1][ev2]amix=inputs=2:normalize=0[ao]").arg(Mixer::Cleaning));
+                                                    "[ev1][ev2]amix=inputs=2:normalize=0[ao]").arg(Mixer::cleaning()));
         m_mixer->setAllEnabled(false);
         QCOMPARE(m_state->mixer().defaultOn, QString("none"));
         QCOMPARE(m_state->mixer().gains, (QMap<int, double>{{2, 1.5}}));
@@ -111,7 +111,7 @@ private slots:
         m_mixer->setGain(3, 1.5);
         m_mixer->setMono(3, true);
         m_mixer->setClean(3, true);
-        const QString limit = Mixer::Limiting, clean = Mixer::Cleaning;
+        const QString limit = Mixer::Limiting, clean = Mixer::cleaning();
         QCOMPARE(m_mixer->mixOf({3}, {{"3", 1.0}}), QString()); // alone and nothing asked: not touched
         QCOMPARE(m_mixer->mixOf({3}, {{"3", 1.0}}, {}, true), "[aid1]anull," + limit + "[ao]");
         QCOMPARE(m_mixer->mixOf({3}, {{"3", 0.5}}, {3}, true), "[aid1]" + clean + ",volume=0.50," + limit + "[ao]");

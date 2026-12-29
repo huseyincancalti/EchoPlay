@@ -41,6 +41,8 @@ public:
     };
 
     static constexpr double GainMax = 4.0;
+    // What "Clean" does to a sound: DeepFilterNet 3 (tools/voice) where it stands beside the program, else Cleaning.
+    static QString cleaning();
     // A voice without what is around it: rumble and hum, clicks, steady noise, and what is left of it between the words. Measured on
     // a real microphone: pauses 20 dB quieter and more, words as loud as before, no delay. A clean voice stays as it is.
     static constexpr char Cleaning[] = "highpass=f=80,highpass=f=80,adeclick=t=2:b=2:o=50,afwtdn=sigma=0.02:percent=75:adaptive=1,"

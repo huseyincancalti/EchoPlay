@@ -2263,9 +2263,20 @@ private slots:
         QTRY_COMPARE(count(), 1);
 
         QVERIFY(app.click("cutRender"));
-        QTRY_VERIFY(app.item("cutMixed") && app.item("cutMixed")->isVisible());
-        QVERIFY(!app.item("cutLevel-0") && !app.item("cutLimited")->isVisible()); // kept apart: as recorded
-        QVERIFY(app.click("cutMixed"));
+        QTRY_VERIFY(app.item("cutGoalRaw") && app.item("cutGoalRaw")->isVisible());
+        QVERIFY(app.item("cutGoalRaw")->property("chosen").toBool()); // the first choice, and every sound in it
+        QVERIFY(app.services.player.cut().value("limit").toInt() == 0 && !app.services.player.cut().value("mixed").toBool());
+        QVERIFY(!app.item("cutLevel-0")->isVisible() && !app.item("cutLimited")->isVisible() && !app.item("cutCompareButton")->isVisible());
+        QTest::qWait(400);
+        app.shot("size-2b-raw");
+        // Seen and heard: only this clip, and then the player's own sound comes back.
+        const QString ownFilters = app.prop("af");
+        QVERIFY(app.click("cutPreviewPlay"));
+        QTRY_COMPARE(app.prop("pause"), QString("no"));
+        QTRY_VERIFY(app.prop("lavfi-complex").contains("amix"));
+        QVERIFY(app.click("cutPreviewPlay"));
+        QTRY_COMPARE(app.prop("pause"), QString("yes"));
+        QVERIFY(app.click("cutGoalSound"));
         QTRY_VERIFY(app.item("cutLimited")->isVisible() && app.item("cutLimited")->property("checked").toBool()); // as in the settings
         app.services.player.setLimitPeaks(false);
         QTRY_VERIFY(!app.item("cutLimited")->property("checked").toBool());
@@ -2281,11 +2292,26 @@ private slots:
         QTRY_VERIFY(chip->property("on").toBool());
         QCOMPARE(app.services.mixer.tracks().value(1).toMap().value("gain").toDouble(), 1.0); // the player's mix is as it was
         QVERIFY(!app.services.mixer.tracks().value(1).toMap().value("clean").toBool());
+        QTRY_VERIFY(app.prop("lavfi-complex").contains("volume=0.50")); // heard at once
         QTest::qWait(300);
         app.shot("size-3-levels");
+        QVERIFY(app.click("cutSettingsBack"));
+        QTRY_COMPARE(app.prop("af"), ownFilters);
+        QTRY_VERIFY(!app.prop("lavfi-complex").contains("volume=0.50"));
+        QVERIFY(app.click("cutRender"));
+        QTRY_VERIFY(app.item("cutGoalShare")->isVisible());
 #ifdef Q_OS_WIN
-        app.services.player.setCut("limit", 10);
+        QVERIFY(app.click("cutGoalShare"));
         QTRY_VERIFY(app.item("cutLimit")->isVisible());
+        QCOMPARE(app.services.player.cut().value("limit").toInt(), 10);
+        QVERIFY(app.click("cutCompareButton")); // tried for real on this clip
+        QTRY_COMPARE_WITH_TIMEOUT(app.services.sizeTrial.state(), QString("done"), 30000);
+        const QImage before = app.services.sizeTrial.image("before"), after = app.services.sizeTrial.image("after");
+        QVERIFY(!before.isNull() && !after.isNull());
+        QTest::qWait(300);
+        app.shot("size-4a-compare");
+        QVERIFY(app.click("cutCompareButton"));
+        QTRY_COMPARE(app.services.sizeTrial.state(), QString("idle"));
         QTRY_VERIFY(app.item("cutGo")->opacity() > 0.9);
         QTest::qWait(300);
         app.shot("size-4-limit");
@@ -2298,6 +2324,55 @@ private slots:
         app.shot("size-5-done");
 #endif
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join("\n")));
+    }
+
+    // ECHOPLAY_E2E_LOAD=<a recording>: what the save screen asks of the computer, beside plain playing.
+    void saveScreenLoad()
+    {
+        const QString file = qEnvironmentVariable("ECHOPLAY_E2E_LOAD");
+        if (file.isEmpty()) QSKIP("ECHOPLAY_E2E_LOAD names no recording");
+#ifdef Q_OS_WIN
+        const QString state = QDir(m_path).filePath("load");
+        QVERIFY(QDir().mkpath(state));
+        Launch app(state, file, QDir(m_path).filePath("load.log"));
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        app.services.i18n.setLanguage("tr");
+        const auto used = [] { // CPU seconds of this process so far
+            FILETIME a, b, kernel, user;
+            GetProcessTimes(GetCurrentProcess(), &a, &b, &kernel, &user);
+            const auto s = [](FILETIME t) { return double((quint64(t.dwHighDateTime) << 32) | t.dwLowDateTime) / 1e7; };
+            return s(kernel) + s(user);
+        };
+        const auto load = [&](const char *what) {
+            QTest::qWait(1500);
+            const double cpu = used(), at = app.number("time-pos");
+            QTest::qWait(4000);
+            qInfo("%s: %.0f %% of one core, %.2f s played in 4 s", what, (used() - cpu) / 4 * 100, app.number("time-pos") - at);
+        };
+        load("playing");
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(app.item("cutScreen"));
+        QTRY_COMPARE(app.item("cutScreen")->property("parts").toList().size(), 1);
+        QVERIFY(app.click("startBegin") && app.click("endFinish"));
+        QVERIFY(app.click("cutRender"));
+        QTRY_VERIFY(app.item("cutPreviewPlay"));
+        load("save screen, still");
+        QVERIFY(app.click("cutPreviewPlay"));
+        load("save screen, playing");
+        app.services.player.setCut("mixed", true);
+        load("save screen, playing, sounds worked on");
+        app.services.mixer.setClean(2, true);
+        load("the same, noise removed");
+        app.services.player.setCut("limit", 10);
+        QElapsedTimer time;
+        time.start();
+        const double cpu = used();
+        QTRY_VERIFY(app.item("cutCompareButton")->isVisible());
+        QVERIFY(app.click("cutCompareButton"));
+        QTRY_COMPARE_WITH_TIMEOUT(app.services.sizeTrial.state(), QString("done"), 30000);
+        qInfo("comparing the picture: %.1f s, %.1f CPU seconds", time.elapsed() / 1000.0, used() - cpu);
+        app.shot("load-compare");
+#endif
     }
 
     // Arrows go picture by picture whatever the recording's timing; leaving asks; a saved clip can be deleted and brought back.
@@ -2382,19 +2457,20 @@ private slots:
         app.shot("keys-4-done");
         QVERIFY(app.click("cutDelete-0"));
         QTRY_VERIFY(!QFileInfo::exists(made[0]));
-        QTRY_VERIFY(!app.item("cutMade-0")->isVisible());
+        QTRY_VERIFY(app.item("cutMovedTo-0")->isVisible()); // it says where to
+        QVERIFY(QFileInfo::exists(QFileInfo(made[0]).absolutePath() + "/Silinen klipler/" + QFileInfo(made[0]).fileName()));
         QCOMPARE(app.services.clipBin.count(), 1);
         QVERIFY(QFileInfo::exists(made[1]) && QFileInfo::exists(clip));
         app.shot("keys-5-deleted");
-        QVERIFY(app.click("toastAction"));
+        QVERIFY(app.click("cutUndelete-0"));
         QTRY_VERIFY(QFileInfo::exists(made[0]));
-        QTRY_VERIFY(app.item("cutMade-0")->isVisible());
+        QTRY_VERIFY(!app.item("cutMovedTo-0")->isVisible());
         QTRY_COMPARE(app.services.clipBin.count(), 0);
         QVERIFY(app.click("cutDoneBack")); // all saved: nothing to ask
         QTRY_VERIFY(!screen());
 
         // Later on, from the settings.
-        app.services.clipBin.put(made[1]);
+        app.services.clipBin.put(made[1], "Silinen klipler");
         QTRY_COMPARE(app.services.clipBin.count(), 1);
         QQuickItem *ui = app.item("controlBar");
         while (ui && !ui->property("settingsOpen").isValid()) ui = ui->parentItem();
@@ -2860,7 +2936,6 @@ private slots:
         QTRY_VERIFY(seen("cutNameNote-0"));
         QVERIFY(app.click("cutTogether"));
         QVERIFY(app.click("cutTrack-1"));
-        QTRY_VERIFY(!seen("cutMixed"));
         app.shot("cut-8-together");
         QTRY_COMPARE(app.item("cutGo")->opacity(), 1.0);
         QVERIFY(app.click("cutGo"));

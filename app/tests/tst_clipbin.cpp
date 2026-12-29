@@ -5,6 +5,8 @@ class TestClipBin : public QObject
 {
     Q_OBJECT
 
+    const QString Name = QString::fromUtf8("Silinen klipler ığ");
+
     static void make(const QString &path, int size = 1000)
     {
         QFile file(path);
@@ -16,113 +18,96 @@ private slots:
     void thereAndBack()
     {
         QTemporaryDir dir;
-        const QString clip = dir.filePath(QString::fromUtf8("klip ığ 1.mp4")), list = dir.filePath("list.txt");
+        const QString clip = dir.filePath(QString::fromUtf8("klip ığ 1.mp4")), list = dir.filePath("list.json"), bin1 = dir.filePath(Name);
         make(clip);
         ClipBin bin(list, nullptr);
         QCOMPARE(bin.count(), 0);
         QCOMPARE(bin.folder(), QString());
         QSignalSpy deleted(&bin, &ClipBin::deleted), restored(&bin, &ClipBin::restored), failed(&bin, &ClipBin::failed);
-        bin.put(clip);
+        bin.put(clip, Name);
         QCOMPARE(deleted.size(), 1); // at once: nothing is copied
         QVERIFY(!QFileInfo::exists(clip));
+        QCOMPARE(deleted[0][1].toString(), bin1 + QString::fromUtf8("/klip ığ 1.mp4")); // under its own name
+        QVERIFY(QFileInfo::exists(deleted[0][1].toString()));
         QCOMPARE(bin.count(), 1);
         QCOMPARE(bin.bytes(), 1000.0);
-        QCOMPARE(bin.folder(), dir.filePath(".echoplay-deleted"));
-        QVERIFY(QFileInfo(bin.folder()).isHidden());
-        make(clip, 5); // another one took its name: never written over
+        QCOMPARE(bin.folder(), bin1);
+        make(clip, 5); // another one took its name: never written over, neither here nor there
+        bin.put(clip, Name);
+        QCOMPARE(QFileInfo(bin1 + QString::fromUtf8("/klip ığ 1 (2).mp4")).size(), 5);
+        make(clip, 7);
         ClipBin later(list, nullptr); // EchoPlay started again
-        QCOMPARE(later.count(), 1);
+        QCOMPARE(later.count(), 2);
         bin.restore(deleted[0][1].toString());
         QCOMPARE(restored.size(), 1);
         QCOMPARE(restored[0][0].toString(), dir.filePath(QString::fromUtf8("klip ığ 1 (2).mp4")));
         QCOMPARE(QFileInfo(restored[0][0].toString()).size(), 1000);
-        QCOMPARE(QFileInfo(clip).size(), 5);
+        QCOMPARE(QFileInfo(clip).size(), 7);
+        bin.restoreLast();
         QCOMPARE(bin.count(), 0);
-        QVERIFY(!QFileInfo::exists(dir.filePath(".echoplay-deleted"))); // nothing stays behind
-        bin.put(dir.filePath("not there.mp4"));
-        bin.restore(dir.path());
+        QVERIFY(!QFileInfo::exists(bin1)); // the empty folder goes
+        bin.put(dir.filePath("not there.mp4"), Name);
+        bin.restore(clip); // not one of the deleted
         QCOMPARE(failed.size(), 2);
-        QCOMPARE(bin.count(), 0);
+        QVERIFY(QFileInfo::exists(clip) && !QFileInfo::exists(bin1));
         bin.restoreLast(); // none: nothing happens
         QCOMPARE(failed.size(), 2);
+        ClipBin blocked(dir.filePath("no such folder/list.json"), nullptr); // the list cannot be written: then nothing moves
+        QSignalSpy no(&blocked, &ClipBin::failed);
+        blocked.put(clip, Name);
+        QCOMPARE(no.size(), 1);
+        QVERIFY(QFileInfo::exists(clip));
     }
 
-    // Too old or too many go, the oldest first; the last one stays whatever its size, but not for ever.
+    // Only when asked for: too old or too many go, the oldest first; the last one stays whatever its size, but not for ever.
     void limits()
     {
         QTemporaryDir dir;
-        QVERIFY(QDir(dir.path()).mkdir("a") && QDir(dir.path()).mkdir("b"));
-        QFile list(dir.filePath("list.txt"));
-        QVERIFY(list.open(QIODevice::WriteOnly));
-        list.write((dir.filePath("a") + '\n' + dir.filePath("b") + "\nQ:/unplugged").toUtf8());
-        list.close();
-        ClipBin bin(list.fileName(), nullptr);
-        const auto put = [&](const QString &folder, const QString &id, int size) {
-            const QString home = dir.filePath(folder + "/.echoplay-deleted/" + id);
-            QVERIFY(QDir().mkpath(home));
-            make(home + "/c.mp4", size);
+        const auto entry = [&](const char *name, const QDateTime &since, int size) {
+            const QString file = dir.filePath(QString(name));
+            if (!QString(name).startsWith("Q")) {
+                QDir().mkpath(QFileInfo(file).absolutePath());
+                make(file, size);
+            }
+            return QJsonObject{{"file", QString(name).startsWith("Q") ? QString(name) : file}, {"since", since.toString(Qt::ISODate)}, {"size", size}};
         };
-        const QString today = QDateTime::currentDateTimeUtc().toString("yyyyMMdd-HHmmsszzz");
-        put("b", "20200101-000000000", 100);
-        put("b", today, 600);
-        put("a", today + "-2", 600); // the newest, in the other folder
-        put("a", "mine", 1);         // not ours: never touched
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        QFile list(dir.filePath("list.json"));
+        QVERIFY(list.open(QIODevice::WriteOnly));
+        list.write(QJsonDocument(QJsonArray{entry("a/del/old.mp4", now.addDays(-40), 100), entry("Q:/unplugged/del/x.mp4", now.addDays(-2), 1), entry("a/del/taken.mp4", now.addDays(-1), 50),
+                                            entry("b/del/one.mp4", now.addSecs(-50), 600), entry("a/del/two.mp4", now, 600)}).toJson());
+        list.close();
+        make(dir.filePath("a/del/mine.mp4"), 9000); // put there by the user: never touched, never counted
+        ClipBin bin(list.fileName(), nullptr);
         bin.tidy(0, 0);
-        QCOMPARE(bin.count(), 3); // no limit at all
+        QCOMPARE(bin.count(), 5); // no limit: nothing goes
+        QVERIFY(QFile::remove(dir.filePath("a/del/taken.mp4"))); // by hand
         bin.tidy(30, 0);
-        QCOMPARE(bin.count(), 2);
+        QCOMPARE(bin.count(), 3);
+        QVERIFY(!QFileInfo::exists(dir.filePath("a/del/old.mp4")));
         bin.tidy(30, 1000);
-        QCOMPARE(bin.count(), 1);
-        QVERIFY(!QFileInfo::exists(dir.filePath("b/.echoplay-deleted")));
-        bin.tidy(30, 10);
-        QCOMPARE(bin.count(), 1);
-        QVERIFY(QFileInfo::exists(dir.filePath("a/.echoplay-deleted/mine/c.mp4")));
-        QVERIFY(QDir(dir.filePath("a/.echoplay-deleted/mine")).removeRecursively());
-        QSignalSpy restored(&bin, &ClipBin::restored);
-        bin.restoreLast();
-        QCOMPARE(restored.size(), 1);
-        QCOMPARE(QFileInfo(dir.filePath("a/c.mp4")).size(), 600);
-        put("a", "20200101-000000000", 100); // alone and too old
-        bin.tidy(30, 0);
-        QCOMPARE(bin.count(), 0);
-    }
-
-    // The same folder on the list by two names: still one clip, and it is not thrown away for being too much.
-    void oneFolderTwoNames()
-    {
-#ifndef Q_OS_WIN
-        QSKIP("names differ in case there");
-#endif
-        QTemporaryDir dir;
-        QVERIFY(QDir(dir.path()).mkdir("Clips"));
-        ClipBin bin(dir.filePath("list.txt"), nullptr);
-        QSignalSpy deleted(&bin, &ClipBin::deleted);
-        make(dir.filePath("Clips/one.mp4"), 600);
-        make(dir.filePath("Clips/two.mp4"), 600);
-        bin.put(dir.filePath("Clips/one.mp4"));
-        bin.put(dir.filePath("clips/two.mp4"));
         QCOMPARE(bin.count(), 2);
-        QCOMPARE(bin.bytes(), 1200.0);
-        bin.tidy(0, 700);
-        QCOMPARE(bin.count(), 1);
-        bin.tidy(0, 100);
-        QCOMPARE(bin.count(), 1);
-        bin.restore(deleted[1][1].toString()); // Undo, by the name it was deleted with
-        QVERIFY(QFileInfo::exists(dir.filePath("Clips/two.mp4")));
+        QVERIFY(!QFileInfo::exists(dir.filePath("b/del")));
+        bin.tidy(30, 10);
+        QVERIFY(QFileInfo::exists(dir.filePath("a/del/two.mp4")));
+        bin.restoreLast();
+        QCOMPARE(QFileInfo(dir.filePath("a/two.mp4")).size(), 600);
+        QCOMPARE(QFileInfo(dir.filePath("a/del/mine.mp4")).size(), 9000);
+        QCOMPARE(bin.count(), 1); // the unplugged disk's
     }
 
     // Many at once, one held open by another program (Windows does not let it go), one read-only: nothing is lost.
     void manyAndHeld()
     {
         QTemporaryDir dir;
-        ClipBin bin(dir.filePath("list.txt"), nullptr);
+        ClipBin bin(dir.filePath("list.json"), nullptr);
         QSignalSpy deleted(&bin, &ClipBin::deleted), restored(&bin, &ClipBin::restored), failed(&bin, &ClipBin::failed);
         const auto name = [&](int i) { return dir.filePath(QString("c%1.mp4").arg(i)); };
         for (int i = 0; i < 20; ++i) make(name(i), 1000 + i);
         QFile::setPermissions(name(3), QFile::ReadOwner | QFile::ReadUser);
         QFile held(name(5));
         QVERIFY(held.open(QIODevice::ReadOnly));
-        for (int i = 0; i < 20; ++i) bin.put(name(i));
+        for (int i = 0; i < 20; ++i) bin.put(name(i), Name);
         held.close();
         QCOMPARE(deleted.size() + failed.size(), 20);
         int here = 0;

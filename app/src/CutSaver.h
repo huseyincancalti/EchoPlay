@@ -65,6 +65,10 @@ public:
     Q_INVOKABLE static QString typeFor(const QString &file);
     Q_PROPERTY(bool canShrink READ canShrink CONSTANT) // Windows' own encoder does it
     static bool canShrink();
+    using Options = std::vector<std::pair<const char *, QByteArray>>;
+    struct Picture { double width = 0, height = 0, rate = 0; bool hdr = false; };
+    // mpv's options that write so many seconds into so many bytes. squeeze: under 1 after a try that came out too big.
+    static Options shrinkOptions(const Picture &picture, double limit, double seconds, bool sound, double squeeze, bool hardware);
     // The longest clip that still looks like something in so many bytes, in seconds.
     Q_INVOKABLE static double longest(double bytes) { return bytes * 8 * Filling / (LeastPicture + SoundRate); }
     Q_INVOKABLE static bool exactStart(const QString &file) { return typeFor(file) != ".mkv"; }
@@ -121,7 +125,7 @@ private:
     void stepDone(const QString &error); // empty: it went well
     void written();
     void looked();
-    std::vector<std::pair<const char *, QByteArray>> shrinking() const;
+    Options shrinking() const;
     QString outputType() const { return m_limit > 0 ? QStringLiteral(".mp4") : m_type; }
     void cacheGrew(const mpv_node &state);
     void dump();

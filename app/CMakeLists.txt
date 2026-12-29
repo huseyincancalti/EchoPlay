@@ -46,7 +46,7 @@ qt_add_qml_module(echoplay_lib
               qml/TextButton.qml qml/ToggleSwitch.qml qml/Segmented.qml qml/TrackSlider.qml qml/GlassBackdrop.qml
               qml/GlassPanel.qml qml/RoundedImage.qml qml/Popover.qml qml/PlayerUi.qml qml/TitleBar.qml qml/ControlBar.qml
               qml/SeekBar.qml qml/VolumeSlider.qml qml/VolumeFlash.qml qml/ArrowSweep.qml qml/MixerPopover.qml
-              qml/StartScreen.qml qml/LoadingScreen.qml qml/DashedFrame.qml qml/DropOverlay.qml qml/OpenDialogs.qml qml/Stepper.qml qml/HoverTip.qml qml/CleanChip.qml
+              qml/StartScreen.qml qml/LoadingScreen.qml qml/DashedFrame.qml qml/DropOverlay.qml qml/OpenDialogs.qml qml/Stepper.qml qml/HoverTip.qml qml/CleanChip.qml qml/ClipPreview.qml qml/GoalCard.qml
               qml/QuickSettings.qml qml/PicturePopover.qml qml/MediaInfoPanel.qml qml/ContextMenu.qml qml/SubtitlesPopover.qml qml/SettingRow.qml qml/Dropdown.qml qml/ColorPicker.qml
               qml/SettingsOverlay.qml qml/SettingsContent.qml qml/UpdateCard.qml qml/WhatsNewCard.qml qml/ErrorScreen.qml qml/UpdateNotice.qml
               qml/Toast.qml qml/ResumeCard.qml qml/EndScreen.qml qml/HintCard.qml qml/NoSoundCard.qml qml/PlaylistPanel.qml qml/CutScreen.qml qml/CutRender.qml qml/CutChoice.qml qml/CheckMark.qml qml/ScrollMark.qml qml/TextSizeParts.qml qml/SizeStep.qml
@@ -59,7 +59,7 @@ qt_add_qml_module(echoplay_lib
             src/SilenceCheck.h src/SilenceCheck.cpp src/PlayerSettings.h src/PlayerSettings.cpp
             src/Services.h src/Services.cpp src/WindowChrome.h src/WindowChrome.cpp src/MediaFiles.h src/MediaFiles.cpp
             src/ErrorReport.h src/ErrorReport.cpp src/ClipInfo.h src/ClipInfo.cpp src/CutSaver.h src/CutSaver.cpp
-            src/CutMarks.h src/CutMarks.cpp src/ClipBin.h src/ClipBin.cpp src/FilmStrip.h src/FilmStrip.cpp src/SoundWave.h src/SoundWave.cpp
+            src/CutMarks.h src/CutMarks.cpp src/ClipBin.h src/ClipBin.cpp src/SizeTrial.h src/SizeTrial.cpp src/FilmStrip.h src/FilmStrip.cpp src/SoundWave.h src/SoundWave.cpp
             src/TaskbarButtons.h src/TaskbarButtons.cpp
 )
 qt_add_shaders(echoplay_lib "shaders" PREFIX "/shaders" BASE "${CMAKE_CURRENT_SOURCE_DIR}/shaders" FILES shaders/glass.frag)

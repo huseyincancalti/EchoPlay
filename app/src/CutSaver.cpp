@@ -504,24 +504,32 @@ bool CutSaver::canShrink()
     return can;
 }
 
-// How the clip in m_pieces gets into the limit: the bits are shared out over its length, and the picture is made as small as
-// those bits can still fill, or it would fall apart into blocks.
-std::vector<std::pair<const char *, QByteArray>> CutSaver::shrinking() const
+// The bits are shared out over the length, and the picture is made as small as those bits can still fill, or it would fall apart
+// into blocks.
+CutSaver::Options CutSaver::shrinkOptions(const Picture &from, double limit, double seconds, bool withSound, double squeeze, bool hardware)
+{
+    const double all = limit * 8 * Filling / std::max(0.5, seconds) * squeeze;
+    const double sound = !withSound ? 0 : all > 800e3 ? SoundRate : 64e3, picture = std::clamp(all - sound, 60e3, 40e6);
+    Options options = {
+        {"ovc", "h264_mf"}, {"oac", "aac"}, {"oacopts", "b=" + QByteArray::number(qint64(sound))},
+        {"ovcopts", "rate_control=pc_vbr,hw_encoding=" + QByteArray(hardware ? "1" : "0") + ",b=" + QByteArray::number(qint64(picture)) + ",maxrate=" + QByteArray::number(qint64(picture * 1.4))},
+        {"ofopts", "movflags=+faststart"}, {"audio-channels", "stereo"}};
+    if (from.width <= 0 || from.height <= 0) return options;
+    const double side = std::min(from.width, from.height), wanted = picture >= 12e6 ? 2160 : picture >= 8e6 ? 1440 : picture >= 4e6 ? 1080 : picture >= 1.8e6 ? 720 : picture >= 800e3 ? 480 : 360;
+    const QByteArray small = QByteArray::number(int(std::min(side, wanted)) / 2 * 2);
+    const QByteArray scale = from.width >= from.height ? "scale=w=-2:h=" + small : "scale=w=" + small + ":h=-2";
+    const QByteArray slower = (from.rate > 31 || from.rate <= 0) && picture < 3e6 ? "fps=30," : ""; // first: the frames left out need no work
+    if (from.hdr) options.push_back({"vf", HdrTone::filter(slower + scale)});
+    else options.push_back({"vf", "lavfi=[" + slower + scale + ",format=nv12]"});
+    return options;
+}
+
+// The clip in m_pieces into the limit.
+CutSaver::Options CutSaver::shrinking() const
 {
     const Piece &piece = m_pieces.first();
-    const double seconds = std::max(0.5, shownLength(piece)), all = m_limit * 8 * Filling / seconds * m_squeeze;
-    const double sound = m_tracks.isEmpty() ? 0 : all > 800e3 ? SoundRate : 64e3, picture = std::clamp(all - sound, 60e3, 40e6);
-    std::vector<std::pair<const char *, QByteArray>> options = {
-        {"ovc", "h264_mf"}, {"oac", "aac"}, {"oacopts", "b=" + QByteArray::number(qint64(sound))},
-        {"ovcopts", "rate_control=pc_vbr,hw_encoding=" + QByteArray(m_hardware ? "1" : "0") + ",b=" + QByteArray::number(qint64(picture)) + ",maxrate=" + QByteArray::number(qint64(picture * 1.4))},
-        {"ofopts", "movflags=+faststart"}, {"audio-channels", "stereo"}};
-    if (m_width <= 0 || m_height <= 0) return options;
-    const double side = std::min(m_width, m_height), wanted = picture >= 12e6 ? 2160 : picture >= 8e6 ? 1440 : picture >= 4e6 ? 1080 : picture >= 1.8e6 ? 720 : picture >= 800e3 ? 480 : 360;
-    const QByteArray small = QByteArray::number(int(std::min(side, wanted)) / 2 * 2);
-    const QByteArray scale = m_width >= m_height ? "scale=w=-2:h=" + small : "scale=w=" + small + ":h=-2";
-    const QByteArray slower = (m_rate > 31 || m_rate <= 0) && picture < 3e6 ? "fps=30," : ""; // first: the frames left out need no work
-    if (m_hdr) options.push_back({"vf", HdrTone::filter(slower + scale)});
-    else options.push_back({"vf", "lavfi=[" + slower + scale + ",format=nv12]"});
+    const double seconds = std::max(0.5, shownLength(piece));
+    Options options = shrinkOptions({m_width, m_height, m_rate, m_hdr}, m_limit, seconds, !m_tracks.isEmpty(), m_squeeze, m_hardware);
     if (!exact() && !m_join) { // Matroska begins at a key frame before the clip; encoded anew it can begin right
         options.push_back({"start", QByteArray::number(piece.shown.first().first - piece.fileStart, 'f', 3)});
         options.push_back({"length", QByteArray::number(seconds, 'f', 3)});

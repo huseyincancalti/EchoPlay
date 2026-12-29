@@ -38,6 +38,10 @@ public:
     // limited: Mixer::Limiting at the end. Empty when nothing is to be done: one track, as it is.
     Q_INVOKABLE QString mixOf(const QVariantList &ids, const QVariantMap &levels = {}, const QVariantList &clean = {}, bool limited = false) const;
 
+    // The player itself sounds like that clip, until hearOwn(): the save screen's preview. The mixer's own choices stay.
+    Q_INVOKABLE void hear(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited);
+    Q_INVOKABLE void hearOwn();
+
     Q_INVOKABLE void toggle(int id);
     Q_INVOKABLE void setAllEnabled(bool on);
     Q_INVOKABLE void setGain(int id, double gain);
@@ -58,6 +62,7 @@ signals:
     void tracksChanged();
 
 private:
+    QString graphOf(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited) const; // by mpv's own ids
     void userChanged();
     void emitOutput();
 

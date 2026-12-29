@@ -12,6 +12,7 @@
 #include "PlayerSettings.h"
 #include "ResumeStore.h"
 #include "SilenceCheck.h"
+#include "SizeTrial.h"
 #include "Theme.h"
 #include "Thumbnailer.h"
 #include "UpdateCheck.h"
@@ -40,4 +41,5 @@ struct Services
     CutSaver cuts;
     CutMarks cutMarks;
     ClipBin clipBin;
+    SizeTrial sizeTrial;
 };

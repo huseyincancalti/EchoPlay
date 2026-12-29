@@ -479,7 +479,6 @@ Window {
     Connections {
         target: ClipBin
         function onDeleted(path, id) {
-            toast.show(I18n.strings.clip_deleted, 8000, I18n.strings.cut_undo, () => ClipBin.restore(id))
             root.tidyClips()
         }
         function onRestored(path) { toast.show(I18n.strings.clip_restored, 3000) }

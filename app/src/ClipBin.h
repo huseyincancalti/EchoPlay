@@ -1,15 +1,18 @@
 #pragma once
 
+#include <QDateTime>
+#include <QList>
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 
-// Where clips go that someone deletes after saving them, so a wrong click can be taken back: a hidden folder beside the clip,
-// ".echoplay-deleted". On the same disk, so it is a new name and nothing is copied. They stay there for so many days and, all
-// together, up to so many bytes (PlayerSettings.cut), the oldest leave first. Only for clips EchoPlay made: a recording never comes
-// here. Each has a folder of its own, named by the time. A list in EchoPlay's settings folder says where such folders are.
+// Where clips go that someone deletes after saving them. Nothing is deleted: the clip moves into a folder beside it, "Deleted
+// clips" in the user's language, under its own name, where anybody can find it. On the same disk, so it is a new name and nothing
+// is copied. They stay there for good, unless the user sets a number of days or a size (PlayerSettings.cut); then the oldest
+// leave first. A list in EchoPlay's settings folder says which files those are: no other file is ever touched. Only clips EchoPlay
+// made: a recording never comes here.
 class ClipBin : public QObject
 {
     Q_OBJECT
@@ -22,13 +25,13 @@ class ClipBin : public QObject
 public:
     explicit ClipBin(const QString &list, QObject *parent); // no default: QML would construct the singleton itself
 
-    int count() const;
+    int count() const { return int(m_clips.size()); }
     double bytes() const;
-    QString folder() const; // the hidden folder with the one deleted last; empty without any
+    QString folder() const; // the one with the clip deleted last; empty without any
 
-    // Then deleted(path, id), or failed(path): the clip is still where it was.
-    Q_INVOKABLE void put(const QString &path);
-    // Back beside its hidden folder, under a free name. Then restored(path), or failed(path).
+    // Into the folder of that name beside it. Then deleted(path, id), or failed(path): the clip is still where it was.
+    Q_INVOKABLE void put(const QString &path, const QString &folderName);
+    // Back out of the folder, under a free name. Then restored(path), or failed(path). id: where it is now.
     Q_INVOKABLE void restore(const QString &id);
     Q_INVOKABLE void restoreLast(); // the one deleted last
     // For good: those too old or too many. Too much never takes the one that came last. days 0: for ever; bytes 0: no limit.
@@ -48,12 +51,16 @@ signals:
     void failed(const QString &path);
 
 private:
-    QStringList homes() const; // the clips' own folders, oldest first
-    bool remember(const QString &folder);
-    static void leave(const QString &home);
+    struct Clip
+    {
+        QString file;
+        QDateTime since;
+        double size = 0;
+    };
+    bool write(const QList<Clip> &clips); // the list; false: it stays as it was
+    void forgetTaken();
 
     static inline ClipBin *s_instance = nullptr;
     QString m_list;
-    QStringList m_folders; // where clips were deleted
-    QStringList m_near;    // the ones since EchoPlay started: folders on other computers are only looked at then
+    QList<Clip> m_clips; // oldest first
 };

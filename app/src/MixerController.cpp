@@ -37,7 +37,7 @@ void MixerController::setTrackList(const QVariantList &trackList)
     emit tracksChanged();
 }
 
-QString MixerController::mixOf(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited) const
+QString MixerController::graphOf(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited) const
 {
     Mixer chosen = m_mixer;
     for (const Mixer::Track &t : chosen.tracks()) chosen.setClean(t.id, clean.contains(t.id));
@@ -48,11 +48,31 @@ QString MixerController::mixOf(const QVariantList &ids, const QVariantMap &level
     const QList<int> on = chosen.enabledTracks();
     QString graph = chosen.output().lavfiComplex;
     if (limited && on.size() == 1 && graph.isEmpty()) graph = QString("[aid%1]anull[ao]").arg(on.first());
-    if (graph.isEmpty()) return {};
     if (limited) graph.replace("[ao]", QString(",%1[ao]").arg(Mixer::Limiting));
+    return graph;
+}
+
+QString MixerController::mixOf(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited) const
+{
+    QString graph = graphOf(ids, levels, clean, limited);
+    QList<int> on;
+    for (const Mixer::Track &t : m_mixer.tracks())
+        if (ids.contains(t.id)) on.append(t.id);
     for (int i = 0; i < on.size(); ++i) // in track order a new number is never above its old one: no two meet
         graph.replace(QString("[aid%1]").arg(on[i]), QString("[aid%1]").arg(i + 1));
     return graph;
+}
+
+void MixerController::hear(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited)
+{
+    if (!m_applied) return;
+    const QString graph = graphOf(ids, levels, clean, limited);
+    emit outputChanged(graph, !graph.isEmpty() || ids.isEmpty() ? "no" : QString::number(ids.first().toInt()));
+}
+
+void MixerController::hearOwn()
+{
+    if (m_applied) emit outputChanged(m_last.lavfiComplex, m_last.aid);
 }
 
 void MixerController::toggle(int id)

@@ -211,6 +211,14 @@ struct Launch
         QTest::qWait(60); // what the last click changed is laid out by the next frame
         QQuickItem *target = searchVisible(window->contentItem(), objectName);
         if (!target) return false;
+        for (QQuickItem *up = target->parentItem(); up; up = up->parentItem()) { // scrolled to, as a hand would
+            if (!up->property("contentY").isValid() || !up->property("contentHeight").isValid()) continue;
+            const double at = target->mapToItem(up, QPointF(0, target->height() / 2)).y(), most = up->property("contentHeight").toDouble() - up->height();
+            if (most > 0 && (at < 0 || at > up->height())) {
+                up->setProperty("contentY", std::clamp(up->property("contentY").toDouble() + at - up->height() / 2, 0.0, most));
+                QTest::qWait(60);
+            }
+        }
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                           target->mapToScene(QPointF(target->width() / 2, target->height() / 2)).toPoint());
         return true;
@@ -2934,7 +2942,7 @@ private slots:
         QTRY_VERIFY(screen());
         QVERIFY(app.click("cutRender"));
         QTRY_VERIFY(seen("cutNameNote-0"));
-        QVERIFY(app.click("cutTogether"));
+        QVERIFY(app.click("segment-true"));
         QVERIFY(app.click("cutTrack-1"));
         app.shot("cut-8-together");
         QTRY_COMPARE(app.item("cutGo")->opacity(), 1.0);

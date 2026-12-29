@@ -234,36 +234,13 @@ Item {
                 y: render.wide ? 0 : choiceColumn.height + 20
                 width: render.wide ? (settings.width - 72) * 0.46 : settings.width - 44
                 spacing: 10
-                ClipPreview { id: preview; objectName: "cutPreview"; render: render; width: parent.width; height: Math.round(Math.min(width * 9 / 16, render.height * 0.42)) }
-                Column {
+                ClipPreview { id: preview; objectName: "cutPreview"; render: render; width: parent.width; height: Math.round(Math.min(width * 9 / 16, render.height * (render.parts.length > 1 ? 0.33 : 0.42))) }
+                Segmented {
+                    objectName: "cutJoin"
                     visible: render.parts.length > 1
-                    width: parent.width
-                    spacing: 7
-                    Heading { text: render.strings.cut_how }
-                    Row {
-                        width: parent.width
-                        spacing: 8
-                        CutChoice {
-                            objectName: "cutApart"
-                            width: (parent.width - 8) / 2
-                            height: Math.max(implicitHeight, together.implicitHeight)
-                            bars: render.parts.length
-                            chosen: !render.choice.join
-                            title: render.strings.cut_apart.arg(render.parts.length)
-                            note: render.strings.cut_apart_note
-                            onClicked: PlayerSettings.setCut("join", false)
-                        }
-                        CutChoice {
-                            id: together
-                            objectName: "cutTogether"
-                            width: (parent.width - 8) / 2
-                            seams: true
-                            chosen: render.choice.join
-                            title: render.strings.cut_together
-                            note: render.strings.cut_together_note
-                            onClicked: PlayerSettings.setCut("join", true)
-                        }
-                    }
+                    value: render.choice.join
+                    options: [{value: false, label: render.strings.cut_apart.arg(render.parts.length)}, {value: true, label: render.strings.cut_together}]
+                    onChosen: value => PlayerSettings.setCut("join", value)
                 }
                 Heading { text: render.files > 1 ? render.strings.cut_names : render.strings.cut_name }
                 Row {

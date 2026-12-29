@@ -37,11 +37,12 @@ void MixerController::setTrackList(const QVariantList &trackList)
     emit tracksChanged();
 }
 
-QString MixerController::graphOf(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited) const
+QString MixerController::graphOf(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited, bool raw) const
 {
     Mixer chosen = m_mixer;
     for (const Mixer::Track &t : chosen.tracks()) chosen.setClean(t.id, clean.contains(t.id));
-    if (ids.size() == 1) chosen.setMono(ids.first().toInt(), false); // alone it is as recorded, but for what was asked
+    if (raw || ids.size() == 1) // alone it is as recorded, but for what was asked
+        for (const QVariant &id : ids) chosen.setMono(id.toInt(), false);
     for (auto it = levels.begin(); it != levels.end(); ++it) chosen.setGain(it.key().toInt(), it.value().toDouble());
     chosen.setAllEnabled(false);
     for (const QVariant &id : ids) chosen.setEnabled(id.toInt(), true);
@@ -54,7 +55,7 @@ QString MixerController::graphOf(const QVariantList &ids, const QVariantMap &lev
 
 QString MixerController::mixOf(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited) const
 {
-    QString graph = graphOf(ids, levels, clean, limited);
+    QString graph = graphOf(ids, levels, clean, limited, false);
     QList<int> on;
     for (const Mixer::Track &t : m_mixer.tracks())
         if (ids.contains(t.id)) on.append(t.id);
@@ -63,10 +64,10 @@ QString MixerController::mixOf(const QVariantList &ids, const QVariantMap &level
     return graph;
 }
 
-void MixerController::hear(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited)
+void MixerController::hear(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited, bool raw)
 {
     if (!m_applied) return;
-    const QString graph = graphOf(ids, levels, clean, limited);
+    const QString graph = graphOf(ids, levels, clean, limited, raw);
     emit outputChanged(graph, !graph.isEmpty() || ids.isEmpty() ? "no" : QString::number(ids.first().toInt()));
 }
 

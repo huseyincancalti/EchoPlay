@@ -13,6 +13,7 @@ Rectangle {
     property int index: 0 // the clip shown
     readonly property var part: render.parts[Math.min(index, render.parts.length - 1)] || {start: 0, end: 0}
     property bool playing: false
+    property bool seeking: false // time-pos is still the old one
     property bool heard: false // the player sounds like the clip
     property bool comparing: false
     property real split: 0.5
@@ -32,6 +33,7 @@ Rectangle {
     function begin() {
         comparing = false
         hear()
+        seeking = true
         mpv.command(["seek", part.start, "absolute+exact"])
         playing = true
         mpv.setProperty("pause", false)
@@ -45,13 +47,13 @@ Rectangle {
     function hear() {
         if (!heard) mpv.setProperty("af", (cut.window.appliedOptions.af || "").split(",").filter(f => f.startsWith("@top")).join(","))
         heard = true
-        MixerController.hear(render.kept.map(t => t.id), render.treated ? render.levels() : render.plainLevels(), render.treated ? render.cleaned() : [], render.treated && render.limited)
+        MixerController.hear(render.kept.map(t => t.id), render.treated ? render.levels() : render.plainLevels(), render.treated ? render.cleaned() : [], render.treated && render.limited, !render.treated)
     }
     function hearOwn() {
         if (!heard) return
         heard = false
         MixerController.hearOwn()
-        mpv.setProperty("af", cut.window.appliedOptions.af || "")
+        mpv.setProperty("af", cut.ownSound())
         cut.window.holdPeaks()
     }
     function compare() {
@@ -78,7 +80,8 @@ Rectangle {
             measure()
             mpv.command(["seek", part.start, "absolute+exact"])
         } else {
-            end()
+            if (render.ui.cutOpen) end()
+            else playing = false // another file took its place: that one plays
             comparing = false
             hearOwn()
             if (render.ui.cutOpen) cut.go(returnTo)
@@ -88,12 +91,13 @@ Rectangle {
     Connections {
         target: preview.mpv
         function onPropertyChanged(name) { if (name === "video-params") preview.measure() }
+        function onPlaybackRestarted() { preview.seeking = false }
     }
     Timer {
         running: preview.playing
         interval: 40
         repeat: true
-        onTriggered: if ((preview.mpv.observed("time-pos") || 0) >= preview.part.end || preview.mpv.observed("eof-reached") === true) preview.end()
+        onTriggered: if (!preview.seeking && (preview.mpv.observed("time-pos") || 0) >= preview.part.end || (!preview.seeking && preview.mpv.observed("eof-reached") === true)) preview.end()
     }
 
     ShaderEffectSource { // the player's picture alone, without the black beside it

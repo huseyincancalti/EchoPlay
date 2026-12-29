@@ -55,7 +55,9 @@ void ClipBin::put(const QString &path, const QString &folderName)
     const QString folder = clip.absolutePath() + '/' + folderName, to = freeName(folder, clip);
     // Written before it moves: a deleted clip is never forgotten.
     const QList<Clip> before = m_clips;
-    if (!clip.isFile() || folderName.isEmpty() || !write(before + QList<Clip>{{to, QDateTime::currentDateTimeUtc(), double(clip.size())}})) {
+    QList<Clip> others = before; // a free name that is on the list: that clip was taken out by hand
+    others.removeIf([&to](const Clip &other) { return other.file == to; });
+    if (!clip.isFile() || folderName.isEmpty() || !write(others + QList<Clip>{{to, QDateTime::currentDateTimeUtc(), double(clip.size())}})) {
         emit failed(path);
         return;
     }
@@ -94,11 +96,12 @@ void ClipBin::restoreLast()
 
 void ClipBin::tidy(int days, double bytes)
 {
-    if (m_clips.isEmpty() || (days <= 0 && bytes <= 0)) return;
     forgetTaken();
+    if (m_clips.isEmpty() || (days <= 0 && bytes <= 0)) return;
     const QDateTime now = QDateTime::currentDateTimeUtc();
     QList<Clip> rest;
-    double held = this->bytes();
+    double held = 0; // what is there: an unplugged disk's clips take no room
+    for (const Clip &clip : std::as_const(m_clips)) held += QFileInfo::exists(clip.file) ? clip.size : 0;
     for (qsizetype i = 0; i < m_clips.size(); ++i) {
         const Clip &clip = m_clips[i];
         const bool old = days > 0 && clip.since.secsTo(now) >= days * 86400LL;

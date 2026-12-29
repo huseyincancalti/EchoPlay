@@ -1,6 +1,8 @@
 #include "SizeTrial.h"
 
 #include <QElapsedTimer>
+#include <QFile>
+#include <QFileInfo>
 #include <QQuickImageProvider>
 #include <QTemporaryDir>
 #include <mpv/client.h>
@@ -121,18 +123,35 @@ QPair<QImage, QImage> trial(const QString &file, double at, double length, doubl
         if (picture.hdr) { // as CutSaver writes it, or the two would differ in color
             const QByteArray side = QByteArray::number(int(std::min(picture.width, picture.height)) / 2 * 2);
             player.set("vf", HdrTone::filter(picture.width >= picture.height ? "scale=w=-2:h=" + side : "scale=w=" + side + ":h=-2"));
-            player.wait(MPV_EVENT_VIDEO_RECONFIG);
+            const char *again[] = {"seek", "0", "relative+exact", nullptr}; // the picture is there, without the filter
+            mpv_command_async(player.handle(), 0, again);
+            if (!player.wait(MPV_EVENT_PLAYBACK_RESTART)) return {};
         }
         before = player.picture();
     }
     const QString small = dir.filePath("trial.mp4");
     const double from = std::max(0.0, at - Look);
-    bool written = false;
-    for (const bool hardware : {true, false}) {
-        if (written || *stopped) break;
-        Options options = with(CutSaver::shrinkOptions(picture, limit, length, sound, 1, hardware), {{"o", small.toUtf8()}, {"start", seconds(from)}, {"length", seconds(Length)}, {"aid", "no"}});
-        Player player(file, options, stopped);
-        written = player.wait(MPV_EVENT_END_FILE);
+    // As the save goes about it (CutSaver::stepDone): too big, and it is written smaller, then by the processor. A busy moment may
+    // take more than its share, up to the encoder's own peak.
+    const double share = limit * Length / std::max(length, Length) * 1.4;
+    bool written = false, hardware = true;
+    double squeeze = 1;
+    for (int tries = 0; tries < 5 && !*stopped; ++tries) {
+        QFile::remove(small);
+        {
+            Player player(file, with(CutSaver::shrinkOptions(picture, limit, length, sound, squeeze, hardware), {{"o", small.toUtf8()}, {"start", seconds(from)}, {"length", seconds(Length)}, {"aid", "no"}}), stopped);
+            written = player.wait(MPV_EVENT_END_FILE);
+        } // its end writes the file's index
+        const double size = double(QFileInfo(small).size());
+        written = written && size > 0;
+        if (written && size <= share) break;
+        if (!written && !hardware) break;
+        if (!written || (hardware && tries >= 1)) {
+            hardware = false;
+            squeeze = 1;
+        } else {
+            squeeze *= share / size * 0.95;
+        }
     }
     if (!written || before.isNull()) return {};
     Player player(small, with(still, {{"start", seconds(at - from)}}), stopped);

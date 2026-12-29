@@ -39,7 +39,8 @@ public:
     Q_INVOKABLE QString mixOf(const QVariantList &ids, const QVariantMap &levels = {}, const QVariantList &clean = {}, bool limited = false) const;
 
     // The player itself sounds like that clip, until hearOwn(): the save screen's preview. The mixer's own choices stay.
-    Q_INVOKABLE void hear(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited);
+    // raw: not even its mono.
+    Q_INVOKABLE void hear(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited, bool raw);
     Q_INVOKABLE void hearOwn();
 
     Q_INVOKABLE void toggle(int id);
@@ -62,7 +63,7 @@ signals:
     void tracksChanged();
 
 private:
-    QString graphOf(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited) const; // by mpv's own ids
+    QString graphOf(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited, bool raw) const; // by mpv's own ids
     void userChanged();
     void emitOutput();
 

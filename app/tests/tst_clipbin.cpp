@@ -96,6 +96,31 @@ private slots:
         QCOMPARE(bin.count(), 1); // the unplugged disk's
     }
 
+    // Taken out of the folder by hand, and another clip of that name deleted later: the old date is not the new one's.
+    void sameNameAgain()
+    {
+        QTemporaryDir dir;
+        const QString clip = dir.filePath("x.mp4"), there = dir.filePath(Name + "/x.mp4");
+        QFile list(dir.filePath("list.json"));
+        QVERIFY(list.open(QIODevice::WriteOnly));
+        list.write(QJsonDocument(QJsonArray{QJsonObject{{"file", there}, {"since", "2020-01-01T00:00:00Z"}, {"size", 1000}},
+                                            QJsonObject{{"file", "Q:/unplugged/del/big.mp4"}, {"since", QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}, {"size", 9e9}}}).toJson());
+        list.close();
+        ClipBin bin(list.fileName(), nullptr);
+        make(clip);
+        bin.put(clip, Name);
+        QCOMPARE(bin.count(), 2);
+        bin.tidy(30, 0);
+        QVERIFY(QFileInfo::exists(there));
+        make(clip, 900);
+        bin.put(clip, Name);
+        bin.tidy(0, 5000); // the unplugged disk's 9 GB are not in the way
+        QCOMPARE(bin.count(), 3);
+        QVERIFY(QFile::remove(there));
+        bin.tidy(0, 0); // forgotten without any limit, too
+        QCOMPARE(bin.count(), 2);
+    }
+
     // Many at once, one held open by another program (Windows does not let it go), one read-only: nothing is lost.
     void manyAndHeld()
     {

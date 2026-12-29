@@ -229,7 +229,11 @@ Item {
         wantedAt = -1
         seekRuns.restart()
     }
-    Timer { id: seekRuns; interval: 700; onTriggered: cutter.sendSeek() } // no answer: go on
+    Timer { // no answer: go on. But not into a seek that still runs, on a busy computer: mpv would lose the step.
+        id: seekRuns
+        interval: 700
+        onTriggered: if (cutter.mpv.observed("seeking") === true) restart(); else cutter.sendSeek()
+    }
     Connections {
         target: cutter.mpv
         function onPropertyChanged(name, value) {
@@ -300,6 +304,8 @@ Item {
 
     // --- opening and leaving
     property bool wasPaused: true
+    // The recording's own loudness here, as the clips have it. The boost also reads seconds ahead before every single step.
+    function ownSound() { return (window.appliedOptions.af || "").split(",").filter(f => !f.startsWith("dynaudnorm")).join(",") }
     property var loop: [] // the A-B loop's ends, given back when this closes
     property var levels: ({}) // each sound's volume in clips with one sound, by track; none: the player's own
     property var cleaned: ({}) // and which are cleaned, the same way
@@ -309,6 +315,8 @@ Item {
         wasPaused = ui.paused
         loop = [ui.loopA, ui.loopB]
         mpv.observeProperty("eof-reached")
+        mpv.observeProperty("seeking")
+        mpv.setProperty("af", ownSound())
         // The clip's end may be the recording's: neither the next video nor a loop while cutting.
         mpv.setProperty("keep-open", "always")
         mpv.setProperty("loop-file", "no")
@@ -334,7 +342,7 @@ Item {
         forceActiveFocus()
     }
     Component.onDestruction: {
-        for (const name of ["keep-open", "loop-file"]) if (window.appliedOptions[name] !== undefined) mpv.setProperty(name, window.appliedOptions[name])
+        for (const name of ["keep-open", "loop-file", "af"]) if (window.appliedOptions[name] !== undefined) mpv.setProperty(name, window.appliedOptions[name])
         if ((mpv.observed("path") || "") === ui.cutPath) ["ab-loop-a", "ab-loop-b"].forEach((name, i) => { if (loop[i] >= 0) mpv.setProperty(name, String(loop[i])) })
         if (!wasPaused) mpv.setProperty("pause", false)
     }

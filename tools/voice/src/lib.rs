@@ -2,21 +2,25 @@
 //!
 //! DeepFilterNet's own plugin works on a thread of its own and lets its delay grow when that falls behind: right for a live
 //! microphone, wrong here, where a clip is written many times faster than it plays. This one works in the caller's time and
-//! is always DELAY samples late, so the caller can take exactly that off again.
+//! is always 1920 samples late, so the caller can take exactly that off again.
 //!
 //! Stereo in and out at 48 kHz. A microphone recorded on two equal channels is worked out once.
 
 use df::tract::{DfParams, DfTract, RuntimeParams};
 use ndarray::Array2;
+use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_ulong, c_void};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr;
 
 const RATE: c_ulong = 48000;
 const HOP: usize = 480;
+const BEHIND: usize = 3; // blocks the model is late, beside the one that is being filled
+const WARM: usize = 20; // blocks a channel that starts late is given first
 
 struct Channel {
-    model: Option<DfTract>, // None: it could not be made, and the sound passes as it is
+    model: Option<DfTract>, // None: it could not be made, and the sound passes as it is, as late as the model would be
+    last: VecDeque<Array2<f32>>,
     noisy: Array2<f32>,
     clean: Array2<f32>,
     noise: u32,
@@ -33,10 +37,12 @@ impl Channel {
             .ok()
             .flatten()
             .filter(|m| m.hop_size == HOP);
-        Channel { model, noisy: Array2::zeros((1, HOP)), clean: Array2::zeros((1, HOP)), noise: 1 }
+        Channel { model, noisy: Array2::zeros((1, HOP)), clean: Array2::zeros((1, HOP)), noise: 1, last: vec![Array2::zeros((1, HOP)); BEHIND].into() }
     }
     fn work(&mut self) {
-        let Channel { model, noisy, clean, noise } = self;
+        let Channel { model, noisy, clean, noise, last } = self;
+        last.push_back(noisy.clone());
+        let late = last.pop_front();
         // The model leaves out a block of near silence, and its inner delay with it: a rest of the last word would come after the
         // pause. So there is never none: a noise at -66 dB, which it takes away itself.
         if noisy.iter().map(|x| x * x).sum::<f32>() < 2e-7 * HOP as f32 {
@@ -49,8 +55,8 @@ impl Channel {
             Some(m) => catch_unwind(AssertUnwindSafe(|| m.process(noisy.view(), clean.view_mut()).is_ok())).unwrap_or(false),
             None => false,
         };
-        if !done {
-            clean.assign(noisy);
+        if let (false, Some(late)) = (done, late) {
+            clean.assign(&late);
         }
     }
 }
@@ -58,7 +64,9 @@ impl Channel {
 struct Voice {
     ports: [*mut f32; 4], // left in, right in, left out, right out
     left: Channel,
-    right: Option<Channel>, // from the first moment the two differ
+    right: Channel,
+    apart: bool, // the two sides were different once: from then on each is worked out
+    before: VecDeque<[f32; HOP]>, // the last blocks, while they are the same
     input: [[f32; HOP]; 2],
     output: [[f32; HOP]; 2],
     at: usize,
@@ -74,11 +82,23 @@ impl Voice {
         for (to, from) in self.output[0].iter_mut().zip(self.left.clean.iter()) {
             *to = *from;
         }
-        if same && self.right.is_none() {
+        if same && !self.apart {
             self.output[1] = self.output[0];
+            if self.before.len() == WARM {
+                self.before.pop_front();
+            }
+            self.before.push_back(self.input[1]);
             return;
         }
-        let right = self.right.get_or_insert_with(Channel::new);
+        let right = &mut self.right;
+        if !self.apart {
+            // As if it had listened all along, or it would begin with silence.
+            self.apart = true;
+            for block in self.before.drain(..) {
+                right.noisy.iter_mut().zip(&block).for_each(|(to, from)| *to = *from);
+                right.work();
+            }
+        }
         for (to, from) in right.noisy.iter_mut().zip(&self.input[1]) {
             *to = *from;
         }
@@ -96,7 +116,9 @@ unsafe extern "C" fn instantiate(_: *const Descriptor, rate: c_ulong) -> *mut c_
     Box::into_raw(Box::new(Voice {
         ports: [ptr::null_mut(); 4],
         left: Channel::new(),
-        right: None,
+        right: Channel::new(),
+        apart: false,
+        before: VecDeque::with_capacity(WARM),
         input: [[0.0; HOP]; 2],
         output: [[0.0; HOP]; 2],
         at: 0,

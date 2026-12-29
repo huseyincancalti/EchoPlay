@@ -61,7 +61,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: check-v2-log
-          path: .out/check-v2.log
+          path: |
+            .out/check-v2.log
+            .out/build-v2/tests/*.txt
 
   # Linux: the same build and unit tests (OpenGL render path), in an Ubuntu 26.04 container: its Qt (6.10) and libmpv
   # (0.41) are new enough. Ubuntu 24.04's libmpv 0.37 cannot: loadfile's index argument came in mpv 0.38. Headless:

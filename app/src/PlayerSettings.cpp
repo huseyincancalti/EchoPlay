@@ -327,6 +327,7 @@ QVariantMap PlayerSettings::mpvOptions(const QString &videoPath) const
     if (loudnessBoost()) sound.append(strength == "low"    ? "dynaudnorm=p=0.9:m=10:g=25"
                                       : strength == "high" ? "dynaudnorm=p=0.95:m=50:g=9"
                                                            : "dynaudnorm=p=0.9:m=25:g=15");
+    if (limitPeaks()) sound.append(Mixer::Top);
     out.insert("af", sound.join(','));
     return out;
 }

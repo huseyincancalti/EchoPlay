@@ -55,4 +55,5 @@ private:
     static inline ClipBin *s_instance = nullptr;
     QString m_list;
     QStringList m_folders; // where clips were deleted
+    QStringList m_near;    // the ones since EchoPlay started: folders on other computers are only looked at then
 };

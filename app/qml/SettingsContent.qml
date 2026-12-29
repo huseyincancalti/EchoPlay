@@ -362,7 +362,7 @@ Column {
                 onChosen: value => { PlayerSettings.setCut("keep_gb", value); content.ui.window.tidyClips() }
             }
             Button_ { objectName: "binRestore"; visible: ClipBin.count > 0; text: content.strings.bin_restore; onClicked: ClipBin.restoreLast() }
-            Button_ { visible: ClipBin.count > 0; icon: "folder_open"; text: ""; Accessible.name: content.strings.open_folder || content.strings.show_in_folder; onClicked: Qt.openUrlExternally("file:///" + ClipBin.folder) }
+            Button_ { visible: ClipBin.count > 0; icon: "folder_open"; text: ""; Accessible.name: content.strings.open_folder || content.strings.show_in_folder; onClicked: Qt.openUrlExternally("file:///" + encodeURI(ClipBin.folder).replace(/#/g, "%23").replace(/\?/g, "%3F")) }
         }
     }
 

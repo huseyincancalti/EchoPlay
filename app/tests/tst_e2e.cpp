@@ -634,11 +634,11 @@ private slots:
             QTRY_VERIFY(!app.item("timeText")->property("text").toString().startsWith("-"));
 
             // Loudness boost: v1's levelling by default; off removes the filter while the video plays on.
-            QCOMPARE(app.mpv->observed("af").toList().size(), 3);
+            QCOMPARE(app.mpv->observed("af").toList().size(), 4);
             app.services.player.setLoudnessBoost(false);
-            QTRY_COMPARE(app.mpv->observed("af").toList().size(), 2);
-            app.services.player.setLoudnessBoost(true);
             QTRY_COMPARE(app.mpv->observed("af").toList().size(), 3);
+            app.services.player.setLoudnessBoost(true);
+            QTRY_COMPARE(app.mpv->observed("af").toList().size(), 4);
 
             // Full screen: F and Esc, then double-click twice.
             app.key(Qt::Key_F);
@@ -1033,12 +1033,12 @@ private slots:
         QTRY_VERIFY(!app.item("controlBar")->isVisible());
         app.shot("settings-audio");
         QVERIFY(app.click("loudnessSwitch"));
-        QTRY_COMPARE(app.mpv->observed("af").toList().size(), 2);
+        QTRY_COMPARE(app.mpv->observed("af").toList().size(), 3);
         QVERIFY(app.click("limitSwitch"));
         QTRY_COMPARE(app.mpv->observed("af").toList().size(), 0);
         QVERIFY(app.click("limitSwitch"));
         QVERIFY(app.click("loudnessSwitch"));
-        QTRY_COMPARE(app.mpv->observed("af").toList().size(), 3);
+        QTRY_COMPARE(app.mpv->observed("af").toList().size(), 4);
 
         for (const char *tab : {"playback", "picture", "appearance", "language", "screenshots", "shortcuts", "about"}) {
             QVERIFY2(app.click(QByteArray("settingsTab-") + tab), tab);

@@ -118,7 +118,7 @@ private slots:
     {
         const QString medium = "dynaudnorm=p=0.9:m=25:g=15"; // v1's
         QVERIFY(m_settings->limitPeaks());
-        QCOMPARE(m_settings->mpvOptions({}).value("af").toString(), QString(Mixer::Limiting) + ',' + medium); // in this order
+        QCOMPARE(m_settings->mpvOptions({}).value("af").toString(), QString(Mixer::Limiting) + ',' + medium + ',' + Mixer::Top); // in this order
         m_settings->setLimitPeaks(false);
         QCOMPARE(m_settings->mpvOptions({}).value("af").toString(), medium);
         m_settings->setLoudnessStrength("high");
@@ -132,7 +132,7 @@ private slots:
         m_settings->setLoudnessBoost(false);
         QCOMPARE(m_settings->mpvOptions({}).value("af").toString(), QString());
         m_settings->setLimitPeaks(true);
-        QCOMPARE(m_settings->mpvOptions({}).value("af").toString(), QString(Mixer::Limiting));
+        QCOMPARE(m_settings->mpvOptions({}).value("af").toString(), QString(Mixer::Limiting) + ',' + Mixer::Top);
         m_settings->setLimitPeaks(false);
         m_state->save();
         QVERIFY(!AppState(m_path).limitPeaks());

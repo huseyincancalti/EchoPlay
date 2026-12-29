@@ -50,6 +50,9 @@ public:
     // around a blast down.
     static constexpr char Limiting[] = "acompressor=threshold=0.25:ratio=6:attack=3:release=200:knee=4:makeup=1.3,"
                                        "alimiter=limit=0.9:attack=5:release=100:level=0:latency=1";
+    // The player's last filter. mpv's own volume comes after all filters, and above 100 % it cut the tops off: at 150 % a tenth of
+    // the samples. So this one holds the sound down by what the volume will add (Main.qml, holdPeaks); at 100 % it does nothing.
+    static constexpr char Top[] = "@top:alimiter=limit=0.95:attack=5:release=100:level=0:latency=1";
 
     // mpv's track-list property; keeps the audio tracks. False when there are none yet: mpv can report
     // a track-list without the audio tracks for the first moment after file-loaded (seen live in v1).

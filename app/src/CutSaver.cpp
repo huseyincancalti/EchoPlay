@@ -471,7 +471,7 @@ void CutSaver::looked()
 
     // The recorder's names ("System sounds", "Microphone") do not go through mpv: without them only Track 1, Track 2.
     QStringList names;
-    if (m_mix.isEmpty()) {
+    if (m_mix.isEmpty() || m_tracks.size() == 1) {
         const QStringList all = Mp4TrackNames::read(m_file).audio;
         for (int id : std::as_const(m_tracks)) names.append(all.value(id - 1));
     }

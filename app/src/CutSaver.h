@@ -69,6 +69,8 @@ public:
     struct Picture { double width = 0, height = 0, rate = 0; bool hdr = false; };
     // mpv's options that write so many seconds into so many bytes. squeeze: under 1 after a try that came out too big.
     static Options shrinkOptions(const Picture &picture, double limit, double seconds, bool sound, double squeeze, bool hardware);
+    // The graphics card's encoder first. ECHOPLAY_NO_HARDWARE_ENCODER, for the tests: as on a computer without one.
+    static bool triesCard() { return !qEnvironmentVariableIsSet("ECHOPLAY_NO_HARDWARE_ENCODER"); }
     // The longest clip that still looks like something in so many bytes, in seconds.
     Q_INVOKABLE static double longest(double bytes) { return bytes * 8 * Filling / (LeastPicture + SoundRate); }
     Q_INVOKABLE static bool exactStart(const QString &file) { return typeFor(file) != ".mkv"; }

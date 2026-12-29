@@ -134,7 +134,7 @@ QPair<QImage, QImage> trial(const QString &file, double at, double length, doubl
     // As the save goes about it (CutSaver::stepDone): too big, and it is written smaller, then by the processor. A busy moment may
     // take more than its share, up to the encoder's own peak.
     const double share = limit * Length / std::max(length, Length) * 1.4;
-    bool written = false, hardware = true;
+    bool written = false, hardware = CutSaver::triesCard();
     double squeeze = 1;
     for (int tries = 0; tries < 5 && !*stopped; ++tries) {
         QFile::remove(small);

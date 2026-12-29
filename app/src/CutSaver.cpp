@@ -480,7 +480,7 @@ void CutSaver::looked()
         m_pieces = {piece};
         m_squeeze = 1;
         m_tries = 0;
-        m_hardware = true;
+        m_hardware = triesCard();
         return run(Step::Shrink, piece.path);
     }
     m_clips.append(piece);
@@ -504,6 +504,15 @@ bool CutSaver::canShrink()
     return can;
 }
 
+// A recorder's 59.96 is 60: encoders know the usual rates.
+static QByteArray rateName(double rate)
+{
+    if (rate <= 0) return "60";
+    for (const auto &[usual, name] : {std::pair{23.976, "24000/1001"}, {24.0, "24"}, {25.0, "25"}, {29.97, "30000/1001"}, {30.0, "30"}, {50.0, "50"}, {59.94, "60000/1001"}, {60.0, "60"}})
+        if (std::abs(rate - usual) < 0.012) return name;
+    return QByteArray::number(std::max(1, qRound(rate)));
+}
+
 // The bits are shared out over the length, and the picture is made as small as those bits can still fill, or it would fall apart
 // into blocks.
 CutSaver::Options CutSaver::shrinkOptions(const Picture &from, double limit, double seconds, bool withSound, double squeeze, bool hardware)
@@ -516,9 +525,13 @@ CutSaver::Options CutSaver::shrinkOptions(const Picture &from, double limit, dou
         {"ofopts", "movflags=+faststart"}, {"audio-channels", "stereo"}};
     if (from.width <= 0 || from.height <= 0) return options;
     const double side = std::min(from.width, from.height), wanted = picture >= 12e6 ? 2160 : picture >= 8e6 ? 1440 : picture >= 4e6 ? 1080 : picture >= 1.8e6 ? 720 : picture >= 800e3 ? 480 : 360;
-    const QByteArray small = QByteArray::number(int(std::min(side, wanted)) / 2 * 2);
+    // Asked for less twice and still too big: at its coarsest an encoder goes no lower at this size of picture. Then a smaller one.
+    const double less = squeeze > 0.65 ? 1 : squeeze > 0.4 ? 2.0 / 3 : squeeze > 0.2 ? 0.5 : 1.0 / 3;
+    const QByteArray small = QByteArray::number(int(std::max(std::min(side, 144.0), std::min(side, wanted) * less)) / 2 * 2);
     const QByteArray scale = from.width >= from.height ? "scale=w=-2:h=" + small : "scale=w=" + small + ":h=-2";
-    const QByteArray slower = (from.rate > 31 || from.rate <= 0) && picture < 3e6 ? "fps=30," : ""; // first: the frames left out need no work
+    // First: the frames left out need no work. Always said: a Matroska piece does not know its rate, and Windows' own encoder, all there is
+    // without a graphics card that has one, starts with none.
+    const QByteArray slower = "fps=" + (picture < 3e6 && (from.rate > 31 || from.rate <= 0) ? "30" : rateName(from.rate)) + ',';
     if (from.hdr) options.push_back({"vf", HdrTone::filter(slower + scale)});
     else options.push_back({"vf", "lavfi=[" + slower + scale + ",format=nv12]"});
     return options;

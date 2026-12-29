@@ -41,3 +41,15 @@ Read or seen: Steam, Medal, Outplayed, OBS, SteelSeries Moments, CleanShot X, II
   file stays where it was saved. The context menu copies the playing recording or a playlist row the same way.
 - Not done on purpose: automatic highlights, accounts, uploads, a gallery that scans folders.
 - **Mark, save, watch on, mark again:** the next save writes only what is new and says so; the saved ones come along with one click.
+
+## Saving (2026-12-29)
+Three working mock-ups were shown (goal first, big preview, one sentence); the maintainer took "goal first" and changed it.
+- **One question, three answers.** "Keep it raw" is big and chosen from the start; "Adjust the sound" and "Share" lie smaller beneath it.
+  Each brings its own controls and no others. What belongs together is set together: a size limit always means one sound.
+- **See and hear it first.** The preview is the player's own video drawn a second time, with the sound the file will have. It costs next to
+  nothing (4K60: 7 % of a core, plain playing 5 %).
+- **No promise about the picture, a trial.** With a size limit, two seconds of the clip are written for real and shown beside the recording.
+- **Raw means raw:** no level, no limiter, no noise removal; every sound kept unless switched off.
+- **Deleting does not erase.** The clip moves into a folder one can see and open, and the row says where. Limits are the user's to set.
+- No chips that repeat what the choices already say ("1 video, good picture, one sound"): taken out at the maintainer's word.
+- A first-time look by an AI model found "Clean" unclear (now "Remove noise") and "montage" unknown to a novice.

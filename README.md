@@ -101,6 +101,9 @@ EchoPlay your "Open with" player.
 
 - **Any mix, live:** switch tracks on and off while the clip plays; the video never reopens or stutters.
 - **Per track:** volume up to 400 %, mute, and mono for a one-ear microphone. **All on** and **Mute all** in one click.
+- **Remove noise:** one button takes hum, hiss, fans and clicks out of a microphone while the clip plays. It runs on your PC only
+  ([DeepFilterNet](https://github.com/Rikorose/DeepFilterNet)).
+- **No loud blasts:** sudden loud sounds are turned down; a switch in **Settings → Audio**.
 - **Tracks say what they are:** the names your recorder wrote ("System sounds", "Microphone", "Commentary") and their
   language ("English", "Türkçe", "日本語"), for audio and subtitles. A track without a name is "Track 1", "Track 2".
 
@@ -119,8 +122,10 @@ EchoPlay your "Open with" player.
 
 - **Fast:** starts in under a second and plays 4K60 recordings without dropped frames.
 - **Clips without quality loss (experimental):** `Ctrl`+`E` takes the good moments out of a long recording with one row of buttons (From the
-  beginning, Start here, End here, To the end), exact to the frame and in about a second: any of its audio tracks, separate or mixed into one, as videos of their own or joined into one. The recording is
+  beginning, Start here, End here, To the end), exact to the frame and in about a second: any of its audio tracks, as videos of their own or joined into one. The recording is
   never changed, and your marks are kept until you come back.
+- **Save them your way:** see and hear the clip first, then keep it raw, adjust its sounds into one, or share it: it fits into 10, 20, 50 or
+  100 MB (Windows), with the picture compared before you save. A clip you delete moves into a "Deleted clips" folder.
 - **Mark it while you watch:** `B` or the bookmark button keeps the last moments as a clip, and the video plays on. The clips wait on
   the clip screen; once saved, drag them into a chat or a folder, or copy and paste them.
 - **Everything a player should have:** seek-bar previews, chapters, A-B loop, frame step, press and hold for fast
@@ -166,7 +171,7 @@ Every shortcut can be changed in **Settings → Shortcuts**.
 | `,` / `.` | Previous / next frame |
 | `PgUp` / `PgDown` | Next / previous chapter |
 | `L` | A-B loop |
-| `Ctrl`+`E` | Take out clips; there: `I` / `O` start / end at the line, `N` a new clip, `Ctrl`+`Z` undo |
+| `Ctrl`+`E` | Take out clips; there: `I` / `O` start / end at the line, `N` a new clip, `Ctrl`+`Z` undo, `F1` all of its keys |
 | `<` / `>` | Previous / next file |
 | `0`–`9` | Jump to 0 %–90 % of the clip |
 | `F1` / `Shift`+`S` / `Ctrl`+`S` | Screenshot with subtitles / video only / the window |

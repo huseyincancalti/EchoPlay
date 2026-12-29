@@ -104,10 +104,10 @@ target_link_libraries(echoplay PRIVATE echoplay_lib echoplay_libplugin) # main.c
 if(WIN32)
     add_custom_command(TARGET echoplay POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MPV_DIR}/libmpv-2.dll" "$<TARGET_FILE_DIR:echoplay>")
-    if(EXISTS "$ENV{VOICE_DIR}/echoplay_voice.dll") # tools/voice: "Clean" without it falls back to plain filters
+    if(EXISTS "${MPV_DIR}/echoplay_voice.dll") # tools/voice, beside libmpv in its zip. Without it "Remove noise" falls back to plain filters
         add_custom_command(TARGET echoplay POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$ENV{VOICE_DIR}/echoplay_voice.dll" "$<TARGET_FILE_DIR:echoplay>")
-        install(FILES "$ENV{VOICE_DIR}/echoplay_voice.dll" DESTINATION .)
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MPV_DIR}/echoplay_voice.dll" "$<TARGET_FILE_DIR:echoplay>")
+        install(FILES "${MPV_DIR}/echoplay_voice.dll" DESTINATION .)
     endif()
     add_custom_command(TARGET echoplay POST_BUILD
         COMMAND Qt6::windeployqt --qmldir "${CMAKE_CURRENT_SOURCE_DIR}/qml" --no-translations --verbose 0

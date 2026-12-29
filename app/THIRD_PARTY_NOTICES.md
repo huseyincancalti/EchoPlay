@@ -15,8 +15,14 @@ MIT and may be reused under MIT on its own.
 dav1d, zimg, shaderc, SPIRV-Cross, FreeType, HarfBuzz, FriBidi and uchardet inside, all unmodified. EchoPlay builds it itself, without the
 parts it does not use: `tools/libmpv/build.sh` is the whole recipe, with the exact commits. It includes GPL components, so this `libmpv-2.dll`
 is licensed under the **GNU General Public License, version 3 or later** (`licenses/GPL-3.0.txt`). Source: mpv and FFmpeg as
-archives beside the binary at <https://github.com/huseyincancalti/EchoPlay/releases/tag/libmpv-0.42.0-echoplay1>; the
+archives beside the binary at <https://github.com/huseyincancalti/EchoPlay/releases/tag/libmpv-0.42.0-echoplay2>; the
 libraries' names and versions are in its `SOURCE.txt`.
+
+## DeepFilterNet 3
+
+<https://github.com/Rikorose/DeepFilterNet> by Hendrik Schröter - "Remove noise" (`echoplay_voice.dll`): version 0.5.6 with its trained
+model, unmodified, under the **MIT License or the Apache License 2.0**, with the Rust libraries it is built with. Their names, versions
+and licenses are in `licenses/voice-cleaner.txt`. EchoPlay's own part around it is `tools/voice` (MIT).
 
 ## Qt 6
 

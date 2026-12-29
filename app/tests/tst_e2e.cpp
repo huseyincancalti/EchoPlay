@@ -471,8 +471,8 @@ private slots:
             app.shot("mixer-clean");
             app.services.mixer.setClean(2, false);
             app.shot("mixer");
-            const QString beforeRows = app.prop("aid"); // 2: the mic alone, from the keys above
-            QCOMPARE(beforeRows, QString("2"));
+            QTRY_COMPARE(app.prop("aid"), QString("2")); // the mic alone, from the keys above
+            const QString beforeRows = app.prop("aid");
             QQuickItem *row1 = app.item("mixerRow-1");
             QVERIFY(row1);
             QQuickItem *switch1 = Launch::search(row1, "trackSwitch");
@@ -890,6 +890,43 @@ private slots:
         slow.shot("loading");
         QVERIFY(slow.click("closeButton"));
         QTRY_VERIFY(!slow.window->isVisible());
+    }
+
+    // Nothing moves on the start screen, so nothing is drawn: a program left open must not keep the computer busy.
+    void startScreenRests()
+    {
+        const QString state = QDir(m_path).filePath("rests");
+        QVERIFY(QDir().mkpath(state));
+        for (int i = 0; i < 4; ++i) {
+            Launch app(state, QString(), QDir(m_path).filePath("rests.log"));
+            QTRY_VERIFY(app.item("startScreen"));
+            QTest::qWait(3000);
+            QSignalSpy frames(app.window, &QQuickWindow::frameSwapped);
+            QTest::qWait(2000);
+            QStringList moving;
+            for (QObject *object : app.window->findChildren<QObject *>())
+                if (object->inherits("QQuickAbstractAnimation") && object->property("running").toBool())
+                    moving << QString("%1 in %2").arg(object->metaObject()->className(), object->parent() ? object->parent()->metaObject()->className() : "?");
+            qInfo("%lld frames in 2 s; %s", qint64(frames.size()), qPrintable(moving.join(", ")));
+            QVERIFY(frames.size() < 10);
+        }
+        // A paused video, and the clip screen with nothing moving, rest too.
+        Launch app(state, m_clip, QDir(m_path).filePath("rests.log"));
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        app.mpv->setProperty("pause", true);
+        const auto drawn = [&](const char *where) {
+            QTest::qWait(5000);
+            QSignalSpy frames(app.window, &QQuickWindow::frameSwapped);
+            QTest::qWait(2000);
+            qInfo("%s: %lld frames in 2 s", where, qint64(frames.size()));
+            return frames.size();
+        };
+        QVERIFY(drawn("paused") < 10);
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(app.item("cutScreen"));
+        QVERIFY(drawn("clip screen") < 10);
+        QVERIFY(app.click("cutRender"));
+        QVERIFY(drawn("save screen") < 10);
     }
 
     void startScreen()

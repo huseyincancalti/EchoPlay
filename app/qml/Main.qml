@@ -678,6 +678,7 @@ Window {
         anchors.margins: chrome.inset
         visible: !root.restarted && !root.fileError
         color: root.file ? "black" : Theme.colors.bg // under the start screen
+        covered: startScreen.status === Loader.Ready
         chrome: chrome
         window: root
     }

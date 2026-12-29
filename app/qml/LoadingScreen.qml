@@ -8,6 +8,7 @@ Rectangle {
 
     required property WindowChrome chrome
     required property var window
+    property bool covered: false // the start screen lies over it: turning unseen, the ring drew 144 pictures a second for nobody
     readonly property int ringWidth: 3
 
     objectName: "loadingScreen"
@@ -47,7 +48,7 @@ Rectangle {
             }
         }
         RotationAnimator on rotation { // on the render thread: it turns while the GUI thread is busy
-            running: loading.visible
+            running: loading.visible && !loading.covered
             from: 0
             to: 360
             duration: 900

@@ -25,6 +25,7 @@ Item {
     readonly property var kept: tracks.filter(t => !cut.trackOff.includes(t.id))
     readonly property bool join: choice.join && parts.length > 1
     readonly property int limit: CutSaver.canShrink && ui.hasVideo ? choice.limit : 0 // MB each video must fit in, 0: as recorded
+    readonly property real upright: limit > 0 && choice.upright && preview.wide ? cut.slice : -1 // CutSaver's
     // "raw": as recorded, the sounds apart. "sound": the picture as recorded, the sounds as one, worked on. "share": small enough
     // for a limit, one sound, as such places play only the first.
     readonly property string goal: limit > 0 ? "share" : choice.mixed ? "sound" : "raw"
@@ -73,7 +74,7 @@ Item {
         const ids = kept.map(t => t.id)
         cut.keep() // the names too
         gone = {}
-        CutSaver.save(ui.cutPath, parts, {folder: folder, tracks: ids, limit: limit * 1e6, join: join,
+        CutSaver.save(ui.cutPath, parts, {folder: folder, tracks: ids, limit: limit * 1e6, upright: upright, join: join,
                                           mix: treated ? MixerController.mixOf(ids, levels(), cleaned(), limited) : ""})
     }
     // A deleted clip is not there any more: the next save makes it again, with other choices perhaps.
@@ -212,8 +213,8 @@ Item {
                     style: "plain"
                     icon: "restart_alt"
                     text: render.strings.cut_defaults
-                    onClicked: { for (const [name, value] of [["join", false], ["mixed", false], ["limit", 0], ["folder", ""]]) PlayerSettings.setCut(name, value)
-                                 render.cut.levels = {}; render.cut.cleaned = {}; render.cut.limited = undefined }
+                    onClicked: { for (const [name, value] of [["join", false], ["mixed", false], ["limit", 0], ["upright", false], ["folder", ""]]) PlayerSettings.setCut(name, value)
+                                 render.cut.levels = {}; render.cut.cleaned = {}; render.cut.limited = undefined; render.cut.slice = 0.5 }
                 }
             }
         }
@@ -439,6 +440,15 @@ Item {
                             onChosen: value => PlayerSettings.setCut("limit", value)
                         }
                         Warning { objectName: "cutTooLong"; visible: render.tooLong; width: parent.width; text: render.strings.cut_too_long.arg(render.limit).arg(Format.length(CutSaver.longest(render.limit * 1e6), render.strings)) }
+                        Heading { visible: preview.wide; topPadding: 6; text: render.strings.cut_shape }
+                        Segmented {
+                            objectName: "cutShape"
+                            visible: preview.wide
+                            value: render.choice.upright
+                            options: [{value: false, label: render.strings.cut_shape_same}, {value: true, label: render.strings.cut_shape_upright + " (9:16)"}]
+                            onChosen: value => PlayerSettings.setCut("upright", value)
+                        }
+                        Muted { visible: render.upright >= 0; width: parent.width; textSize: Theme.tokens.type.small; text: render.strings.cut_shape_note }
                     }
                 }
 

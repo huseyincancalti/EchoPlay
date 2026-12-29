@@ -2357,6 +2357,34 @@ private slots:
         app.shot("size-4a-compare");
         QVERIFY(app.click("cutCompareButton"));
         QTRY_COMPARE(app.services.sizeTrial.state(), QString("idle"));
+        // Upright: the frame lies over the picture, a click beside it brings it there, and the trial and the clip take that slice.
+        QVERIFY(!app.item("cutSlice")->isVisible());
+        app.services.player.setCut("upright", true);
+        QTRY_VERIFY(app.item("cutSlice")->isVisible());
+        QTest::qWait(300);
+        app.shot("size-4b-upright");
+        QQuickItem *slice = app.item("cutSlice");
+        QTest::mouseClick(app.window, Qt::LeftButton, Qt::NoModifier, slice->mapToScene(QPointF(slice->width() - 4, slice->height() / 2)).toPoint());
+        QTRY_COMPARE(app.item("cutScreen")->property("slice").toDouble(), 1.0);
+        const QPoint held = slice->mapToScene(QPointF(slice->width() - 20, slice->height() / 2)).toPoint();
+        QTest::mousePress(app.window, Qt::LeftButton, Qt::NoModifier, held); // dragged to the left end and past it, then back
+        for (int step = 1; step <= 6; ++step) QTest::mouseMove(app.window, held - QPoint(step * 90, 0));
+        QTRY_COMPARE(app.item("cutScreen")->property("slice").toDouble(), 0.0);
+        QTest::mouseMove(app.window, held);
+        QTest::mouseRelease(app.window, Qt::LeftButton, Qt::NoModifier, held);
+        QTRY_COMPARE(app.item("cutScreen")->property("slice").toDouble(), 1.0);
+        QTRY_VERIFY(std::abs(app.item("cutSliceKept")->x() + app.item("cutSliceKept")->width() - slice->width()) < 1);
+        QVERIFY(app.click("cutCompareButton"));
+        QTRY_VERIFY_WITH_TIMEOUT(app.services.sizeTrial.state() == "done", 30000);
+        QCOMPARE(app.services.sizeTrial.image("before").size(), QSize(404 / 3, 720 / 3));
+        app.shot("size-4c-upright-compare");
+        QVERIFY(app.click("cutCompareButton"));
+        QTRY_COMPARE(app.services.sizeTrial.state(), QString("idle"));
+        QVERIFY(app.click("cutDefaults"));
+        QTRY_VERIFY(!app.services.player.cut().value("upright").toBool() && app.item("cutScreen")->property("slice").toDouble() == 0.5);
+        app.services.player.setCut("limit", 10);
+        app.services.player.setCut("upright", true);
+        QTRY_VERIFY(app.item("cutSlice")->isVisible());
         QTRY_VERIFY(app.item("cutGo")->opacity() > 0.9);
         QTest::qWait(300);
         app.shot("size-4-limit");
@@ -2367,6 +2395,10 @@ private slots:
         QVERIFY2(made.size() > 0 && made.size() <= 10e6, qPrintable(QString::number(made.size())));
         QTest::qWait(300);
         app.shot("size-5-done");
+        QMetaObject::invokeMethod(app.window, "openPath", Q_ARG(QVariant, made.filePath())); // it is the upright one
+        QTRY_COMPARE_WITH_TIMEOUT(app.mpv->getProperty("video-params/w").toInt(), 404, 10000);
+        QCOMPARE(app.mpv->getProperty("video-params/h").toInt(), 720);
+        QCOMPARE(app.services.player.cut().value("upright").toBool(), true);
 #endif
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join("\n")));
     }

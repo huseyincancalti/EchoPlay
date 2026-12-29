@@ -495,6 +495,39 @@ private slots:
         QVERIFY(CutSaver::longest(10e6) > 150 && CutSaver::longest(10e6) < 240);
     }
 
+    // An upright clip is that slice of the picture and nothing else: left third red, middle green, right blue.
+    void takesAnUprightSlice()
+    {
+        QCOMPARE(CutSaver::slice({1920, 1080, 60, false, -1}), QByteArray());
+        QCOMPARE(CutSaver::slice({1920, 1080, 60, false, 0}), QByteArray("crop=w=606:h=1080:x=0:y=0"));
+        QCOMPARE(CutSaver::slice({1920, 1080, 60, false, 1}), QByteArray("crop=w=606:h=1080:x=1314:y=0"));
+        QCOMPARE(CutSaver::slice({606, 1080, 60, false, 0.5}), QByteArray()); // it is one already
+        if (!CutSaver::canShrink()) QSKIP("no encoder here");
+        const QString source = m_dir.filePath("three.mp4");
+        run(ECHOPLAY_FFMPEG, {"-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=428x720:r=30:d=4", "-f", "lavfi", "-i", "color=lime:s=424x720:r=30:d=4",
+                              "-f", "lavfi", "-i", "color=blue:s=428x720:r=30:d=4", "-f", "lavfi", "-i", "sine=d=4", "-filter_complex", "[0][1][2]hstack=3[v]",
+                              "-map", "[v]", "-map", "3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", source});
+        CutSaver saver(nullptr);
+        const QList<QPair<double, int>> places = {{0, 0}, {0.5, 1}, {1, 2}}; // and which color is there
+        for (const auto &[place, color] : places) {
+            const QString output = saved(saver, source, part(1, 3, "upright"), with(with(keep(1), "limit", 10e6), "upright", place)).value(0);
+            QVERIFY2(!output.isEmpty(), qPrintable(saver.error()));
+            const QByteArray size = run(ECHOPLAY_FFPROBE, {"-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", output}).trimmed();
+            QCOMPARE(size, QByteArray("404,720"));
+            const QByteArray pixel = run(ECHOPLAY_FFMPEG, {"-v", "error", "-ss", "1", "-i", output, "-frames:v", "1", "-vf", "scale=1:1:flags=area", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"});
+            QCOMPARE(pixel.size(), 3);
+            for (int i = 0; i < 3; ++i) QVERIFY2((uchar(pixel[i]) > 200) == (i == color) && (i == color || uchar(pixel[i]) < 60), pixel.toHex().constData());
+        }
+        // HDR goes through other filters: the same slice, an even size from an odd one.
+        const QString hdr = m_dir.filePath("hdr-wide.mkv");
+        run(ECHOPLAY_FFMPEG, {"-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1284x722:r=30:d=3", "-f", "lavfi", "-i", "sine=d=3", "-c:v", "libx264", "-preset", "ultrafast",
+                              "-pix_fmt", "yuv420p10le", "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-c:a", "aac", hdr});
+        const QString output = saved(saver, hdr, part(0.5, 2.5, "hdr"), with(with(keep(1), "limit", 10e6), "upright", 0.3)).value(0);
+        QVERIFY2(!output.isEmpty(), qPrintable(saver.error()));
+        QCOMPARE(run(ECHOPLAY_FFPROBE, {"-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height", "-of", "csv=p=0", output}).trimmed(),
+                 QByteArray("406,722"));
+    }
+
     // Odd sizes, upright, HDR, wide sound, very short, picture that never compresses, and a limit far too small.
     void unusualIntoASize()
     {

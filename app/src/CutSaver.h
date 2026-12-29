@@ -55,7 +55,7 @@ public:
     // parts: [{start, end, name}], seconds and a file name without its type. options: folder; tracks, the audio tracks to keep
     // (mpv's ids, any number of them); mix, empty or the graph that makes one track of those, counted from 1
     // (MixerController::mixOf); join, all parts in one clip under the first name; limit, the bytes a clip may have at most, 0 = as
-    // recorded (then it is always an MP4, and several tracks need mix). False when a save already runs or there is
+    // recorded (then it is always an MP4, and several tracks need mix); upright, with a limit: Picture::upright. False when a save already runs or there is
     // nothing to save.
     Q_INVOKABLE bool save(const QString &file, const QVariantList &parts, const QVariantMap &options);
     Q_INVOKABLE void cancel();
@@ -66,7 +66,9 @@ public:
     Q_PROPERTY(bool canShrink READ canShrink CONSTANT) // Windows' own encoder does it
     static bool canShrink();
     using Options = std::vector<std::pair<const char *, QByteArray>>;
-    struct Picture { double width = 0, height = 0, rate = 0; bool hdr = false; };
+    // upright: which 9:16 slice of a wide picture is kept, 0 the left one to 1 the right one. Below 0: all of the picture.
+    struct Picture { double width = 0, height = 0, rate = 0; bool hdr = false; double upright = -1; };
+    static QByteArray slice(const Picture &picture); // that slice as a crop filter, empty: all of it
     // mpv's options that write so many seconds into so many bytes. squeeze: under 1 after a try that came out too big.
     static Options shrinkOptions(const Picture &picture, double limit, double seconds, bool sound, double squeeze, bool hardware);
     // The graphics card's encoder first. ECHOPLAY_NO_HARDWARE_ENCODER, for the tests: as on a computer without one.
@@ -161,6 +163,7 @@ private:
     QList<int> m_tracks;
     bool m_join = false;
     double m_limit = 0;       // bytes, 0: none
+    double m_upright = -1;    // Picture::upright
     double m_squeeze = 1;     // it came out too big: this much of the rate
     int m_tries = 0;
     bool m_hardware = true;   // the graphics card's encoder; without one Windows' own

@@ -106,7 +106,7 @@ private:
 
 QByteArray seconds(double value) { return QByteArray::number(value, 'f', 3); }
 
-QPair<QImage, QImage> trial(const QString &file, double at, double length, double limit, bool sound, const Stopped &stopped)
+QPair<QImage, QImage> trial(const QString &file, double at, double length, double limit, bool sound, double upright, const Stopped &stopped)
 {
     const QTemporaryDir dir;
     const Options still = {{"vo", "null"}, {"ao", "null"}, {"aid", "no"}, {"pause", "yes"}, {"hr-seek", "yes"}};
@@ -119,10 +119,12 @@ QPair<QImage, QImage> trial(const QString &file, double at, double length, doubl
     {
         Player player(file, with(still, {{"start", seconds(at)}}), stopped);
         if (!dir.isValid() || !player.wait(MPV_EVENT_PLAYBACK_RESTART)) return {};
-        picture = {player.number("video-params/w"), player.number("video-params/h"), player.number("container-fps"), HdrTone::isHdr(player.handle())};
-        if (picture.hdr) { // as CutSaver writes it, or the two would differ in color
+        picture = {player.number("video-params/w"), player.number("video-params/h"), player.number("container-fps"), HdrTone::isHdr(player.handle()), upright};
+        const QByteArray slice = CutSaver::slice(picture);
+        if (picture.hdr || !slice.isEmpty()) { // as CutSaver writes it, or the two would differ in color or show different parts
             const QByteArray side = QByteArray::number(int(std::min(picture.width, picture.height)) / 2 * 2);
-            player.set("vf", HdrTone::filter(picture.width >= picture.height ? "scale=w=-2:h=" + side : "scale=w=" + side + ":h=-2"));
+            player.set("vf", !picture.hdr ? "lavfi=[" + slice + ']'
+                             : HdrTone::filter(!slice.isEmpty() ? slice + ",scale=w=iw:h=ih" : picture.width >= picture.height ? "scale=w=-2:h=" + side : "scale=w=" + side + ":h=-2"));
             const char *again[] = {"seek", "0", "relative+exact", nullptr}; // the picture is there, without the filter
             mpv_command_async(player.handle(), 0, again);
             if (!player.wait(MPV_EVENT_PLAYBACK_RESTART)) return {};
@@ -191,12 +193,12 @@ void SizeTrial::setState(const QString &state)
     emit changed();
 }
 
-void SizeTrial::look(const QString &file, double at, double seconds, double limit, bool sound)
+void SizeTrial::look(const QString &file, double at, double seconds, double limit, bool sound, double upright)
 {
     stop();
     const Stopped stopped = m_stopped = std::make_shared<std::atomic_bool>(false);
-    auto *thread = QThread::create([this, file, at, seconds, limit, sound, stopped] {
-        const auto [before, after] = trial(file, at, seconds, limit, sound, stopped);
+    auto *thread = QThread::create([this, file, at, seconds, limit, sound, upright, stopped] {
+        const auto [before, after] = trial(file, at, seconds, limit, sound, upright, stopped);
         QMetaObject::invokeMethod(this, [this, before, after, stopped] {
             if (*stopped) return;
             {

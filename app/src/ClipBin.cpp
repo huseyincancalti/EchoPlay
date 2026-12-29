@@ -26,6 +26,18 @@ QDateTime since(const QFileInfo &home)
 
 QFileInfo clipIn(const QString &home) { return QDir(home).entryInfoList(QDir::Files | QDir::Hidden).value(0); }
 
+// A folder on another computer: when that is off, only looking takes many seconds.
+bool isFar(const QString &folder)
+{
+#ifdef Q_OS_WIN
+    const QString root = QDir::toNativeSeparators(folder.left(3));
+    return folder.startsWith("//") || GetDriveTypeW(LPCWSTR(root.utf16())) == DRIVE_REMOTE;
+#else
+    Q_UNUSED(folder)
+    return false;
+#endif
+}
+
 // A new name on the same disk: at once whatever the size, all or nothing. Not QFile::rename: that copies when Windows refuses.
 bool rename(const QString &from, const QString &to)
 {
@@ -45,11 +57,20 @@ ClipBin::ClipBin(const QString &list, QObject *parent) : QObject(parent), m_list
 QStringList ClipBin::homes() const
 {
     QFileInfoList all;
-    for (const QString &folder : m_folders) all += QDir(folder + '/' + Place).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden);
+    for (const QString &folder : m_folders)
+        if (!isFar(folder) || m_near.contains(folder)) all += QDir(folder + '/' + Place).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden);
     std::sort(all.begin(), all.end(), [](const QFileInfo &a, const QFileInfo &b) { return a.fileName() < b.fileName(); });
     QStringList homes;
+    // One folder can be on the list by two names: another case, a mapped drive, a junction.
+    const auto known = [&homes](const QFileInfo &home) {
+        return std::any_of(homes.cbegin(), homes.cend(), [&home](const QString &other) {
+            std::error_code error;
+            return QFileInfo(other).fileName() == home.fileName()
+                   && std::filesystem::equivalent(QFileInfo(other).filesystemFilePath(), home.filesystemFilePath(), error);
+        });
+    };
     for (const QFileInfo &home : std::as_const(all))
-        if (since(home).isValid() && clipIn(home.absoluteFilePath()).exists()) homes.append(home.absoluteFilePath());
+        if (since(home).isValid() && clipIn(home.absoluteFilePath()).exists() && !known(home)) homes.append(home.absoluteFilePath());
     return homes;
 }
 
@@ -91,7 +112,7 @@ void ClipBin::put(const QString &path)
 void ClipBin::restore(const QString &home)
 {
     const QFileInfo clip = clipIn(home);
-    if (!homes().contains(home)) {
+    if (!clip.exists() || !since(QFileInfo(home)).isValid() || QFileInfo(QFileInfo(home).absolutePath()).fileName() != Place) {
         emit failed(QString());
         return;
     }
@@ -144,6 +165,7 @@ void ClipBin::leave(const QString &home)
 // its disk may come back.
 bool ClipBin::remember(const QString &folder)
 {
+    if (!m_near.contains(folder)) m_near.append(folder);
     if (m_folders.contains(folder)) return true;
     QStringList all = m_folders;
     all.append(folder);

@@ -297,6 +297,7 @@ Window {
             }
         }
         onPlaybackRestarted: {
+            root.holdPeaks() // a new file: a new limiter
             if (root.handOverSentMs) {
                 command(["print-text", "SECOND_OPEN " + JSON.stringify({ms: Date.now() - root.handOverSentMs})])
                 root.handOverSentMs = 0
@@ -353,7 +354,10 @@ Window {
                 MixerController.setTrackList(value || [])
                 Thumbnailer.large = (value || []).some(t => t.type === "video" && t["demux-h"] > 1440)
             }
-            else if (name === "volume" && typeof value === "number") AppState.volume = value
+            else if (name === "volume" && typeof value === "number") {
+                AppState.volume = value
+                root.holdPeaks()
+            }
             else if (name === "speed" && root.speedKeyUsed) {
                 root.speedKeyUsed = false
                 toast.show(I18n.strings.speed_now.arg(Number((value || 1).toFixed(2))), 1500)
@@ -375,6 +379,14 @@ Window {
     }
     // Only what changed: writing af or audio-device again rebuilds mpv's audio chain, a short gap in the sound.
     property var appliedOptions: ({})
+    // Tells the last limiter (Mixer::Top) how much the volume adds after it. mpv's volume is cubic; 0.0625 is the limiter's lowest.
+    function holdPeaks() {
+        if (root.measuring || !PlayerSettings.limitPeaks) return
+        const top = 0.95 / Math.max(1, Math.pow((mpv.observed("volume") || 0) / 100, 3)), limit = Math.max(0.0625, top)
+        mpv.command(["af-command", "top", "limit", limit.toFixed(5)])
+        mpv.command(["af-command", "top", "level_out", (top / limit).toFixed(5)])
+    }
+    Timer { id: soundRebuilt; interval: 200; onTriggered: root.holdPeaks() } // another mix: the filters start anew
     function applyPlayerSettings() {
         const options = PlayerSettings.mpvOptions(mpv.observed("path") || root.file)
         for (const name in options) {
@@ -382,6 +394,7 @@ Window {
             root.appliedOptions[name] = options[name]
             mpv.setProperty(name, options[name])
         }
+        holdPeaks()
         // A lower maximum also pulls the volume down: mpv's volume-max only limits later changes.
         if ((mpv.observed("volume") || 0) > PlayerSettings.volumeMax) mpv.setProperty("volume", PlayerSettings.volumeMax)
         chrome.setAlwaysOnTop(PlayerSettings.alwaysOnTop)
@@ -395,6 +408,7 @@ Window {
         target: MixerController
         enabled: !root.measuring
         function onOutputChanged(lavfi, aid) {
+            soundRebuilt.restart()
             mpv.setProperty("lavfi-complex", lavfi)
             if (aid) mpv.setProperty("aid", aid)
         }

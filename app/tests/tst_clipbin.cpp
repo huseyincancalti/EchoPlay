@@ -87,6 +87,30 @@ private slots:
         QCOMPARE(bin.count(), 0);
     }
 
+    // The same folder on the list by two names: still one clip, and it is not thrown away for being too much.
+    void oneFolderTwoNames()
+    {
+#ifndef Q_OS_WIN
+        QSKIP("names differ in case there");
+#endif
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkdir("Clips"));
+        ClipBin bin(dir.filePath("list.txt"), nullptr);
+        QSignalSpy deleted(&bin, &ClipBin::deleted);
+        make(dir.filePath("Clips/one.mp4"), 600);
+        make(dir.filePath("Clips/two.mp4"), 600);
+        bin.put(dir.filePath("Clips/one.mp4"));
+        bin.put(dir.filePath("clips/two.mp4"));
+        QCOMPARE(bin.count(), 2);
+        QCOMPARE(bin.bytes(), 1200.0);
+        bin.tidy(0, 700);
+        QCOMPARE(bin.count(), 1);
+        bin.tidy(0, 100);
+        QCOMPARE(bin.count(), 1);
+        bin.restore(deleted[1][1].toString()); // Undo, by the name it was deleted with
+        QVERIFY(QFileInfo::exists(dir.filePath("Clips/two.mp4")));
+    }
+
     // Many at once, one held open by another program (Windows does not let it go), one read-only: nothing is lost.
     void manyAndHeld()
     {

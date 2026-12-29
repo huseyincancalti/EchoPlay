@@ -19,18 +19,32 @@ struct Channel {
     model: Option<DfTract>, // None: it could not be made, and the sound passes as it is
     noisy: Array2<f32>,
     clean: Array2<f32>,
+    noise: u32,
+}
+
+// Not the crate's own defaults: with those a loud, clear word skips a stage and comes out 6 dB too quiet (measured).
+fn params() -> RuntimeParams {
+    RuntimeParams::default_with_ch(1).with_thresholds(-15.0, 35.0, 35.0)
 }
 
 impl Channel {
     fn new() -> Self {
-        let model = catch_unwind(|| DfTract::new(DfParams::default(), &RuntimeParams::default_with_ch(1)).ok())
+        let model = catch_unwind(|| DfTract::new(DfParams::default(), &params()).ok())
             .ok()
             .flatten()
             .filter(|m| m.hop_size == HOP);
-        Channel { model, noisy: Array2::zeros((1, HOP)), clean: Array2::zeros((1, HOP)) }
+        Channel { model, noisy: Array2::zeros((1, HOP)), clean: Array2::zeros((1, HOP)), noise: 1 }
     }
     fn work(&mut self) {
-        let Channel { model, noisy, clean } = self;
+        let Channel { model, noisy, clean, noise } = self;
+        // The model leaves out a block of near silence, and its inner delay with it: a rest of the last word would come after the
+        // pause. So there is never none: a noise at -66 dB, which it takes away itself.
+        if noisy.iter().map(|x| x * x).sum::<f32>() < 2e-7 * HOP as f32 {
+            for x in noisy.iter_mut() {
+                *noise = noise.wrapping_mul(1664525).wrapping_add(1013904223);
+                *x += (*noise as f32 / u32::MAX as f32 - 0.5) * 1.7e-3;
+            }
+        }
         let done = match model {
             Some(m) => catch_unwind(AssertUnwindSafe(|| m.process(noisy.view(), clean.view_mut()).is_ok())).unwrap_or(false),
             None => false,

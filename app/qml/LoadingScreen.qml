@@ -10,6 +10,7 @@ Rectangle {
     required property var window
     property bool covered: false // the start screen lies over it: turning unseen, the ring drew 144 pictures a second for nobody
     readonly property int ringWidth: 3
+    readonly property bool titled: !!titleBar.item
 
     objectName: "loadingScreen"
 
@@ -65,6 +66,7 @@ Rectangle {
         onRunningChanged: if (running) passed = false
     }
     Loader {
+        id: titleBar
         width: parent.width
         active: slow.passed && loading.visible && Theme.fontsReady
         onActiveChanged: if (active) setSource("TitleBar.qml", {

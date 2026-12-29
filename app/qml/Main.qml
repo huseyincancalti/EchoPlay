@@ -674,6 +674,7 @@ Window {
     }
 
     LoadingScreen {
+        id: loadingScreen
         anchors.fill: parent
         anchors.margins: chrome.inset
         visible: !root.restarted && !root.fileError
@@ -725,6 +726,18 @@ Window {
             path: Qt.binding(() => root.fileError ? root.fileError.path : ""),
             why: Qt.binding(() => root.fileError ? root.fileError.why : "")
         })
+    }
+    EarlyTitleBar {
+        objectName: "earlyTitleBar"
+        x: chrome.inset
+        y: chrome.inset
+        width: parent.width - 2 * chrome.inset
+        visible: !root.measuring && !ui.item && !errorScreen.item && !loadingScreen.titled
+                 && !(startScreen.item && startScreen.visible) && root.visibility !== Window.FullScreen
+        color: root.file ? Qt.alpha(Theme.tokens.glass.fill, 0.72) : "transparent"
+        foreground: root.file ? Theme.tokens.glass.text : Theme.colors.text
+        chrome: chrome
+        window: root
     }
     Connections {
         target: Theme

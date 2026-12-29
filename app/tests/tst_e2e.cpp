@@ -892,6 +892,42 @@ private slots:
         QTRY_VERIFY(!slow.window->isVisible());
     }
 
+    // The clip plays before the fonts are read, and with them the player's UI: the window's buttons must not wait for that.
+    void buttonsBeforeTheFonts()
+    {
+        const QString state = QDir(m_path).filePath("early");
+        QVERIFY(QDir().mkpath(state));
+        qputenv("ECHOPLAY_SLOW_FONTS", "4000");
+        const auto unset = qScopeGuard([] { qunsetenv("ECHOPLAY_SLOW_FONTS"); });
+        const auto shown = [](const Launch &app, const char *name) { return Launch::searchVisible(app.window->contentItem(), name) != nullptr; };
+        {
+            Launch app(state, m_clip, QDir(m_path).filePath("early.log"));
+            QVERIFY(app.mpv);
+            QVERIFY(shown(app, "earlyClose")); // with the window, not later
+            QTRY_VERIFY(app.prop("pause") == "no" && app.number("time-pos") > 0.3);
+            QVERIFY(!app.uiLoaded());
+            QVERIFY(shown(app, "earlyClose"));
+            app.shot("early-title-bar");
+            QTRY_VERIFY_WITH_TIMEOUT(app.uiLoaded(), 30000); // then the real one takes over, never both
+            QVERIFY(!shown(app, "earlyClose"));
+            app.wake();
+            QTRY_VERIFY(shown(app, "closeButton"));
+        }
+        {
+            Launch app(state, m_clip, QDir(m_path).filePath("early-close.log"));
+            QVERIFY(app.mpv);
+            QTRY_VERIFY(app.prop("pause") == "no" && app.number("time-pos") > 0.3);
+            QVERIFY(app.click("earlyClose"));
+            QTRY_VERIFY(!app.window->isVisible());
+            QVERIFY(!app.uiLoaded());
+        }
+        Launch empty(state, QString(), QDir(m_path).filePath("early-start.log"));
+        QVERIFY(shown(empty, "earlyClose"));
+        empty.shot("early-title-bar-start");
+        QTRY_VERIFY_WITH_TIMEOUT(empty.item("startScreen"), 30000);
+        QTRY_VERIFY(!shown(empty, "earlyClose"));
+    }
+
     // Nothing moves on the start screen, so nothing is drawn: a program left open must not keep the computer busy.
     void startScreenRests()
     {

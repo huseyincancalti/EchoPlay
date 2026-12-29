@@ -49,6 +49,7 @@
   "higher": "Más arriba",
   "audio_delay": "Retraso de audio",
   "audio_delay_tip": "Reproduce el sonido antes o después que la imagen, por si las voces y los labios no están sincronizados. Solo para este clip.",
+  "track_delay_tip": "Reproduce solo este sonido antes o después, por si el micrófono no va sincronizado con el juego. Se mantiene en los próximos clips.",
   "drop_subtitle_title": "Suelta para agregar estos subtítulos",
   "speed": "Velocidad",
   "slower": "Más lento",

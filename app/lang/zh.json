@@ -49,6 +49,7 @@
   "higher": "上移",
   "audio_delay": "音频延迟",
   "audio_delay_tip": "调整声音相对于画面的提前或延后播放，用于音画不同步时。仅对当前片段生效。",
+  "track_delay_tip": "仅让此声音提前或延后播放，用于麦克风与游戏声音不同步时。对后续片段继续生效。",
   "drop_subtitle_title": "松开以添加此字幕",
   "speed": "倍速",
   "slower": "减速",

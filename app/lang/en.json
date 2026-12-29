@@ -51,6 +51,7 @@
   "higher": "Higher",
   "audio_delay": "Audio delay",
   "audio_delay_tip": "Plays the sound earlier or later than the picture, for when voices and lips are out of step. For this clip only.",
+  "track_delay_tip": "Plays only this sound earlier or later, for a microphone that is out of step with the game. Kept for the next clips.",
   "drop_subtitle_title": "Drop to add these subtitles",
 
   "speed": "Speed",

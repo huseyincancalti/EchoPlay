@@ -23,6 +23,7 @@ MixerPrefs somePrefs()
     p.defaultOn = "1,2";
     p.gains = {{2, 1.5}, {3, 0.25}};
     p.mono = {2, 1};
+    p.delays = {{2, -300}};
     return p;
 }
 
@@ -118,12 +119,14 @@ private slots:
     void badFieldsAreSkippedOneByOne()
     {
         write(m_path, R"({"schema": 1, "language": 5, "volume": 900, "quality": "max", "update": {"last_checked": "yesterday"},
-            "mixer": {"default_on": "1,x", "gains": {"x": 2, "2": "loud", "3": 9, "4": 0.5}, "mono": ["a", 2]}})");
+            "mixer": {"default_on": "1,x", "gains": {"x": 2, "2": "loud", "3": 9, "4": 0.5}, "mono": ["a", 2],
+                      "delays": {"x": 50, "1": "late", "2": 99999, "3": -50}}})");
         AppState s(m_path);
         QCOMPARE(s.language(), QString());
         QCOMPARE(s.mixer().defaultOn, QString("1"));
         QCOMPARE(s.mixer().gains, (QMap<int, double>{{4, 0.5}}));
         QCOMPARE(s.mixer().mono, QSet<int>{2});
+        QCOMPARE(s.mixer().delays, (QMap<int, int>{{3, -50}}));
         QCOMPARE(s.volume(), 100.0);
         QCOMPARE(s.quality(), QString("auto"));
         QCOMPARE(s.updateLastChecked(), 0);

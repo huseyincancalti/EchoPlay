@@ -49,6 +49,7 @@
   "higher": "Daha yuxarı",
   "audio_delay": "Səs gecikməsi",
   "audio_delay_tip": "Səslər və dodaq hərəkəti üst-üstə düşmədikdə səsi təsvirdən daha tez və ya gec oxudur. Yalnız bu klip üçün.",
+  "track_delay_tip": "Yalnız bu səsi daha tez və ya gec oxudur, mikrofon oyunla üst-üstə düşmədikdə. Növbəti kliplərdə də qalır.",
   "drop_subtitle_title": "Bu altyazıları əlavə etmək üçün buraxın",
   "speed": "Sürət",
   "slower": "Daha yavaş",

@@ -230,6 +230,37 @@ Popover {
                     onClicked: MixerController.setClean(row.track.id, !on)
                 }
             }
+            Item { width: 1; height: delay.visible ? 8 : 0 }
+            Item { // a sound alone has the clip's own audio delay in the quick settings; one kept from another clip still shows
+                id: delay
+                visible: mixer.ui.tracks.length > 1 || row.track.delay !== 0
+                x: 50
+                width: parent.width - 50
+                height: delaySteps.height
+                opacity: row.track.enabled && !row.silent ? 1 : 0.45
+                Label {
+                    anchors.left: parent.left
+                    anchors.right: delaySteps.left
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: mixer.strings.audio_delay
+                    color: mixer.glass.textMuted
+                    textSize: Theme.tokens.type.small
+                    HoverTip { anchors.fill: parent; text: mixer.strings.track_delay_tip }
+                }
+                Stepper {
+                    id: delaySteps
+                    objectName: "trackDelay"
+                    anchors.right: parent.right
+                    valueWidth: 72
+                    fontSize: Theme.tokens.type.small
+                    text: (row.track.delay > 0 ? "+" : "") + row.track.delay + " ms"
+                    lessName: mixer.strings.earlier
+                    moreName: mixer.strings.sync_later
+                    onLess: MixerController.setDelay(row.track.id, row.track.delay - 50)
+                    onMore: MixerController.setDelay(row.track.id, row.track.delay + 50)
+                }
+            }
         }
     }
 }

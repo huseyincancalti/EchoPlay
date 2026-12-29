@@ -16,7 +16,7 @@ class MixerController : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged) // [{id, name, codec, enabled, gain, mono, clean}]
+    Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged) // [{id, name, codec, enabled, gain, mono, clean, delay}]
     Q_PROPERTY(double gainMax READ gainMax CONSTANT)
 
 public:
@@ -39,7 +39,7 @@ public:
     Q_INVOKABLE QString mixOf(const QVariantList &ids, const QVariantMap &levels = {}, const QVariantList &clean = {}, bool limited = false) const;
 
     // The player itself sounds like that clip, until hearOwn(): the save screen's preview. The mixer's own choices stay.
-    // raw: not even its mono.
+    // raw: not even its mono and delay.
     Q_INVOKABLE void hear(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited, bool raw);
     Q_INVOKABLE void hearOwn();
 
@@ -48,6 +48,7 @@ public:
     Q_INVOKABLE void setGain(int id, double gain);
     Q_INVOKABLE void setMono(int id, bool mono);
     Q_INVOKABLE void setClean(int id, bool clean);
+    Q_INVOKABLE void setDelay(int id, int ms);
 
     static MixerController *create(QQmlEngine *, QJSEngine *)
     {

@@ -405,6 +405,29 @@ private slots:
         checkAlike(samples(odd, same), 6.8, samples(both, "0:a:0"), 2.5);
     }
 
+    // A track moved in the mixer is moved as much in the clip, and the other one stays with the picture.
+    void movesOneTrack()
+    {
+        CutSaver saver(nullptr);
+        for (const int tracks : {2, 1}) {
+            for (const int delay : {-300, 250}) {
+                for (int heard = 1; heard <= tracks; ++heard) {
+                    Mixer mixer;
+                    QVariantList list;
+                    for (int id = 1; id <= tracks; ++id) list.append(QVariantMap{{"type", "audio"}, {"id", id}});
+                    mixer.setTracks(list);
+                    for (int id = 1; id <= tracks; ++id) mixer.setGain(id, id == heard ? 1 : 0);
+                    mixer.setDelay(tracks, delay);
+                    const QString output = saved(saver, m_moving, part(2.3, 6.3, "moved"), with(keep(tracks), "mix", mixer.output().lavfiComplex)).value(0);
+                    QVERIFY2(!output.isEmpty(), qPrintable(saver.error()));
+                    checkExact(m_moving, output, {{2.3, 6.3}});
+                    const QString track = QString("0:a:%1").arg(heard - 1);
+                    checkAlike(samples(m_moving, track), 3.3 - (heard == tracks ? delay / 1000.0 : 0), samples(output, "0:a:0"), 1);
+                }
+            }
+        }
+    }
+
     // One sound cleaned and limited: the pauses go quiet, the words stay as loud and where they were, a blast is pressed down.
     void cleansAndLimits()
     {

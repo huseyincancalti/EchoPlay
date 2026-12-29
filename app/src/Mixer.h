@@ -14,10 +14,11 @@ struct MixerPrefs
     QMap<int, double> gains;                 // only gains other than 1.0
     QSet<int> mono;
     QSet<int> clean;
+    QMap<int, int> delays; // ms, only the ones other than 0
 
     bool operator==(const MixerPrefs &o) const
     {
-        return defaultOn == o.defaultOn && gains == o.gains && mono == o.mono && clean == o.clean;
+        return defaultOn == o.defaultOn && gains == o.gains && mono == o.mono && clean == o.clean && delays == o.delays;
     }
 };
 
@@ -41,6 +42,7 @@ public:
     };
 
     static constexpr double GainMax = 4.0;
+    static constexpr int DelayMax = 5000; // ms, either way
     // What "Clean" does to a sound: DeepFilterNet 3 (tools/voice) where it stands beside the program, else Cleaning.
     static QString cleaning();
     // A voice without what is around it: rumble and hum, clicks, steady noise, and what is left of it between the words. Measured on
@@ -77,6 +79,8 @@ public:
     void setMono(int id, bool mono);   // enables the track
     bool isClean(int id) const { return m_clean.contains(id); }
     void setClean(int id, bool clean); // enables the track
+    int delay(int id) const { return m_delays.value(id, 0); } // ms later than recorded; below 0: earlier
+    void setDelay(int id, int ms); // clamped to -DelayMax..DelayMax; enables the track
 
     Output output() const;
 
@@ -88,4 +92,5 @@ private:
     QMap<int, double> m_gains;
     QSet<int> m_mono;
     QSet<int> m_clean;
+    QMap<int, int> m_delays;
 };

@@ -162,6 +162,28 @@ private slots:
         QVERIFY(!m.isMono(2));
     }
 
+    // The earliest sound stays, the others wait for it, and the whole mix moves back: a filter cannot play a sound early.
+    void delay()
+    {
+        Mixer m = loaded(2);
+        m.setAllEnabled(true);
+        m.setDelay(2, -300);
+        QCOMPARE(m.output().lavfiComplex, QString("[aid1]volume=1.00,asplit[ev1a][ev1b];[ev1a]volume=0,atrim=duration=0.3[ev1c];[ev1c][ev1b]concat=n=2:v=0:a=1[ev1];[aid2]volume=1.00[ev2];"
+                                                  "[ev2][ev1]amix=inputs=2:normalize=0,asetpts=PTS-0.3/TB,atrim=start=0[ao]"));
+        m.setDelay(2, 50);
+        QCOMPARE(m.output().lavfiComplex, QString("[aid1]volume=1.00[ev1];[aid2]volume=1.00,asplit[ev2a][ev2b];[ev2a]volume=0,atrim=duration=0.05[ev2c];[ev2c][ev2b]concat=n=2:v=0:a=1[ev2];"
+                                                  "[ev1][ev2]amix=inputs=2:normalize=0[ao]"));
+        m.setEnabled(1, false); // alone: still later than the picture
+        QCOMPARE(m.output().lavfiComplex, QString("[aid2]volume=1.00,asplit[now][then];[now]volume=0[clock];[then]asplit[alla][allb];[alla]volume=0,atrim=duration=0.05[allc];[allc][allb]concat=n=2:v=0:a=1[held];"
+                                                  "[clock][held]amix=inputs=2:normalize=0[ao]"));
+        m.setDelay(2, 0);
+        QCOMPARE(m.output().lavfiComplex, QString());
+        QCOMPARE(m.output().aid, QString("2"));
+        m.setDelay(1, 9000);
+        QCOMPARE(m.delay(1), Mixer::DelayMax);
+        QVERIFY(m.isEnabled(1));
+    }
+
     void prefsRoundTrip()
     {
         Mixer m = loaded(3);
@@ -173,10 +195,13 @@ private slots:
         m.setGain(2, 1.0); // back at 100 %: not saved
         m.setEnabled(2, false);
         m.setMono(3, true);
+        m.setDelay(3, -150);
+        m.setDelay(1, 0); // nothing to save
         const MixerPrefs p = m.prefs();
         QCOMPARE(p.defaultOn, QString("1,3"));
         QCOMPARE(p.gains, (QMap<int, double>{{1, 1.5}}));
         QCOMPARE(p.mono, QSet<int>{3});
+        QCOMPARE(p.delays, (QMap<int, int>{{3, -150}}));
         Mixer again = loaded(3, p);
         QCOMPARE(again.prefs(), p);
         QCOMPARE(again.output().lavfiComplex, m.output().lavfiComplex);

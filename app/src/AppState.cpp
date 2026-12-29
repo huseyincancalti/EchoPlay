@@ -10,6 +10,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <algorithm>
+#include <cstdlib>
 
 AppState::AppState(const QString &path, QObject *parent) : QObject(parent), m_path(path)
 {
@@ -351,6 +352,12 @@ void AppState::load()
         if (id.isDouble()) m_mixer.mono.insert(id.toInt());
     for (const QJsonValue &id : mixer.value("clean").toArray())
         if (id.isDouble()) m_mixer.clean.insert(id.toInt());
+    const QJsonObject delays = mixer.value("delays").toObject();
+    for (auto it = delays.begin(); it != delays.end(); ++it) {
+        bool isId = false;
+        const int id = it.key().toInt(&isId), delay = it.value().toInt();
+        if (isId && delay != 0 && std::abs(delay) <= Mixer::DelayMax) m_mixer.delays.insert(id, delay);
+    }
 
     const QJsonObject playback = s.value("playback").toObject();
     static const QRegularExpression endMode("^(next|loop|stop)$");
@@ -445,6 +452,9 @@ void AppState::save()
     QJsonObject gains;
     for (auto it = m_mixer.gains.cbegin(); it != m_mixer.gains.cend(); ++it)
         gains.insert(QString::number(it.key()), it.value());
+    QJsonObject delays;
+    for (auto it = m_mixer.delays.cbegin(); it != m_mixer.delays.cend(); ++it)
+        delays.insert(QString::number(it.key()), it.value());
     const auto sorted = [](const QSet<int> &ids) { // stable file content for the same state
         QList<int> list(ids.cbegin(), ids.cend());
         std::sort(list.begin(), list.end());
@@ -458,7 +468,8 @@ void AppState::save()
         {"language", m_language},
         {"volume", m_volume},
         {"quality", m_quality},
-        {"mixer", QJsonObject{{"default_on", m_mixer.defaultOn}, {"gains", gains}, {"mono", sorted(m_mixer.mono)}, {"clean", sorted(m_mixer.clean)}}},
+        {"mixer", QJsonObject{{"default_on", m_mixer.defaultOn}, {"gains", gains}, {"mono", sorted(m_mixer.mono)}, {"clean", sorted(m_mixer.clean)},
+                              {"delays", delays}}},
         {"playback", QJsonObject{{"end", m_endMode}, {"speed_factor", m_speedFactor}, {"speed_step", m_speedStep},
                                  {"seek_step", m_seekStep}, {"resume", m_resumeMode}, {"click_pauses", m_clickPauses},
                                  {"show_remaining", m_showRemaining}, {"bar_hide_after", m_barHideAfter}, {"idle_line", m_idleLine}}},

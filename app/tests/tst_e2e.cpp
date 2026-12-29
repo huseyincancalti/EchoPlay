@@ -501,6 +501,22 @@ private slots:
                 app.services.mixer.setGain(1, 1);
                 QTRY_COMPARE(app.item("mixerRow-1")->property("shownGain").toDouble(), 1.0);
             }
+            // The microphone alone 100 ms earlier: the game waits, and the mix plays on after a seek.
+            for (int i = 0; i < 2; ++i) {
+                QQuickItem *less = Launch::searchVisible(app.item("mixerRow-2"), "trackDelayLess");
+                QVERIFY(less);
+                QTest::mouseClick(app.window, Qt::LeftButton, Qt::NoModifier, less->mapToScene(QPointF(less->width() / 2, less->height() / 2)).toPoint());
+            }
+            QTRY_COMPARE(app.services.state.mixer().delays, (QMap<int, int>{{2, -100}}));
+            QTRY_VERIFY(app.prop("lavfi-complex").contains("atrim=duration=0.1[ev1c]"));
+            app.shot("mixer-delay");
+            const double at = app.number("time-pos");
+            app.mpv->command({"seek", 30, "absolute+exact"});
+            QTRY_VERIFY(app.mpv->getProperty("audio-pts").toDouble() > 30.5);
+            QVERIFY(std::abs(app.mpv->getProperty("avsync").toDouble()) < 0.1);
+            app.services.mixer.setDelay(2, 0);
+            app.mpv->command({"seek", at, "absolute+exact"});
+            QTRY_COMPARE(app.prop("lavfi-complex"), Mix);
             app.key(Qt::Key_Escape); // the popover closes first
             QTRY_VERIFY(!app.item("mixerPopover"));
             QCOMPARE(app.window->visibility(), QWindow::Windowed);

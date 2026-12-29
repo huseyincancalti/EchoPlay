@@ -120,6 +120,19 @@ private slots:
         QCOMPARE(m_mixer->mixOf({1, 2}), QString("[aid1]volume=1.00[ev1];[aid2]volume=1.00[ev2];[ev1][ev2]amix=inputs=2:normalize=0[ao]"));
     }
 
+    void aClipKeepsTheDelayUnlessRaw()
+    {
+        m_mixer->setTrackList(clip(2));
+        m_mixer->setDelay(2, -100);
+        QCOMPARE(m_state->mixer().delays, (QMap<int, int>{{2, -100}}));
+        QCOMPARE(m_mixer->mixOf({2}, {{"2", 1.0}}), QString("[aid1]volume=1.00,asetpts=PTS-0.1/TB,atrim=start=0[ao]"));
+        QSignalSpy spy(m_mixer.get(), &MixerController::outputChanged);
+        m_mixer->hear({1, 2}, {}, {}, false, false);
+        m_mixer->hear({1, 2}, {}, {}, false, true);
+        QVERIFY(outputs(spy).first().first.contains("asetpts=PTS-0.1/TB"));
+        QCOMPARE(outputs(spy).last().first, Mix);
+    }
+
     void sameResultIsNotAppliedTwice()
     {
         m_mixer->setTrackList(clip(2));

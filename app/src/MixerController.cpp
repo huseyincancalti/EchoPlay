@@ -13,7 +13,8 @@ QVariantList MixerController::tracks() const
     if (!m_applied) return out;
     for (const Mixer::Track &t : m_mixer.tracks()) {
         out.append(QVariantMap{{"id", t.id}, {"name", t.name}, {"codec", t.codec}, {"lang", t.lang}, {"enabled", m_mixer.isEnabled(t.id)},
-                               {"gain", m_mixer.gain(t.id)}, {"mono", m_mixer.isMono(t.id)}, {"clean", m_mixer.isClean(t.id)}});
+                               {"gain", m_mixer.gain(t.id)}, {"mono", m_mixer.isMono(t.id)}, {"clean", m_mixer.isClean(t.id)},
+                               {"delay", m_mixer.delay(t.id)}});
     }
     return out;
 }
@@ -43,6 +44,8 @@ QString MixerController::graphOf(const QVariantList &ids, const QVariantMap &lev
     for (const Mixer::Track &t : chosen.tracks()) chosen.setClean(t.id, clean.contains(t.id));
     if (raw || ids.size() == 1) // alone it is as recorded, but for what was asked
         for (const QVariant &id : ids) chosen.setMono(id.toInt(), false);
+    if (raw) // alone it keeps its delay: that is about the picture too
+        for (const QVariant &id : ids) chosen.setDelay(id.toInt(), 0);
     for (auto it = levels.begin(); it != levels.end(); ++it) chosen.setGain(it.key().toInt(), it.value().toDouble());
     chosen.setAllEnabled(false);
     for (const QVariant &id : ids) chosen.setEnabled(id.toInt(), true);
@@ -108,6 +111,13 @@ void MixerController::setClean(int id, bool clean)
 {
     if (!m_applied) return;
     m_mixer.setClean(id, clean);
+    userChanged();
+}
+
+void MixerController::setDelay(int id, int ms)
+{
+    if (!m_applied) return;
+    m_mixer.setDelay(id, ms);
     userChanged();
 }
 

@@ -51,6 +51,7 @@
   "higher": "Yukarı",
   "audio_delay": "Ses gecikmesi",
   "audio_delay_tip": "Sesi görüntüden daha erken ya da geç çalar; sesler dudaklarla uyuşmuyorsa düzeltir. Yalnız bu klip için.",
+  "track_delay_tip": "Yalnız bu sesi daha erken ya da geç çalar; mikrofon oyunla uyuşmuyorsa düzeltir. Sonraki kliplerde de geçerlidir.",
   "drop_subtitle_title": "Altyazıyı eklemek için bırak",
 
   "speed": "Hız",

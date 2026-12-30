@@ -117,9 +117,16 @@ private slots:
         QCOMPARE(m_state->mixer().defaultOn, QString("none"));
         QCOMPARE(m_state->mixer().gains, (QMap<int, double>{{2, 1.5}}));
         QCOMPARE(m_state->mixer().mono, QSet<int>{1});
-        QCOMPARE(m_state->mixer().clean, QSet<int>{2});
         QCOMPARE(outputs(spy).first(), (QPair<QString, QString>{"", "1"}));
         QCOMPARE(outputs(spy).last(), (QPair<QString, QString>{"", "no"}));
+
+        // The next video: volume and mono as they were, the cleaning off.
+        QVERIFY(m_mixer->tracks()[1].toMap().value("clean").toBool());
+        m_mixer->fileStarted();
+        m_mixer->setTrackList(clip(2));
+        QCOMPARE(m_mixer->tracks()[1].toMap().value("gain").toDouble(), 1.5);
+        QVERIFY(m_mixer->tracks()[0].toMap().value("mono").toBool());
+        QVERIFY(!m_mixer->tracks()[1].toMap().value("clean").toBool());
     }
 
     // What a clip's one sound is made of: only what is asked, whatever the player itself does.

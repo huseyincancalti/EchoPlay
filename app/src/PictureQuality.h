@@ -9,8 +9,9 @@
 class AppState;
 
 // v1's picture-quality tiers (mpv/scripts/echoplay-audio/quality.lua): Ultra, Normal, Low, or Auto. Auto
-// starts at Normal, steps down after ~6 s of sustained frame drops, steps back up after a clean stretch
-// (Ultra only after ~30 s), and never re-enters a tier that already dropped frames on the current file.
+// starts at Normal, steps down after ~6 s of sustained frame drops, steps back up after a clean stretch, and never
+// re-enters a tier that already dropped frames on the current file. Ultra is the user's choice only: Auto used to try it
+// after 30 s, and its first use stops the picture for ~0.4 s.
 // No libmpv here: QML feeds frame-drop-count every PollMs and applies applyRequested's mpv properties.
 class PictureQuality : public QObject
 {

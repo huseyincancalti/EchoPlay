@@ -47,7 +47,7 @@ void Mixer::applyPrefs(const MixerPrefs &prefs)
     }
     m_gains = prefs.gains;
     m_mono = prefs.mono;
-    m_clean = prefs.clean;
+    m_clean.clear();
     if (prefs.defaultOn != "none" && enabledTracks().isEmpty() && !m_tracks.isEmpty())
         m_enabled.insert(m_tracks.first().id);
 }
@@ -68,7 +68,6 @@ MixerPrefs Mixer::prefs() const
     for (auto it = m_gains.cbegin(); it != m_gains.cend(); ++it)
         if (it.value() != 1.0) p.gains.insert(it.key(), it.value());
     p.mono = m_mono;
-    p.clean = m_clean;
     return p;
 }
 

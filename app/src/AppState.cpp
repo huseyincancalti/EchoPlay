@@ -349,8 +349,6 @@ void AppState::load()
     }
     for (const QJsonValue &id : mixer.value("mono").toArray())
         if (id.isDouble()) m_mixer.mono.insert(id.toInt());
-    for (const QJsonValue &id : mixer.value("clean").toArray())
-        if (id.isDouble()) m_mixer.clean.insert(id.toInt());
 
     const QJsonObject playback = s.value("playback").toObject();
     static const QRegularExpression endMode("^(next|loop|stop)$");
@@ -458,7 +456,7 @@ void AppState::save()
         {"language", m_language},
         {"volume", m_volume},
         {"quality", m_quality},
-        {"mixer", QJsonObject{{"default_on", m_mixer.defaultOn}, {"gains", gains}, {"mono", sorted(m_mixer.mono)}, {"clean", sorted(m_mixer.clean)}}},
+        {"mixer", QJsonObject{{"default_on", m_mixer.defaultOn}, {"gains", gains}, {"mono", sorted(m_mixer.mono)}}},
         {"playback", QJsonObject{{"end", m_endMode}, {"speed_factor", m_speedFactor}, {"speed_step", m_speedStep},
                                  {"seek_step", m_seekStep}, {"resume", m_resumeMode}, {"click_pauses", m_clickPauses},
                                  {"show_remaining", m_showRemaining}, {"bar_hide_after", m_barHideAfter}, {"idle_line", m_idleLine}}},

@@ -104,7 +104,7 @@
   "limit_title": "Prevent loud blasts",
   "limit_desc": "A sudden very loud sound is turned down, so it neither hurts nor crackles.",
   "clean": "Remove noise",
-  "clean_tip": "For a microphone: less background noise, hum and clicking.",
+  "clean_tip": "For a microphone: less background noise, hum and clicking. It can take laughter or shouting for noise, so it is off again in the next video.",
   "goal_raw": "Keep it raw",
   "goal_raw_note": "Same picture, separate sounds.",
   "goal_raw_note_one": "Nothing changes.",
@@ -157,7 +157,7 @@
   "default_open": "Open Windows settings",
 
   "quality_title": "Picture quality",
-  "quality_desc": "Auto starts at Normal and moves a step when frames drop. Ultra needs a strong graphics card.",
+  "quality_desc": "Auto is right for most computers: it starts at Normal and goes down to Low when frames drop. Ultra is only used when you choose it and needs a strong graphics card.",
 
   "theme_title": "Theme",
   "theme_desc": "Follow Windows, or pick one. Controls over the video stay dark.",
@@ -431,7 +431,7 @@
   "download_progress_close": "%1 of %2 MB. Installs when you close EchoPlay.",
   "whats_new": "What's new in EchoPlay %1",
   "notes_for": "2.8.2",
-  "notes": "- **No more waiting on the seek bar:** with the loudness boost and “Remove noise” on, a jump took over a second. Now about a third of that, and the picture follows while you drag.\n- **Back from the clip screen** the video plays on at once.\n- **Small fixes:** switching a sound on or off no longer throws some recordings forward, the last clip of a folder no longer ends in a black window, and a video with fewer sounds than the last one always opens.",
+  "notes": "- **No more waiting on the seek bar:** with the loudness boost and “Remove noise” on, a jump took over a second. Now about a third of that, and the picture follows while you drag.\n- **Back from the clip screen** the video plays on at once.\n- **Remove noise** starts switched off in every video, since it can also take a laugh or a shout away. **Auto** picture quality no longer goes to Ultra by itself.\n- **Small fixes:** switching a sound on or off no longer throws some recordings forward, the last clip of a folder no longer ends in a black window, and a video with fewer sounds than the last one always opens.",
   "close": "Close",
   "downloading": "Downloading EchoPlay %1",
   "download_progress": "%1 of %2 MB. EchoPlay restarts when it is ready.",

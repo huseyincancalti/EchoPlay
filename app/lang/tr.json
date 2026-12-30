@@ -104,7 +104,7 @@
   "limit_title": "Ses patlamalarını önle",
   "limit_desc": "Aniden yükselen ses kısılır; kulağı tırmalamaz, cızırdamaz.",
   "clean": "Gürültüyü sil",
-  "clean_tip": "Mikrofon için: arka plan gürültüsünü, uğultuyu ve tıkırtıyı azaltır.",
+  "clean_tip": "Mikrofon için: arka plan gürültüsünü, uğultuyu ve tıkırtıyı azaltır. Kahkahayı ya da bağırmayı da gürültü sanabilir, bu yüzden sonraki videoda yine kapalı başlar.",
   "goal_raw": "Olduğu gibi kaydet",
   "goal_raw_note": "Görüntü aynı, sesler ayrı kalır.",
   "goal_raw_note_one": "Hiçbir şey değişmez.",
@@ -157,7 +157,7 @@
   "default_open": "Windows ayarlarını aç",
 
   "quality_title": "Görüntü kalitesi",
-  "quality_desc": "Otomatik, Normal ile başlar ve kare düştükçe bir adım değişir. Ultra güçlü bir ekran kartı ister.",
+  "quality_desc": "Çoğu bilgisayar için önerimiz Otomatik: Normal ile başlar, kare düşerse Düşük'e iner. Ultra yalnız sen seçersen açılır ve güçlü bir ekran kartı ister.",
 
   "theme_title": "Tema",
   "theme_desc": "Windows'u izle ya da birini seç. Videonun üstündeki denetimler koyu kalır.",
@@ -431,7 +431,7 @@
   "download_progress_close": "%1 / %2 MB. EchoPlay'i kapatınca kurulur.",
   "whats_new": "EchoPlay %1 yenilikleri",
   "notes_for": "2.8.2",
-  "notes": "- **Oynatma çubuğunda bekleme bitti:** ses yükseltme ve “Gürültüyü sil” açıkken her sarma bir saniyeden uzun sürüyordu. Artık bunun üçte biri kadar, sürüklerken de görüntü seni izliyor.\n- **Klip ekranından dönünce** video hemen devam ediyor.\n- **Küçük düzeltmeler:** ses açıp kapatmak bazı kayıtları ileri atlatmıyor, klasörün son klibi siyah ekranla bitmiyor, öncekinden az sesi olan video her zaman açılıyor.",
+  "notes": "- **Oynatma çubuğunda bekleme bitti:** ses yükseltme ve “Gürültüyü sil” açıkken her sarma bir saniyeden uzun sürüyordu. Artık bunun üçte biri kadar, sürüklerken de görüntü seni izliyor.\n- **Klip ekranından dönünce** video hemen devam ediyor.\n- **Gürültüyü sil** her videoda kapalı başlıyor, çünkü kahkahayı ya da bağırmayı da silebilir. **Otomatik** görüntü kalitesi artık kendiliğinden Ultra'ya geçmiyor.\n- **Küçük düzeltmeler:** ses açıp kapatmak bazı kayıtları ileri atlatmıyor, klasörün son klibi siyah ekranla bitmiyor, öncekinden az sesi olan video her zaman açılıyor.",
   "close": "Kapat",
   "downloading": "EchoPlay %1 indiriliyor",
   "download_progress": "%1 / %2 MB. Hazır olunca EchoPlay yeniden başlar.",

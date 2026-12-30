@@ -113,9 +113,10 @@ private slots:
         MixerPrefs p;
         p.defaultOn = "all";
         QVERIFY(!loaded(3, p).output(levelling).levelled); // nothing cleaned: mpv's own filters do it
-        p.clean = {2, 3};
         p.gains = {{2, 3.15}};
         Mixer m = loaded(3, p);
+        m.setClean(2, true);
+        m.setClean(3, true);
         QVERIFY(!m.output().levelled);
         QVERIFY(!m.output(Mixer::Limiting).levelled); // no boost, nothing read ahead
         const Mixer::Output out = m.output(levelling);

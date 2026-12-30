@@ -13,11 +13,10 @@ struct MixerPrefs
     QString defaultOn = QStringLiteral("1"); // "all", "none" or track ids "1,3"
     QMap<int, double> gains;                 // only gains other than 1.0
     QSet<int> mono;
-    QSet<int> clean;
 
     bool operator==(const MixerPrefs &o) const
     {
-        return defaultOn == o.defaultOn && gains == o.gains && mono == o.mono && clean == o.clean;
+        return defaultOn == o.defaultOn && gains == o.gains && mono == o.mono;
     }
 };
 
@@ -77,7 +76,9 @@ public:
     void setGain(int id, double gain); // clamped to 0..GainMax, rounded to whole percent; enables the track
     void setMono(int id, bool mono);   // enables the track
     bool isClean(int id) const { return m_clean.contains(id); }
-    void setClean(int id, bool clean); // enables the track
+    // Enables the track. For this file only, never saved: cleaning takes something away (a laugh or a shout can pass for noise),
+    // and forgotten in the next video nobody would notice (the maintainer, 2026-12-30).
+    void setClean(int id, bool clean);
 
     // levelling: the filters that press down and lift the whole mix (PlayerSettings, without Top). With a cleaned track they go
     // into the graph, before the cleaning: the lifting reads 7 s ahead, and all of that was cleaned anew for every jump (1.8 s on

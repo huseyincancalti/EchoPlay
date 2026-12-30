@@ -41,6 +41,6 @@ main.cpp ── SingleInstance (one player per user) ── Services (creates an
 ## Adding something
 
 1. A choice that lasts: `AppState` (load, save, check), then `PlayerSettings`, then a row in `SettingsContent.qml`.
-2. Words: a key in every file of `app/lang/` (`tst_i18n` fails when one is missing).
+2. Words: a key in every file of `app/lang/`. `tst_i18n` compares English and Turkish; elsewhere a missing key shows the English words.
 3. A test that fails without it: `app/tests/` for rules, `tst_e2e.cpp` for what a user does. New e2e cases run by themselves in `tools/e2e-parts.sh`.
 4. Compare the sound when a graph changes: `tools/sound-compare.sh`.

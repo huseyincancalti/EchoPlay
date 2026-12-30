@@ -54,16 +54,22 @@ bool SingleInstance::sendToRunning(const QString &file, qint64 sentAtEpochMs)
 bool SingleInstance::takeOver(const QString &file, qint64 sentAtEpochMs)
 {
     if (sendToRunning(file, sentAtEpochMs)) return false;
+    QElapsedTimer clock;
+    clock.start();
 #ifdef Q_OS_WIN
     // Two started together both found nobody, and Windows lets both listen under one name: two players, each writing over the
     // other's settings. The one that has this is the player; the other waits until it answers. If it ends instead, it is us.
-    QElapsedTimer clock;
-    clock.start();
     while (!(m_only = CreateMutexW(nullptr, FALSE, reinterpret_cast<LPCWSTR>((m_name + "-only").utf16()))) || GetLastError() == ERROR_ALREADY_EXISTS) {
         if (m_only) CloseHandle(m_only);
         m_only = nullptr;
         if (sendToRunning(file, sentAtEpochMs)) return false;
         if (clock.elapsed() > HandOverMs) break; // it hangs: better two players than none
+        QThread::msleep(20);
+    }
+#else
+    // The name is taken, but nobody answers: one that was started a moment earlier, or what a crashed one left (listen() clears it).
+    while (!m_server.listen(m_name) && clock.elapsed() < ConnectTimeoutMs) {
+        if (sendToRunning(file, sentAtEpochMs)) return false;
         QThread::msleep(20);
     }
 #endif
@@ -85,7 +91,7 @@ SingleInstance::~SingleInstance() { stopListening(); }
 bool SingleInstance::listen()
 {
     if (QCoreApplication *app = QCoreApplication::instance()) app->installEventFilter(this);
-    if (m_server.listen(m_name)) return true;
+    if (m_server.isListening() || m_server.listen(m_name)) return true;
     if (m_server.serverError() != QAbstractSocket::AddressInUseError) return false;
     // Unix: a crashed instance leaves its socket file behind. Only called after sendToRunning found no
     // live instance, so the name is stale.

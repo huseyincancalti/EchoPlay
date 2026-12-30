@@ -32,8 +32,9 @@ public:
     QUrl after() const { return url("after"); }
     QImage image(const QString &which) const; // any thread
 
-    // The picture at `at` seconds of the file, for a clip `seconds` long that may have `limit` bytes. A new one ends the last.
-    Q_INVOKABLE void look(const QString &file, double at, double seconds, double limit, bool sound);
+    // The picture at `at` seconds of the file, for a clip `seconds` long that may have `limit` bytes. upright: CutSaver::Picture's.
+    // A new one ends the last.
+    Q_INVOKABLE void look(const QString &file, double at, double seconds, double limit, bool sound, double upright = -1);
     Q_INVOKABLE void stop();
 
     static SizeTrial *create(QQmlEngine *engine, QJSEngine *);

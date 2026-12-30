@@ -158,6 +158,7 @@ bool CutSaver::save(const QString &file, const QVariantList &parts, const QVaria
     m_join = options.value("join").toBool() && m_parts.size() > 1;
     m_between = ".mp4";
     m_limit = canShrink() ? options.value("limit").toDouble() : 0;
+    m_upright = options.value("upright", -1).toDouble();
     if (m_limit > 0 && m_tracks.size() > 1 && m_mix.isEmpty()) return false;
     m_part = m_stepsDone = 0;
     const int perClip = m_mix.isEmpty() ? 0 : 2;
@@ -513,6 +514,15 @@ static QByteArray rateName(double rate)
     return QByteArray::number(std::max(1, qRound(rate)));
 }
 
+// Even sizes and an even start: colors are stored for two by two pixels.
+QByteArray CutSaver::slice(const Picture &from)
+{
+    const int height = int(from.height) / 2 * 2, width = height * 9 / 16 / 2 * 2;
+    if (from.upright < 0 || width < 2 || width >= from.width) return {};
+    const int left = int((from.width - width) * std::min(from.upright, 1.0)) / 2 * 2;
+    return QString("crop=w=%1:h=%2:x=%3:y=0").arg(width).arg(height).arg(left).toLatin1();
+}
+
 // The bits are shared out over the length, and the picture is made as small as those bits can still fill, or it would fall apart
 // into blocks.
 CutSaver::Options CutSaver::shrinkOptions(const Picture &from, double limit, double seconds, bool withSound, double squeeze, bool hardware)
@@ -524,16 +534,19 @@ CutSaver::Options CutSaver::shrinkOptions(const Picture &from, double limit, dou
         {"ovcopts", "rate_control=pc_vbr,hw_encoding=" + QByteArray(hardware ? "1" : "0") + ",b=" + QByteArray::number(qint64(picture)) + ",maxrate=" + QByteArray::number(qint64(picture * 1.4))},
         {"ofopts", "movflags=+faststart"}, {"audio-channels", "stereo"}};
     if (from.width <= 0 || from.height <= 0) return options;
-    const double side = std::min(from.width, from.height), wanted = picture >= 12e6 ? 2160 : picture >= 8e6 ? 1440 : picture >= 4e6 ? 1080 : picture >= 1.8e6 ? 720 : picture >= 800e3 ? 480 : 360;
+    QByteArray slice = CutSaver::slice(from);
+    const bool wide = slice.isEmpty() && from.width >= from.height;
+    const double side = slice.isEmpty() ? std::min(from.width, from.height) : from.height * 9 / 16, wanted = picture >= 12e6 ? 2160 : picture >= 8e6 ? 1440 : picture >= 4e6 ? 1080 : picture >= 1.8e6 ? 720 : picture >= 800e3 ? 480 : 360;
     // Asked for less twice and still too big: at its coarsest an encoder goes no lower at this size of picture. Then a smaller one.
     const double less = squeeze > 0.65 ? 1 : squeeze > 0.4 ? 2.0 / 3 : squeeze > 0.2 ? 0.5 : 1.0 / 3;
     const QByteArray small = QByteArray::number(int(std::max(std::min(side, 144.0), std::min(side, wanted) * less)) / 2 * 2);
-    const QByteArray scale = from.width >= from.height ? "scale=w=-2:h=" + small : "scale=w=" + small + ":h=-2";
+    const QByteArray scale = wide ? "scale=w=-2:h=" + small : "scale=w=" + small + ":h=-2";
     // First: the frames left out need no work. Always said: a Matroska piece does not know its rate, and Windows' own encoder, all there is
     // without a graphics card that has one, starts with none.
     const QByteArray slower = "fps=" + (picture < 3e6 && (from.rate > 31 || from.rate <= 0) ? "30" : rateName(from.rate)) + ',';
-    if (from.hdr) options.push_back({"vf", HdrTone::filter(slower + scale)});
-    else options.push_back({"vf", "lavfi=[" + slower + scale + ",format=nv12]"});
+    if (!slice.isEmpty()) slice += ',';
+    if (from.hdr) options.push_back({"vf", HdrTone::filter(slower + slice + scale)});
+    else options.push_back({"vf", "lavfi=[" + slower + slice + scale + ",format=nv12]"});
     return options;
 }
 
@@ -542,7 +555,7 @@ CutSaver::Options CutSaver::shrinking() const
 {
     const Piece &piece = m_pieces.first();
     const double seconds = std::max(0.5, shownLength(piece));
-    Options options = shrinkOptions({m_width, m_height, m_rate, m_hdr}, m_limit, seconds, !m_tracks.isEmpty(), m_squeeze, m_hardware);
+    Options options = shrinkOptions({m_width, m_height, m_rate, m_hdr, m_upright}, m_limit, seconds, !m_tracks.isEmpty(), m_squeeze, m_hardware);
     if (!exact() && !m_join) { // Matroska begins at a key frame before the clip; encoded anew it can begin right
         options.push_back({"start", QByteArray::number(piece.shown.first().first - piece.fileStart, 'f', 3)});
         options.push_back({"length", QByteArray::number(seconds, 'f', 3)});

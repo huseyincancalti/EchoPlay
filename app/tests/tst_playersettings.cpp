@@ -268,6 +268,7 @@ private slots:
         m_settings->setCut("waves", "yes"); // not what it is: ignored
         m_settings->setCut("limit", 20);
         m_settings->setCut("limit", 33); // not one of the sizes
+        m_settings->setCut("upright", true);
         m_settings->setCut("place", "last");
         m_settings->setCut("place", "somewhere");
         m_settings->setCut("nothing", true);
@@ -298,7 +299,7 @@ private slots:
         QCOMPARE(loaded.subtitleScale(), 1.3);
         QCOMPARE(loaded.subtitlePosition(), 85);
         QVERIFY(loaded.firstRunHintDone());
-        QCOMPARE(loaded.cut(), (QVariantMap{{"mixed", true}, {"join", false}, {"folder", "D:/Klipler"}, {"seconds", 120}, {"waves", false}, {"fine", false}, {"limit", 20}, {"place", "last"}, {"keep_days", 0}, {"keep_gb", 0}}));
+        QCOMPARE(loaded.cut(), (QVariantMap{{"mixed", true}, {"join", false}, {"folder", "D:/Klipler"}, {"seconds", 120}, {"waves", false}, {"fine", false}, {"limit", 20}, {"upright", true}, {"place", "last"}, {"keep_days", 0}, {"keep_gb", 0}}));
         QVERIFY(!loaded.clickPauses());
         QVERIFY(loaded.showRemaining());
         QVERIFY(loaded.alwaysOnTop());

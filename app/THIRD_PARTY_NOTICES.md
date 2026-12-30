@@ -15,7 +15,7 @@ MIT and may be reused under MIT on its own.
 dav1d, zimg, shaderc, SPIRV-Cross, FreeType, HarfBuzz, FriBidi and uchardet inside, all unmodified. EchoPlay builds it itself, without the
 parts it does not use: `tools/libmpv/build.sh` is the whole recipe, with the exact commits. It includes GPL components, so this `libmpv-2.dll`
 is licensed under the **GNU General Public License, version 3 or later** (`licenses/GPL-3.0.txt`). Source: mpv and FFmpeg as
-archives beside the binary at <https://github.com/huseyincancalti/EchoPlay/releases/tag/libmpv-0.42.0-echoplay3>; the
+archives beside the binary at <https://github.com/huseyincancalti/EchoPlay/releases/tag/libmpv-0.42.0-echoplay4>; the
 libraries' names and versions are in its `SOURCE.txt`.
 
 ## DeepFilterNet 3

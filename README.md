@@ -41,11 +41,11 @@ Pick the file for your system from **[Releases](https://github.com/huseyincancal
 
 | System | Version | File |
 |---|---|---|
-| Windows 11 | 2.7.1 | [EchoPlay-Setup.exe](https://github.com/huseyincancalti/EchoPlay/releases/latest/download/EchoPlay-Setup.exe) |
+| Windows 11 | 2.8.0 | [EchoPlay-Setup.exe](https://github.com/huseyincancalti/EchoPlay/releases/latest/download/EchoPlay-Setup.exe) |
 | macOS 15+, Apple silicon | 2.1.0 (test build) | [EchoPlay-2.1.0-arm64.dmg](https://github.com/huseyincancalti/EchoPlay/releases/download/v2.1.0/EchoPlay-2.1.0-arm64.dmg) |
 | macOS, Apple silicon, older | 1.4.0 | [EchoPlay-1.4.0-arm64.dmg](https://github.com/huseyincancalti/EchoPlay/releases/download/v1.4.0/EchoPlay-1.4.0-arm64.dmg) |
 | macOS, Intel | 1.4.0 | [EchoPlay-1.4.0-x86_64.dmg](https://github.com/huseyincancalti/EchoPlay/releases/download/v1.4.0/EchoPlay-1.4.0-x86_64.dmg) |
-| Linux, as new as Ubuntu 26.04 | 2.7.1 (test build) | [EchoPlay-2.7.1-x86_64.AppImage](https://github.com/huseyincancalti/EchoPlay/releases/download/v2.7.1/EchoPlay-2.7.1-x86_64.AppImage) |
+| Linux, as new as Ubuntu 26.04 | 2.8.0 (test build) | [EchoPlay-2.8.0-x86_64.AppImage](https://github.com/huseyincancalti/EchoPlay/releases/download/v2.8.0/EchoPlay-2.8.0-x86_64.AppImage) |
 | Linux, older | 1.4.0 | [EchoPlay-1.4.0-x86_64.AppImage](https://github.com/huseyincancalti/EchoPlay/releases/download/v1.4.0/EchoPlay-1.4.0-x86_64.AppImage) |
 
 EchoPlay 2 for Windows is tested on Windows 11; Windows 10 should work but has not been tested.
@@ -125,7 +125,7 @@ EchoPlay your "Open with" player.
   beginning, Start here, End here, To the end), exact to the frame and in about a second: any of its audio tracks, as videos of their own or joined into one. The recording is
   never changed, and your marks are kept until you come back.
 - **Save them your way:** see and hear the clip first, then keep it raw, adjust its sounds into one, or share it: it fits into 10, 20, 50 or
-  100 MB (Windows), with the picture compared before you save. A clip you delete moves into a "Deleted clips" folder.
+  100 MB (Windows), upright (9:16) for TikTok, Shorts and Reels if you like, with the picture compared before you save. A clip you delete moves into a "Deleted clips" folder.
 - **Mark it while you watch:** `B` or the bookmark button keeps the last moments as a clip, and the video plays on. The clips wait on
   the clip screen; once saved, drag them into a chat or a folder, or copy and paste them.
 - **Everything a player should have:** seek-bar previews, chapters, A-B loop, frame step, press and hold for fast

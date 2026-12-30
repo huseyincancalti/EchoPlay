@@ -811,6 +811,7 @@ Item {
                 readonly property real length: CutSaver.outputs.length === 1 ? render.written.reduce((sum, p) => sum + p.end - p.start, 0) : range.end - range.start
                 objectName: "cutMade-" + index
                 width: doneList.width
+                readonly property real missing: CutSaver.missing[index] || 0 // s the recording did not give
                 readonly property string now: render.gone[modelData] || "" // deleted: here
                 height: 68
                 // The row itself is the file: held and pulled, it goes into a chat or a folder. A copy: the clip stays where it is.
@@ -862,7 +863,9 @@ Item {
                     width: parent.width - x - made.buttons - 12
                     anchors.verticalCenter: parent.verticalCenter
                     Label { width: parent.width; elide: Text.ElideMiddle; text: made.modelData.split(/[\\/]/).pop(); color: render.glass.text; font.weight: Font.DemiBold }
-                    Muted { width: parent.width; textSize: Theme.tokens.type.small; text: Format.length(made.length, render.strings) + ", " + Format.bytes(CutSaver.fileSize(made.modelData)) + ", " + render.strings.cut_checked }
+                    Muted { width: parent.width; textSize: Theme.tokens.type.small; objectName: "cutMadeWords-" + made.index; color: made.missing > 0 ? render.glass.warning : render.glass.textMuted
+                            text: Format.length(made.length - made.missing, render.strings) + ", " + Format.bytes(CutSaver.fileSize(made.modelData)) + ", "
+                                  + (made.missing > 0 ? render.strings.cut_missing.arg(Format.length(made.missing, render.strings)) : render.strings.cut_checked) }
                 }
                 TextButton { // into ClipBin: it can be taken back
                     id: bin

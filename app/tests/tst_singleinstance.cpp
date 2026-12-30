@@ -3,6 +3,7 @@
 #include <QLocalSocket>
 #include <QThread>
 #include <QUuid>
+#include <atomic>
 #include <functional>
 #include <memory>
 #include "SingleInstance.h"
@@ -43,6 +44,38 @@ private slots:
     void sendWithNobodyListeningReturnsFalse()
     {
         QVERIFY(!SingleInstance(uniqueName()).sendToRunning("clip.mp4", 1));
+    }
+
+    // Two programs started at the same moment: one is the player, the other hands its file over.
+    void twoAtTheSameMoment()
+    {
+        for (int round = 0; round < 10; ++round) {
+            const QString name = uniqueName();
+            std::atomic<int> players = 0, handed = 0, received = 0;
+            std::atomic<bool> go = false;
+            const auto start = [&](const QString &file) {
+                return QThread::create([&, file] {
+                    SingleInstance one(name);
+                    connect(&one, &SingleInstance::fileRequested, &one, [&] { ++received; });
+                    while (!go) QThread::yieldCurrentThread();
+                    if (one.takeOver(file, 1)) {
+                        ++players;
+                        QElapsedTimer clock;
+                        clock.start();
+                        while (clock.elapsed() < 600) QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+                        one.stopListening();
+                    } else ++handed;
+                });
+            };
+            std::unique_ptr<QThread> a(start("a.mp4")), b(start("b.mp4"));
+            a->start();
+            b->start();
+            go = true;
+            QVERIFY(a->wait(8000) && b->wait(8000));
+            QCOMPARE(players.load(), 1);
+            QCOMPARE(handed.load(), 1);
+            QCOMPARE(received.load(), 1);
+        }
     }
 
     void closingInstanceTakesNothing()

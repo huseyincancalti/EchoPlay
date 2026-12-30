@@ -96,6 +96,43 @@ private slots:
         QCOMPARE(bin.count(), 1); // the unplugged disk's
     }
 
+    // What a limit would erase is said first, and asking erases nothing.
+    void saysWhatALimitErases()
+    {
+        QTemporaryDir dir;
+        ClipBin bin(dir.filePath("list.json"), nullptr);
+        for (int i = 0; i < 3; ++i) {
+            make(dir.filePath(QString("c%1.mp4").arg(i)), 1000);
+            bin.put(dir.filePath(QString("c%1.mp4").arg(i)), Name);
+        }
+        const QVariantMap would = bin.wouldErase(0, 1500);
+        QCOMPARE(would.value("count").toInt(), 2);
+        QCOMPARE(would.value("bytes").toDouble(), 2000.0);
+        QCOMPARE(bin.wouldErase(0, 0).value("count").toInt(), 0);
+        QCOMPARE(bin.wouldErase(1, 0).value("count").toInt(), 0);
+        QCOMPARE(bin.count(), 3);
+        bin.tidy(0, 1500);
+        QCOMPARE(bin.count(), 1);
+    }
+
+    // A list nobody can read is kept, not written over: it is the only word on where those clips are.
+    void damagedListIsKept()
+    {
+        QTemporaryDir dir;
+        const QString list = dir.filePath("list.json"), clip = dir.filePath("x.mp4");
+        QFile file(list);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("[{\"file\": \"C:/a/dele");
+        file.close();
+        ClipBin bin(list, nullptr);
+        make(clip);
+        bin.put(clip, Name);
+        QCOMPARE(bin.count(), 1);
+        QFile bad(list + ".bad");
+        QVERIFY(bad.open(QIODevice::ReadOnly));
+        QVERIFY(bad.readAll().contains("C:/a/dele"));
+    }
+
     // Taken out of the folder by hand, and another clip of that name deleted later: the old date is not the new one's.
     void sameNameAgain()
     {

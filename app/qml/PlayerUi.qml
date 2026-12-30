@@ -63,6 +63,13 @@ Item {
     // Once ever, and never in a bench run. Opening the mixer counts as seeing it.
     readonly property bool hintShown: !forceChrome && !PlayerSettings.firstRunHintDone && tracks.length >= 2
     readonly property bool noSound: tracks.length > 0 && !tracks.some(t => t.enabled)
+    // Sounds are on, but mpv has no device for them: unplugged, or taken by another program. For a moment that is so after every
+    // new start, too.
+    property string output: ""
+    readonly property bool silent: tracks.some(t => t.enabled) && output === "" && !ended
+    property bool noDevice: false
+    onSilentChanged: silent ? noDeviceSoon.restart() : (noDeviceSoon.stop(), noDevice = false)
+    Timer { id: noDeviceSoon; interval: 1500; onTriggered: ui.noDevice = true }
     readonly property string subtitleName: {
         const selected = subtitleTracks.find(t => t.id === subtitleTrack)
         return selected ? trackLabel(selected) : I18n.strings.off
@@ -227,11 +234,12 @@ Item {
         case "video-aspect-override": videoAspect = value > 0 ? value : -1; break // "no" reads 0, the old auto -1
         case "sub-delay": subDelay = value || 0; break
         case "audio-delay": audioDelay = value || 0; break
+        case "current-ao": output = value || ""; break
         }
     }
     Component.onCompleted: {
         for (const name of ["path", "container-fps", "pause", "eof-reached", "mute", "volume", "speed", "duration", "track-list", "sid", "ab-loop-a", "ab-loop-b", "chapter-list", "chapter", "video-zoom", "video-rotate",
-                            "video-aspect-override", "sub-delay", "audio-delay"]) {
+                            "video-aspect-override", "sub-delay", "audio-delay", "current-ao"]) {
             mpv.observeProperty(name)
             observe(name, mpv.observed(name))
         }
@@ -571,7 +579,26 @@ Item {
         anchorX: controlBar.chipCenter
         active: ui.noSound && ui.chromeUp && ui.popover === "" && !ui.settingsOpen && !ui.cutOpen && !ui.hintShown
         sourceComponent: NoSoundCard {
+            objectName: "noSoundCard"
             ui: player
+            title: I18n.strings.no_sound_title
+            body: I18n.strings.no_sound_body
+            way: I18n.strings.turn_all_on
+            onTaken: MixerController.setAllEnabled(true)
+            pointerX: controlBar.chipCenter - x - parent.x
+            height: implicitHeight
+        }
+    }
+    AnchoredLoader {
+        anchorX: controlBar.chipCenter
+        active: ui.noDevice && ui.chromeUp && ui.popover === "" && !ui.settingsOpen && !ui.cutOpen && !ui.hintShown
+        sourceComponent: NoSoundCard {
+            objectName: "noDeviceCard"
+            ui: player
+            title: I18n.strings.no_device_title
+            body: I18n.strings.no_device_body
+            way: I18n.strings.no_device_use
+            onTaken: ui.window.playOnDefaultDevice()
             pointerX: controlBar.chipCenter - x - parent.x
             height: implicitHeight
         }

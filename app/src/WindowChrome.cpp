@@ -57,6 +57,19 @@ void WindowChrome::minimize()
 #endif
 }
 
+void WindowChrome::bringToFront()
+{
+    if (!m_window) return;
+#ifdef Q_OS_WIN
+    // Not QWindow::show: that is showNormal, and took the window out of full screen and maximized.
+    if (const HWND hwnd = HWND(m_handle); IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+#else
+    if (m_window->visibility() == QWindow::Minimized) m_window->showNormal();
+#endif
+    m_window->raise();
+    m_window->requestActivate();
+}
+
 void WindowChrome::toggleFullScreen()
 {
     if (!m_window) return;

@@ -691,6 +691,40 @@ private slots:
     }
 
     // Says why, writes nothing, and can be tried again.
+    // A recording that ends in the middle of the file, as after a crash or a bad copy: what is there is saved, and how much is
+    // missing is said. A part of which nothing is there is no clip.
+    void damagedRecording()
+    {
+        const QString whole = m_dir.filePath("whole.mp4"), half = m_dir.filePath("half.mp4");
+        run(ECHOPLAY_FFMPEG, {"-v", "error", "-y", "-i", m_moving, "-map", "0", "-c", "copy", "-movflags", "+faststart", whole});
+        QFile from(whole), to(half);
+        QVERIFY(from.open(QIODevice::ReadOnly) && to.open(QIODevice::WriteOnly));
+        to.write(from.read(from.size() / 2));
+        to.close();
+        CutSaver saver(nullptr);
+        const QStringList made = saved(saver, half, part(1, 9, "damaged"), keep(2));
+        QCOMPARE(saver.state(), QString("done"));
+        double length = 0;
+        streams(made.value(0), &length);
+        const double missing = saver.missing().value(0).toDouble();
+        qInfo("%.2f s of 8 saved, %.2f s said to be missing", length, missing);
+        QVERIFY2(missing > 1 && std::abs(length + missing - 8) < 0.7, qPrintable(QString("%1 + %2").arg(length).arg(missing)));
+        QVERIFY(saved(saver, half, part(8, 9.5, "nothing"), keep(2)).isEmpty());
+        QCOMPARE(saver.problem(), QString("source"));
+    }
+
+    // One sound that ends long before the picture, or a part that asks for more than there is: nothing is missing.
+    void nothingMissing()
+    {
+        const QString uneven = m_dir.filePath("uneven.mp4");
+        run(ECHOPLAY_FFMPEG, {"-v", "error", "-y", "-i", m_moving, "-t", "3", "-i", m_moving, "-map", "0:v", "-map", "0:a:0", "-map", "1:a:1", "-c", "copy", uneven});
+        CutSaver saver(nullptr);
+        QCOMPARE(saved(saver, uneven, part(1, 9, "uneven"), keep(2)).size(), 1);
+        QCOMPARE(saver.missing().value(0).toDouble(), 0.0);
+        QCOMPARE(saved(saver, m_moving, part(8, 60, "past the end"), keep(2)).size(), 1);
+        QCOMPARE(saver.missing().value(0).toDouble(), 0.0);
+    }
+
     void failures()
     {
         CutSaver saver(nullptr);

@@ -6,6 +6,7 @@
 #include <QQmlEngine>
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 // Where clips go that someone deletes after saving them. Nothing is deleted: the clip moves into a folder beside it, "Deleted
@@ -36,6 +37,8 @@ public:
     Q_INVOKABLE void restoreLast(); // the one deleted last
     // For good: those too old or too many. Too much never takes the one that came last. days 0: for ever; bytes 0: no limit.
     Q_INVOKABLE void tidy(int days, double bytes);
+    // What tidy() would erase now with those limits: {count, bytes}. Asked before a new limit is taken.
+    Q_INVOKABLE QVariantMap wouldErase(int days, double bytes) const;
 
     static ClipBin *create(QQmlEngine *, QJSEngine *)
     {
@@ -57,10 +60,13 @@ private:
         QDateTime since;
         double size = 0;
     };
+    bool load(); // false: the list is there, but cannot be read just now
+    QList<Clip> leaving(int days, double bytes) const;
     bool write(const QList<Clip> &clips); // the list; false: it stays as it was
     void forgetTaken();
 
     static inline ClipBin *s_instance = nullptr;
     QString m_list;
     QList<Clip> m_clips; // oldest first
+    bool m_loaded = false;
 };

@@ -17,6 +17,16 @@ Column {
     property string keyMessageRow: ""
     property bool fontFailed: false
     property var audioDevices: []
+    property var binAsk: null // {name, value, count, bytes}: a new limit for deleted clips that would erase some of them now
+    Timer { id: askShown; interval: 60; onTriggered: content.overlay.reveal(binQuestion, binQuestion) } // once it has its place
+    // A limit is taken at once only when it erases nothing: what is erased is gone.
+    function limitBin(name, value) {
+        const limits = Object.assign({}, PlayerSettings.cut, {[name]: value})
+        const would = ClipBin.wouldErase(limits.keep_days, limits.keep_gb * 1e9)
+        binAsk = would.count > 0 ? {name: name, value: value, count: would.count, bytes: would.bytes} : null
+        if (binAsk) askShown.restart()
+        else PlayerSettings.setCut(name, value)
+    }
     property string engine
 
     function shortcutKey(action) { return PlayerSettings.shortcuts[action.id] || action.key }
@@ -48,6 +58,7 @@ Column {
     }
 
     component Row_: SettingRow { settings: content.overlay }
+    component Muted_: Label { color: content.colors.textMuted; textSize: Theme.tokens.type.small }
     component Details: Item { // unfolds a tab's finer settings, below it
         id: details
         property string tab
@@ -202,7 +213,11 @@ Column {
         Drop {
             objectName: "audioDevice"
             name: content.strings.device_title
-            options: content.audioDevices.map(d => ({value: d.name, label: d.name === "auto" ? content.strings.device_default : d.description}))
+            options: {
+                const all = content.audioDevices.map(d => ({value: d.name, label: d.name === "auto" ? content.strings.device_default : d.description}))
+                const chosen = PlayerSettings.audioDevice
+                return all.length === 0 || all.some(d => d.value === chosen) ? all : all.concat([{value: chosen, label: content.strings.device_missing}])
+            }
             value: PlayerSettings.audioDevice
             onChosen: value => PlayerSettings.audioDevice = value
         }
@@ -345,13 +360,15 @@ Column {
             spacing: 8
             columns: 2
             horizontalItemAlignment: Grid.AlignRight
+            Muted_ { text: content.strings.bin_days }
+            Muted_ { text: content.strings.bin_size }
             Drop {
                 objectName: "binDays"
                 implicitWidth: 170
                 name: content.strings.bin_days
                 options: [1, 7, 30, 90].map(n => ({value: n, label: content.strings.bin_n_days.arg(n)})).concat([{value: 0, label: content.strings.bin_always}])
                 value: PlayerSettings.cut.keep_days
-                onChosen: value => { PlayerSettings.setCut("keep_days", value); content.ui.window.tidyClips() }
+                onChosen: value => content.limitBin("keep_days", value)
             }
             Drop {
                 objectName: "binSize"
@@ -359,10 +376,32 @@ Column {
                 name: content.strings.bin_size
                 options: [1, 5, 10, 20].map(n => ({value: n, label: content.strings.bin_n_gb.arg(n)})).concat([{value: 0, label: content.strings.bin_no_limit}])
                 value: PlayerSettings.cut.keep_gb
-                onChosen: value => { PlayerSettings.setCut("keep_gb", value); content.ui.window.tidyClips() }
+                onChosen: value => content.limitBin("keep_gb", value)
             }
             Button_ { objectName: "binRestore"; visible: ClipBin.count > 0; text: content.strings.bin_restore; onClicked: ClipBin.restoreLast() }
             Button_ { visible: ClipBin.count > 0; icon: "folder_open"; text: ""; Accessible.name: content.strings.open_folder || content.strings.show_in_folder; onClicked: Qt.openUrlExternally("file:///" + encodeURI(ClipBin.folder).replace(/#/g, "%23").replace(/\?/g, "%3F")) }
+        }
+    }
+
+    Row_ {
+        id: binQuestion
+        objectName: "binAsk"
+        tab: "playback"
+        visible: !!content.binAsk && content.overlay.tab === tab
+        title: content.binAsk ? content.strings.bin_erase_ask.arg(content.binAsk.count).arg(Format.bytes(content.binAsk.bytes)) : ""
+        description: content.strings.bin_erase_note
+        Row {
+            spacing: 8
+            Button_ { objectName: "binKeep"; text: content.strings.cancel; onClicked: content.binAsk = null }
+            Button_ {
+                objectName: "binErase"
+                text: content.strings.bin_erase
+                onClicked: {
+                    PlayerSettings.setCut(content.binAsk.name, content.binAsk.value)
+                    content.binAsk = null
+                    content.ui.window.tidyClips()
+                }
+            }
         }
     }
 

@@ -38,6 +38,7 @@ class CutSaver : public QObject
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)         // "idle", "saving", "done", "failed"
     Q_PROPERTY(double progress READ progress NOTIFY progressChanged) // 0..1 while saving
     Q_PROPERTY(QStringList outputs READ outputs NOTIFY stateChanged) // after "done": the clips
+    Q_PROPERTY(QVariantList missing READ missing NOTIFY stateChanged) // s, for each of outputs: how much the recording did not give (damaged)
     Q_PROPERTY(QString problem READ problem NOTIFY stateChanged)     // after "failed": "folder", "full", "source" or "other"
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)         // and mpv's reason
     Q_PROPERTY(QVariantMap folders READ folders NOTIFY foldersChanged) // lookAt()'s answers, by folder
@@ -50,6 +51,7 @@ public:
     double progress() const { return m_progress; }
     QStringList outputs() const { return m_outputs; }
     QString problem() const { return m_problem; }
+    QVariantList missing() const { return m_missing; }
     QString error() const { return m_error; }
 
     // parts: [{start, end, name}], seconds and a file name without its type. options: folder; tracks, the audio tracks to keep
@@ -185,6 +187,7 @@ private:
     double m_start = 0, m_end = 0; // what this step reads
     double m_keyFrame = 0;         // where the part really starts in the recording
     double m_sourceEnd = 0;        // the last second of it, as far as it was read
+    QVariantList m_missing;
     QString m_target;              // where it writes
     bool m_restarted = false, m_cached = false, m_seeking = false;
     bool m_over = false;           // the step is over; what mpv has still to say about it comes after that

@@ -27,6 +27,7 @@
 #include "Mp4TrackNames.h"
 #include "MpvItem.h"
 #include "Services.h"
+#include "SingleInstance.h"
 #include "SoundLevels.h"
 #include "WindowChrome.h"
 #ifdef Q_OS_WIN
@@ -1329,7 +1330,7 @@ private slots:
             app.key(Qt::Key_1, Qt::ControlModifier); // the only track on goes off
             QTRY_VERIFY(app.item("noSoundCard"));
             app.shot("no-sound");
-            QVERIFY(app.click("turnAllOn"));
+            QVERIFY(app.click("soundWayOut"));
             QTRY_VERIFY(!app.item("noSoundCard"));
             QTRY_COMPARE(app.heard(), QString("1,2"));
 
@@ -3500,14 +3501,16 @@ private slots:
                 return clock.elapsed() - qRound64((app.number("time-pos") - from) * 1000);
             };
             const qint64 plain = lost([] {});
+            QSignalSpy anew(app.mpv, &MpvItem::playbackRestarted); // mpv starts the sound anew: that is what stops the picture
             const qint64 volume = lost([&] { mixer.setGain(2, 0.5); });
             const qint64 slider = lost([&] { for (int i = 0; i < 10; ++i) { mixer.setGain(2, 0.5 + i * 0.05); QTest::qWait(40); } });
             const qint64 off = lost([&] { mixer.toggle(1); });
             const qint64 on = lost([&] { mixer.toggle(1); });
-            qInfo("boost %d, noise removed %d: ms not played: nothing done %lld, a volume %lld, the slider for 0.4 s %lld, a sound off %lld, on again %lld",
-                  boost, clean, plain, volume, slider, off, on);
+            // The times are for reading: a sound device that stutters costs some in every version (2026-12-31).
+            qInfo("boost %d, noise removed %d: sound started anew %d times; ms not played: nothing done %lld, a volume %lld, the slider for 0.4 s %lld, a sound off %lld, on again %lld",
+                  boost, clean, int(anew.count()), plain, volume, slider, off, on);
 #ifdef Q_OS_WIN
-            for (qint64 ms : {volume, slider, off, on}) QVERIFY2(ms < 60 || !own.isEmpty(), qPrintable(QString("%1 ms lost").arg(ms)));
+            QCOMPARE(anew.count(), 0);
 #endif
             if (clean) continue; // the test clip's tones pass for noise
             const double both = loud();
@@ -3580,6 +3583,101 @@ private slots:
         write("boost-cleaned");
         player.setLoudnessBoost(false);
         write("cleaned");
+    }
+
+    // The chosen sound device is not there: the clip plays, says so, and one click plays it on the default one.
+    void missingSoundDevice()
+    {
+        const QString state = QDir(m_path).filePath("no-device");
+        QDir(state).removeRecursively();
+        QVERIFY(QDir().mkpath(state));
+        const QString gone = "wasapi/{00000000-1111-2222-3333-444444444444}";
+        AppState(state + "/state.json").setAudioDevice(gone);
+        Launch app(state, m_clip, QDir(m_path).filePath("no-device.log"));
+        QVERIFY(app.mpv);
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        QTRY_VERIFY(app.item("playerUiLoader")->property("item").value<QObject *>()->property("noDevice").toBool());
+        app.wake();
+        QTRY_VERIFY(Launch::searchVisible(app.window->contentItem(), "noDeviceCard"));
+        app.shot("no-device");
+        if (app.mpv->getProperty("audio-device-list").toList().size() < 2) QSKIP("no sound device at all here");
+        QVERIFY(app.click("soundWayOut"));
+        QTRY_VERIFY(!app.mpv->getProperty("current-ao").toString().isEmpty());
+        QTRY_VERIFY(!Launch::searchVisible(app.window->contentItem(), "noDeviceCard"));
+        QCOMPARE(app.services.player.audioDevice(), gone);
+        const double before = app.number("time-pos");
+        QTRY_VERIFY(app.number("time-pos") > before + 0.5);
+    }
+
+    // Another clip from Explorer: the window stays as it is, and a minimised one comes back to what it was.
+    void secondFileKeepsTheWindow()
+    {
+        const QString state = QDir(m_path).filePath("second-file");
+        QDir(state).removeRecursively();
+        QVERIFY(QDir().mkpath(state));
+        Launch app(state, m_clip, QDir(m_path).filePath("second-file.log"));
+        QVERIFY(app.mpv);
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        SingleInstance other("echoplay-e2e-" + QString::number(QCoreApplication::applicationPid()));
+        app.window->setProperty("instance", QVariant::fromValue<QObject *>(&other));
+        const auto handOver = [&] {
+            emit other.fileRequested(m_clip, QDateTime::currentMSecsSinceEpoch());
+            QTest::qWait(700);
+        };
+        auto *chrome = app.window->findChild<WindowChrome *>();
+        chrome->toggleMaximized();
+        QTRY_COMPARE(app.window->visibility(), QWindow::Maximized);
+        handOver();
+        QCOMPARE(app.window->visibility(), QWindow::Maximized);
+        chrome->minimize();
+        QTRY_COMPARE(app.window->visibility(), QWindow::Minimized);
+        handOver();
+        QCOMPARE(app.window->visibility(), QWindow::Maximized);
+        app.key(Qt::Key_F);
+        QTRY_COMPARE(app.window->visibility(), QWindow::FullScreen);
+        handOver();
+        QCOMPARE(app.window->visibility(), QWindow::FullScreen);
+        app.window->setProperty("instance", QVariant::fromValue<QObject *>(nullptr));
+    }
+
+    // A tighter limit for deleted clips asks before it erases any.
+    void deletedClipsAreNotErasedUnasked()
+    {
+        const QString state = QDir(m_path).filePath("bin-limit"), clips = QDir(m_path).filePath("bin-limit-clips");
+        for (const QString &dir : {state, clips}) {
+            QDir(dir).removeRecursively();
+            QVERIFY(QDir().mkpath(dir + "/old"));
+        }
+        const QString old = clips + "/old/clip.mp4";
+        QVERIFY(QFile::copy(m_clip, old));
+        QFile list(state + "/deleted-clips.json");
+        QVERIFY(list.open(QIODevice::WriteOnly));
+        list.write(QJsonDocument(QJsonArray{QJsonObject{{"file", old}, {"since", QDateTime::currentDateTimeUtc().addDays(-10).toString(Qt::ISODate)}, {"size", double(QFileInfo(old).size())}}}).toJson());
+        list.close();
+        Launch app(state, m_clip, QDir(m_path).filePath("bin-limit.log"));
+        QVERIFY(app.mpv);
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        app.item("playerUiLoader")->property("item").value<QObject *>()->setProperty("settingsOpen", true);
+        QTRY_VERIFY(app.item("binDays"));
+        QTRY_VERIFY(app.click("settingsTab-playback"));
+        const auto choose = [&](int days) { QMetaObject::invokeMethod(app.item("binDays"), "chosen", Q_ARG(QVariant, days)); };
+        choose(30); // nothing is that old
+        QTRY_COMPARE(app.services.player.cut().value("keep_days").toInt(), 30);
+        choose(1);
+        QTRY_VERIFY(Launch::searchVisible(app.window->contentItem(), "binAsk"));
+        const QQuickItem *question = app.item("binAsk"), *panel = app.item("settingsOverlay");
+        QTRY_VERIFY(question->mapToItem(panel, QPointF(0, question->height())).y() < panel->height()); // scrolled to, not below the edge
+        app.shot("bin-ask");
+        QVERIFY(QFileInfo::exists(old));
+        QVERIFY(app.click("binKeep"));
+        QTRY_VERIFY(!Launch::searchVisible(app.window->contentItem(), "binAsk"));
+        QCOMPARE(app.services.player.cut().value("keep_days").toInt(), 30);
+        QVERIFY(QFileInfo::exists(old));
+        choose(1);
+        QTRY_VERIFY(Launch::searchVisible(app.window->contentItem(), "binAsk"));
+        QVERIFY(app.click("binErase"));
+        QTRY_VERIFY(!QFileInfo::exists(old));
+        QCOMPARE(app.services.player.cut().value("keep_days").toInt(), 1);
     }
 
     // Minimised, nothing is drawn: Auto must not take that for a slow graphics card.
@@ -4677,7 +4775,7 @@ private slots:
         QVERIFY2(app.playing(), "the clip did not start playing");
 #ifdef Q_OS_WIN
         const auto onTop = [&] { return (GetWindowLongPtrW(HWND(app.window->winId()), GWL_EXSTYLE) & WS_EX_TOPMOST) != 0; };
-        QVERIFY(onTop()); // the first run left it on
+        QTRY_VERIFY(onTop()); // the first run left it on
         app.key(Qt::Key_T);
         QTRY_VERIFY(!onTop());
 #endif

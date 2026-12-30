@@ -167,8 +167,7 @@ int main(int argc, char *argv[])
         instance = std::make_unique<SingleInstance>(SingleInstance::defaultName());
         const qint64 age = MpvItem::processAgeMsNow(); // the hand-over time counts from this process's creation
         const qint64 created = QDateTime::currentMSecsSinceEpoch() - (age < 0 ? 0 : age);
-        if (instance->sendToRunning(asked, created)) return 0;
-        instance->listen();
+        if (!instance->takeOver(asked, created)) return 0;
     }
 
 #ifdef Q_OS_WIN

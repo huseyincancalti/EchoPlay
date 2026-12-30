@@ -2,10 +2,12 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QElapsedTimer>
 #include <QFileOpenEvent>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalSocket>
+#include <QThread>
 #include <QtGlobal>
 
 #ifdef Q_OS_WIN
@@ -13,6 +15,7 @@
 #endif
 
 namespace {
+constexpr int HandOverMs = 3000;       // one that was started a moment earlier: until it answers
 constexpr int ConnectTimeoutMs = 300; // a live instance answers at once; a dead name must not delay start-up
 }
 
@@ -47,6 +50,37 @@ bool SingleInstance::sendToRunning(const QString &file, qint64 sentAtEpochMs)
     if (socket.state() != QLocalSocket::UnconnectedState) socket.waitForDisconnected(ConnectTimeoutMs);
     return sent;
 }
+
+bool SingleInstance::takeOver(const QString &file, qint64 sentAtEpochMs)
+{
+    if (sendToRunning(file, sentAtEpochMs)) return false;
+#ifdef Q_OS_WIN
+    // Two started together both found nobody, and Windows lets both listen under one name: two players, each writing over the
+    // other's settings. The one that has this is the player; the other waits until it answers. If it ends instead, it is us.
+    QElapsedTimer clock;
+    clock.start();
+    while (!(m_only = CreateMutexW(nullptr, FALSE, reinterpret_cast<LPCWSTR>((m_name + "-only").utf16()))) || GetLastError() == ERROR_ALREADY_EXISTS) {
+        if (m_only) CloseHandle(m_only);
+        m_only = nullptr;
+        if (sendToRunning(file, sentAtEpochMs)) return false;
+        if (clock.elapsed() > HandOverMs) break; // it hangs: better two players than none
+        QThread::msleep(20);
+    }
+#endif
+    listen();
+    return true;
+}
+
+void SingleInstance::stopListening()
+{
+    m_server.close();
+#ifdef Q_OS_WIN
+    if (m_only) CloseHandle(m_only);
+    m_only = nullptr;
+#endif
+}
+
+SingleInstance::~SingleInstance() { stopListening(); }
 
 bool SingleInstance::listen()
 {

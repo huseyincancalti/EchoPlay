@@ -16,16 +16,19 @@ class SingleInstance : public QObject
 
 public:
     explicit SingleInstance(const QString &serverName, QObject *parent = nullptr);
+    ~SingleInstance() override;
 
     static QString defaultName(); // "echoplay-<user>": one per user, not per machine
 
+    // True: this one is the player from now on, and listens. False: another one is, and has the file.
+    bool takeOver(const QString &file, qint64 sentAtEpochMs);
     // True when a running instance took the message. An empty file only asks it to come to the front.
     bool sendToRunning(const QString &file, qint64 sentAtEpochMs);
     // Become the running instance. Call it only after sendToRunning returned false.
     bool listen();
     bool eventFilter(QObject *watched, QEvent *event) override; // the application's QFileOpenEvent
     // The app is closing: the next launch must not hand its file to this process, it would be lost.
-    void stopListening() { m_server.close(); }
+    void stopListening();
 
 signals:
     void fileRequested(const QString &file, qint64 sentAtEpochMs);
@@ -36,4 +39,5 @@ private:
 
     QString m_name;
     QLocalServer m_server;
+    void *m_only = nullptr; // Windows: a named mutex, held by the player
 };

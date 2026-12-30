@@ -73,9 +73,7 @@ Window {
                 root.handOverSentMs = sentMs
                 root.openPath(file)
             }
-            root.show()
-            root.raise()
-            root.requestActivate()
+            chrome.bringToFront()
         }
     }
 
@@ -435,6 +433,11 @@ Window {
         if (hearing !== "drag") return
         hearing = ""
         MixerController.hearOwn()
+    }
+    // For this run: the chosen device stays chosen, for when it is plugged in again.
+    function playOnDefaultDevice() {
+        mpv.setProperty("audio-device", "auto")
+        MixerController.startAnew()
     }
     function applyPlayerSettings() {
         const options = PlayerSettings.mpvOptions(mpv.observed("path") || root.file)

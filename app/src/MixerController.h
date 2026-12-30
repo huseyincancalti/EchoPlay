@@ -48,6 +48,7 @@ public:
     // raw: not even its mono.
     Q_INVOKABLE void hear(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited, bool raw);
     Q_INVOKABLE void hearOwn();
+    Q_INVOKABLE void startAnew(); // mpv let go of the sounds, as without a sound device
     // Without boost and cleaning, or only one of the sounds, as recorded: ready at once wherever the seek bar is dragged to. Until hearOwn().
     Q_INVOKABLE void hearPlain();
 

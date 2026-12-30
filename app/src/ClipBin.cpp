@@ -30,14 +30,27 @@ QString freeName(const QString &folder, const QFileInfo &clip)
 
 } // namespace
 
-ClipBin::ClipBin(const QString &list, QObject *parent) : QObject(parent), m_list(list)
+ClipBin::ClipBin(const QString &list, QObject *parent) : QObject(parent), m_list(list), m_loaded(load()) {}
+
+// A damaged list is put aside, not written over: it says where deleted clips are.
+bool ClipBin::load()
 {
     QFile file(m_list);
-    if (!file.open(QIODevice::ReadOnly)) return;
-    for (const QJsonValue &value : QJsonDocument::fromJson(file.readAll()).array()) {
-        const Clip clip{value["file"].toString(), QDateTime::fromString(value["since"].toString(), Qt::ISODate), value["size"].toDouble()};
-        if (!clip.file.isEmpty() && clip.since.isValid()) m_clips.append(clip);
+    if (!file.exists()) return true;
+    if (!file.open(QIODevice::ReadOnly)) return false;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+    file.close();
+    if (!document.isArray()) {
+        QFile::remove(m_list + ".bad");
+        QFile::rename(m_list, m_list + ".bad");
     }
+    QList<Clip> clips;
+    for (const QJsonValue &value : document.array()) {
+        const Clip clip{value["file"].toString(), QDateTime::fromString(value["since"].toString(), Qt::ISODate), value["size"].toDouble()};
+        if (!clip.file.isEmpty() && clip.since.isValid()) clips.append(clip);
+    }
+    m_clips = clips + m_clips;
+    return true;
 }
 
 double ClipBin::bytes() const
@@ -51,6 +64,7 @@ QString ClipBin::folder() const { return m_clips.isEmpty() ? QString() : QFileIn
 
 void ClipBin::put(const QString &path, const QString &folderName)
 {
+    if (!m_loaded) m_loaded = load();
     const QFileInfo clip(path);
     const QString folder = clip.absolutePath() + '/' + folderName, to = freeName(folder, clip);
     // Written before it moves: a deleted clip is never forgotten.
@@ -94,24 +108,40 @@ void ClipBin::restoreLast()
     if (!m_clips.isEmpty()) restore(m_clips.last().file);
 }
 
-void ClipBin::tidy(int days, double bytes)
+QList<ClipBin::Clip> ClipBin::leaving(int days, double bytes) const
 {
-    forgetTaken();
-    if (m_clips.isEmpty() || (days <= 0 && bytes <= 0)) return;
+    QList<Clip> out;
+    if (days <= 0 && bytes <= 0) return out;
     const QDateTime now = QDateTime::currentDateTimeUtc();
-    QList<Clip> rest;
     double held = 0; // what is there: an unplugged disk's clips take no room
-    for (const Clip &clip : std::as_const(m_clips)) held += QFileInfo::exists(clip.file) ? clip.size : 0;
+    for (const Clip &clip : m_clips) held += QFileInfo::exists(clip.file) ? clip.size : 0;
     for (qsizetype i = 0; i < m_clips.size(); ++i) {
         const Clip &clip = m_clips[i];
         const bool old = days > 0 && clip.since.secsTo(now) >= days * 86400LL;
         const bool many = bytes > 0 && held > bytes && i + 1 < m_clips.size();
-        if ((old || many) && QFile::remove(clip.file)) {
-            held -= clip.size;
-            QDir().rmdir(QFileInfo(clip.file).absolutePath());
-        } else {
-            rest.append(clip);
-        }
+        if ((!old && !many) || !QFileInfo::exists(clip.file)) continue;
+        held -= clip.size;
+        out.append(clip);
+    }
+    return out;
+}
+
+QVariantMap ClipBin::wouldErase(int days, double bytes) const
+{
+    double size = 0;
+    const QList<Clip> clips = leaving(days, bytes);
+    for (const Clip &clip : clips) size += clip.size;
+    return {{"count", int(clips.size())}, {"bytes", size}};
+}
+
+void ClipBin::tidy(int days, double bytes)
+{
+    forgetTaken();
+    QList<Clip> rest = m_clips;
+    for (const Clip &clip : leaving(days, bytes)) {
+        if (!QFile::remove(clip.file)) continue; // open somewhere: the next time
+        QDir().rmdir(QFileInfo(clip.file).absolutePath());
+        rest.removeIf([&clip](const Clip &other) { return other.file == clip.file; });
     }
     if (rest.size() == m_clips.size()) return;
     write(rest);
@@ -131,6 +161,7 @@ void ClipBin::forgetTaken()
 
 bool ClipBin::write(const QList<Clip> &clips)
 {
+    if (!m_loaded) return false; // nothing is written over a list that could not be read: put() reads it again
     QJsonArray list;
     for (const Clip &clip : clips) list.append(QJsonObject{{"file", clip.file}, {"since", clip.since.toString(Qt::ISODate)}, {"size", clip.size}});
     QSaveFile file(m_list);

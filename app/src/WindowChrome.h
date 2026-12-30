@@ -32,6 +32,7 @@ public:
     Q_INVOKABLE void attach(QQuickWindow *window);
     Q_INVOKABLE void toggleMaximized();
     Q_INVOKABLE void minimize();
+    Q_INVOKABLE void bringToFront(); // as it is: maximized and full screen stay, minimized comes back to what it was
     Q_INVOKABLE void toggleFullScreen(); // back to where it came from, maximized or not
     Q_INVOKABLE void setAlwaysOnTop(bool on);
     // Where the window is when not maximized or full screen, in Windows' own numbers, and whether it is maximized:

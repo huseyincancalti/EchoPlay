@@ -86,6 +86,12 @@ void MixerController::hearOwn()
     if (m_applied) emit outputChanged(m_last.lavfiComplex, m_last.aid);
 }
 
+void MixerController::startAnew()
+{
+    emit outputChanged(QString(), "no");
+    hearOwn();
+}
+
 void MixerController::hearPlain()
 {
     if (m_applied && SoundLevels::available()) {

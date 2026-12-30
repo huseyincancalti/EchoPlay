@@ -1,15 +1,18 @@
 import QtQuick
 import EchoPlay
 
-// Every track off: said over the chip while the chrome is up, not over the picture all the time.
+// No sound, why, and the way out: said over the chip while the chrome is up, not over the picture all the time.
 Popover {
     id: card
     TextSize.part: "notices"
 
     required property var ui
+    required property string title
+    required property string body
+    required property string way
+    signal taken()
     readonly property var glass: Theme.tokens.glass
 
-    objectName: "noSoundCard"
     backdrop: ui.backdrop
     width: Math.round(320 * TextSize.scale)
     implicitHeight: column.height + 32
@@ -30,7 +33,7 @@ Popover {
             }
             Label {
                 anchors.verticalCenter: parent.verticalCenter
-                text: I18n.strings.no_sound_title
+                text: card.title
                 color: card.glass.text
                 textSize: Theme.tokens.type.label
                 font.weight: Font.Bold
@@ -41,16 +44,16 @@ Popover {
             leftPadding: 32
             topPadding: 4
             wrapMode: Text.WordWrap
-            text: I18n.strings.no_sound_body
+            text: card.body
             color: card.glass.textMuted
             textSize: Theme.tokens.type.small
         }
         Item { width: 1; height: 12 }
         TextButton {
             x: 32
-            objectName: "turnAllOn"
-            text: I18n.strings.turn_all_on
-            onClicked: MixerController.setAllEnabled(true)
+            objectName: "soundWayOut"
+            text: card.way
+            onClicked: card.taken()
         }
     }
 }

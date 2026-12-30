@@ -42,6 +42,13 @@ bool flag(const mpv_node &map, const char *key)
     return node && node->format == MPV_FORMAT_FLAG && node->u.flag;
 }
 
+bool endIsReadable(const QString &path)
+{
+    QFile file(path);
+    char last;
+    return file.open(QIODevice::ReadOnly) && file.seek(file.size() - 1) && file.read(&last, 1) == 1;
+}
+
 // A path in an EDL, whatever signs it has.
 QByteArray quoted(const QString &path)
 {
@@ -166,6 +173,7 @@ bool CutSaver::save(const QString &file, const QVariantList &parts, const QVaria
     m_pieces.clear();
     m_clips.clear();
     m_outputs.clear();
+    m_missing = QVariantList(m_join ? 1 : m_parts.size(), 0.0);
     m_error.clear();
     m_problem.clear();
     m_progress = 0;
@@ -337,7 +345,8 @@ void CutSaver::drainEvents()
             const auto *message = static_cast<mpv_event_log_message *>(e->data);
             m_lastLog = QString::fromUtf8(message->text).trimmed();
             const QByteArray from(message->prefix);
-            if (from.contains("recorder") || from.contains("muxer") || from.contains("encode")) m_writeFailed = true;
+            // Not "demuxer": what the recording did not give, looked() says.
+            if (from.contains("recorder") || (from.contains("muxer") && !from.contains("demuxer")) || from.contains("encode")) m_writeFailed = true;
         } else if (e->event_id == MPV_EVENT_PROPERTY_CHANGE) {
             const auto *p = static_cast<mpv_event_property *>(e->data);
             if (p->format == MPV_FORMAT_NODE) cacheGrew(*static_cast<mpv_node *>(p->data));
@@ -373,6 +382,17 @@ void CutSaver::stepDone(const QString &error)
     if (m_step == Step::Read && m_mpv) { // of the recording itself: a Matroska piece does not say its rate
         m_rate = number(m_mpv, "container-fps");
         m_pictures = number(m_mpv, "video-params/w") > 0;
+        // A disk that stops answering looks to mpv like the end of the file, and so does a recording cut off by a crash.
+        const Part &part = m_parts[m_part];
+        const double missing = m_cached ? std::min(part.end, number(m_mpv, "duration")) - m_sourceEnd : 0;
+        if (missing > 1) {
+            if (!endIsReadable(m_file) || m_sourceEnd - part.start < 0.2) {
+                m_problem = "source";
+                return finish(QString("the recording can be read up to %1 s").arg(m_sourceEnd));
+            }
+            QVariant &ofClip = m_missing[m_join ? 0 : m_part];
+            ofClip = ofClip.toDouble() + missing;
+        }
     }
     stop();
     QString why = error;
@@ -597,7 +617,7 @@ void CutSaver::finish(const QString &error)
         m_outputs.clear();
         const QVariantMap folder = folderState(m_folder);
         QFile source(m_file);
-        m_problem = !source.open(QIODevice::ReadOnly) ? "source" : !folder.value("ok").toBool() ? "folder"
+        if (m_problem.isEmpty()) m_problem = !source.open(QIODevice::ReadOnly) ? "source" : !folder.value("ok").toBool() ? "folder"
                     : free < 64e6 ? "full" : "other";
         m_state = "failed";
     }

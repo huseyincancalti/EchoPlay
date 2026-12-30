@@ -12,6 +12,7 @@ const QStringList Tiers{"ultra", "normal", "low"}; // best first
 constexpr double DropThreshold = 6;  // frames dropped in one tick that count as a bad tick
 constexpr int BadStreakNeeded = 3;   // ~6 s of drops before stepping down
 constexpr int GoodStreakNeeded = 5;  // ~10 s clean before stepping up
+constexpr int UltraStreakNeeded = 15; // ~30 s clean before trying the expensive Ultra tier
 
 } // namespace
 
@@ -64,7 +65,6 @@ void PictureQuality::setPref(const QString &pref)
     m_state->setQuality(pref);
     m_badStreak = m_goodStreak = 0;
     if (pref != "auto") setActive(pref);
-    else if (m_active == "ultra") setActive("normal"); // Auto never uses it
     emit changed();
 }
 
@@ -97,8 +97,8 @@ void PictureQuality::tick(double frameDropCount)
     }
     m_badStreak = 0;
     const QString up = i > 0 ? Tiers[i - 1] : QString();
-    if (up.isEmpty() || up == "ultra" || m_blocked.contains(up)) return;
-    if (++m_goodStreak >= GoodStreakNeeded) {
+    if (up.isEmpty() || m_blocked.contains(up)) return;
+    if (++m_goodStreak >= (up == "ultra" ? UltraStreakNeeded : GoodStreakNeeded)) {
         m_goodStreak = 0;
         setActive(up);
     }

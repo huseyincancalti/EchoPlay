@@ -41,14 +41,14 @@ private slots:
         QCOMPARE(m_quality->active(), QString("normal"));
     }
 
-    void autoNeverGoesToUltra()
+    void ultraNeedsALongCleanStretch()
     {
-        for (int i = 0; i < 60; ++i) m_quality->tick(0); // two minutes without a dropped frame
+        m_quality->tick(0);
+        for (int i = 0; i < 14; ++i) m_quality->tick(0);
         QCOMPARE(m_quality->active(), QString("normal"));
-        m_quality->setPref("ultra");
+        m_quality->tick(0);
         QCOMPARE(m_quality->active(), QString("ultra"));
-        m_quality->setPref("auto");
-        QCOMPARE(m_quality->active(), QString("normal"));
+        QCOMPARE(m_quality->activeOptions().value("scale").toString(), QString("ewa_lanczossharp"));
     }
 
     void aCounterResetIsNotABadTick()

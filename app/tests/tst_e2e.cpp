@@ -3359,7 +3359,7 @@ private slots:
             const QQuickItem *bar = app.item("seekBar");
             return bar->mapToScene(QPointF(bar->width() * part, bar->height() / 2)).toPoint();
         };
-        for (const auto &[boost, clean] : QList<std::pair<bool, bool>>{{false, false}, {true, true}}) {
+        for (const auto &[boost, clean] : QList<std::pair<bool, bool>>{{false, false}, {true, false}, {true, true}}) {
             app.services.player.setLoudnessBoost(boost);
             app.services.mixer.setClean(2, clean);
             app.services.mixer.setAllEnabled(true);

@@ -528,6 +528,30 @@ private slots:
                  QByteArray("406,722"));
     }
 
+    // A phone's recording lies on its side and says "turn me": the small clip stands as the recording does.
+    void turnedIntoASize()
+    {
+        if (!CutSaver::canShrink()) QSKIP("no encoder here");
+        const QString flat = m_dir.filePath("flat.mp4");
+        run(ECHOPLAY_FFMPEG, {"-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=640x720:r=30:d=4", "-f", "lavfi", "-i", "color=blue:s=640x720:r=30:d=4",
+                              "-f", "lavfi", "-i", "sine=d=4", "-filter_complex", "[0][1]hstack[v]", "-map", "[v]", "-map", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", flat});
+        CutSaver saver(nullptr);
+        for (const char *turn : {"90", "180", "270"}) {
+            const QString file = m_dir.filePath(QString("turned%1.mp4").arg(turn));
+            run(ECHOPLAY_FFMPEG, {"-v", "error", "-y", "-display_rotation", turn, "-i", flat, "-map", "0", "-c", "copy", file});
+            const QString output = saved(saver, file, part(1, 3, "small"), with(keep(1), "limit", 5e6)).value(0);
+            QVERIFY2(!output.isEmpty(), qPrintable(saver.error()));
+            const auto look = [](const QString &of) { // the four corners as a player shows them, and which side is longer
+                return run(ECHOPLAY_FFMPEG, {"-v", "error", "-ss", "1", "-i", of, "-frames:v", "1", "-vf", "scale='if(gt(iw,ih),4,2)':'if(gt(iw,ih),2,4)':flags=area", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"});
+            };
+            const QByteArray wanted = look(file), got = look(output);
+            QCOMPARE(got.size(), 24);
+            for (int i = 0; i < 24; ++i) QVERIFY2(std::abs(uchar(got[i]) - uchar(wanted[i])) < 40, (QByteArray(turn) + ": " + got.toHex() + " not " + wanted.toHex()).constData());
+            // An option the encoder does not understand is dropped without a word, and Baseline looks worse at the same size.
+            QCOMPARE(run(ECHOPLAY_FFPROBE, {"-v", "error", "-select_streams", "v", "-show_entries", "stream=profile", "-of", "csv=p=0", output}).trimmed(), QByteArray("High"));
+        }
+    }
+
     // Odd sizes, upright, HDR, wide sound, very short, picture that never compresses, and a limit far too small.
     void unusualIntoASize()
     {
@@ -561,6 +585,25 @@ private slots:
         saved(saver, m_moving, part(0, 9), with(with(keep(1), "limit", 20e3), "folder", folder)); // cannot be: said, nothing left
         QCOMPARE(saver.state(), QString("failed"));
         QVERIFY(QDir(folder).isEmpty(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot));
+    }
+
+    // tools/size-quality.py: ECHOPLAY_SIZE_CLIP saved as ECHOPLAY_SIZE_JOBS, "start end MB upright name" each, into ECHOPLAY_SIZE_OUT.
+    void forSizeQuality()
+    {
+        const QString clip = qEnvironmentVariable("ECHOPLAY_SIZE_CLIP");
+        if (clip.isEmpty()) QSKIP("tools/size-quality.py");
+        CutSaver saver(nullptr);
+        for (const QString &job : qEnvironmentVariable("ECHOPLAY_SIZE_JOBS").split(';')) {
+            const QStringList of = job.split(' ');
+            QVariantMap options = with(with(keep(1), "folder", qEnvironmentVariable("ECHOPLAY_SIZE_OUT")), "limit", of[2].toDouble() * 1e6);
+            options["upright"] = of[3].toDouble();
+            QElapsedTimer took;
+            took.start();
+            QVERIFY(saver.save(clip, part(of[0].toDouble(), of[1].toDouble(), of[4]), options));
+            QTRY_VERIFY_WITH_TIMEOUT(saver.state() != "saving", 280000);
+            QVERIFY2(saver.state() == "done", qPrintable(saver.error()));
+            qInfo("%s took %.1f s", qPrintable(of[4]), took.elapsed() / 1000.0);
+        }
     }
 
     // ECHOPLAY_CUT_ROUNDS=<n>: that many saves with everything drawn by lot, some stopped halfway. The recording stays as it

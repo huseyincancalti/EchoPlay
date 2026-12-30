@@ -1413,9 +1413,12 @@ private slots:
             QVERIFY(Launch::searchVisible(app.window->contentItem(), "errorOpen"));
             // The whole report is on the card from the start. Copy details would overwrite the clipboard of whoever sits
             // at the PC: the report is read from the screen.
-            const QString text = app.item("errorText")->property("text").toString();
+            const auto report = [&] { return app.item("errorText")->property("text").toString(); };
+            QTRY_VERIFY2(report().contains("Failed to recognize file format"), qPrintable(report())); // mpv's last line, after the failure
+            app.mpv->command(QVariantList{"no-such-command"}); // however late a line comes, the report has it
+            QTRY_VERIFY2(report().contains("no-such-command"), qPrintable(report()));
+            const QString text = report();
             QVERIFY2(text.contains("Cause, from the mpv engine: unrecognized file format."), qPrintable(text));
-            QVERIFY2(text.contains("Failed to recognize file format"), qPrintable(text)); // mpv's last line, after the failure
             QVERIFY2(text.contains("a-broken.mp4"), qPrintable(text));
             QVERIFY2(text.contains("Last log lines:"), qPrintable(text));
             QVERIFY2(!text.contains(QDir::home().dirName(), Qt::CaseInsensitive), qPrintable(text));
@@ -3170,6 +3173,12 @@ private slots:
                 QVERIFY(app.click("cutNoTracks"));
                 for (const char *track : {"cutTrack-2", "cutTrack-1", "cutTrack-4"}) QVERIFY(app.click(track));
             }
+            if (!kind.picture) { // without its only sound nothing would be left to save
+                QTRY_COMPARE(app.item("cutGo")->opacity(), 1.0);
+                QVERIFY(app.click("cutTrack-0"));
+                QTRY_VERIFY(app.item("cutGo")->opacity() < 0.9);
+                QVERIFY(app.click("cutTrack-0"));
+            }
             QTest::qWait(300);
             app.shot("cut-any-" + QFileInfo(kind.file).baseName() + "-render");
             QTRY_COMPARE(app.item("cutGo")->opacity(), 1.0);
@@ -3186,6 +3195,40 @@ private slots:
             if (kind.tracks == 10) QCOMPARE(Mp4TrackNames::read(output).audio, (QStringList{"", "Discord", "Spotify"}));
             QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
         }
+    }
+
+    // Another recording is opened while clips are written: the first one's marks say afterwards that they are saved, and an
+    // update that was to start now waits for them.
+    void savedWhileAnotherPlays()
+    {
+        const QString state = QDir(m_path).filePath("cut-meanwhile"), clips = QDir(m_path).filePath("cut-meanwhile-clips");
+        for (const QString &dir : {state, clips}) {
+            QDir(dir).removeRecursively();
+            QVERIFY(QDir().mkpath(dir));
+        }
+        const QString first = clips + "/first.mp4", second = clips + "/second.mp4";
+        QVERIFY(QFile::copy(m_clip, first) && QFile::copy(m_clip, second));
+        Launch app(state, first, QDir(m_path).filePath("cut-meanwhile.log"));
+        QVERIFY(app.mpv);
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        const double duration = app.mpv->getProperty("duration").toDouble();
+        app.key(Qt::Key_E, Qt::ControlModifier);
+        QTRY_VERIFY(app.item("cutScreen"));
+        app.item("cutScreen")->setProperty("at", 30.0);
+        QVERIFY(app.click("cutAdd"));
+        QTRY_COMPARE(app.item("cutScreen")->property("parts").toList().size(), 2);
+        if (CutSaver::canShrink()) app.services.player.setCut("limit", 10); // takes a few seconds
+        QVERIFY(app.click("cutRender"));
+        QTRY_VERIFY(app.item("cutGo") && app.item("cutGo")->opacity() > 0.9);
+        QVERIFY(app.click("cutGo"));
+        QMetaObject::invokeMethod(app.window, "openPath", Q_ARG(QVariant, second));
+        QTRY_VERIFY(!app.item("cutScreen"));
+        QTRY_VERIFY_WITH_TIMEOUT(app.services.cuts.state() != "saving", 60000);
+        QVERIFY2(app.services.cuts.state() == "done", qPrintable(app.services.cuts.error()));
+        const QVariantMap marks = app.services.cutMarks.marks(first, duration);
+        QCOMPARE(marks.value("parts").toList().size(), 2);
+        QVERIFY(marks.value("saved").toBool());
+        QVERIFY(app.services.cutMarks.marks(second, duration).isEmpty());
     }
 
     // Dragging an edge, the playhead over the whole recording, the zoom, playing: how long the longest gap between two frames

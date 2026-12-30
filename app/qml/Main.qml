@@ -169,9 +169,9 @@ Window {
         const path = entry ? entry.filename : root.file
         root.fileError = {path: path, why: why}
     }
-    // Asked for when it is needed: mpv writes its last line about a failure just after it reports the failure.
+    // It grows with the log: mpv writes its last line about a failure after it reports the failure, on a busy PC much later.
     function errorReportText() {
-        return ErrorReport.report(root.fileError.path, root.fileError.why, mpv.recentLog(), UpdateCheck.currentVersion,
+        return ErrorReport.report(root.fileError.path, root.fileError.why, mpv.recentLog, UpdateCheck.currentVersion,
                                   mpv.observed("mpv-version") || "mpv")
     }
     // Once per file, on its first restart: where it was left, by the resume setting.
@@ -434,6 +434,7 @@ Window {
     Connections {
         target: CutSaver
         function onStateChanged() {
+            Updater.setHeld(CutSaver.state === "saving")
             if (!root.closeWhenSaved || CutSaver.state === "saving") return
             root.closeWhenSaved = false
             if (CutSaver.state !== "done") return // failed: it stays and shows why

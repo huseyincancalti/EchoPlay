@@ -386,8 +386,10 @@ void CutSaver::stepDone(const QString &error)
         const double size = double(QFileInfo(m_target).size());
         if (!why.isEmpty() && m_hardware) m_hardware = false; // no encoder in this graphics card, or it is busy
         else if (why.isEmpty() && size > m_limit && ++m_tries < 6) {
-            m_squeeze *= m_limit / size * 0.95;
-            if (m_tries == 2 && m_hardware) { // below some size a graphics card does not go, whatever it is asked for
+            m_squeeze *= m_limit / size * 0.92; // enough for the next of those steps
+            // Below some size a graphics card does not go, whatever it is asked for. Not after two tries: it takes the rate in steps,
+            // and a little less can give the same file again.
+            if (m_tries == 3 && m_hardware) {
                 m_hardware = false;
                 m_squeeze = 1;
             }
@@ -531,12 +533,16 @@ CutSaver::Options CutSaver::shrinkOptions(const Picture &from, double limit, dou
     const double sound = !withSound ? 0 : all > 800e3 ? SoundRate : 64e3, picture = std::clamp(all - sound, 60e3, 40e6);
     Options options = {
         {"ovc", "h264_mf"}, {"oac", "aac"}, {"oacopts", "b=" + QByteArray::number(qint64(sound))},
-        {"ovcopts", "rate_control=pc_vbr,hw_encoding=" + QByteArray(hardware ? "1" : "0") + ",b=" + QByteArray::number(qint64(picture)) + ",maxrate=" + QByteArray::number(qint64(picture * 1.4))},
+        // 100: High, or it is Constrained Baseline and falls apart sooner; "high" by name is not understood and not said. The
+        // processor's encoder is quick and careless unless asked: compression_level.
+        {"ovcopts", QByteArray("rate_control=pc_vbr,profile=100,hw_encoding=") + (hardware ? "1" : "0,compression_level=100") + ",b=" + QByteArray::number(qint64(picture)) + ",maxrate=" + QByteArray::number(qint64(picture * 1.4))},
         {"ofopts", "movflags=+faststart"}, {"audio-channels", "stereo"}};
     if (from.width <= 0 || from.height <= 0) return options;
     QByteArray slice = CutSaver::slice(from);
     const bool wide = slice.isEmpty() && from.width >= from.height;
-    const double side = slice.isEmpty() ? std::min(from.width, from.height) : from.height * 9 / 16, wanted = picture >= 12e6 ? 2160 : picture >= 8e6 ? 1440 : picture >= 4e6 ? 1080 : picture >= 1.8e6 ? 720 : picture >= 800e3 ? 480 : 360;
+    const double side = slice.isEmpty() ? std::min(from.width, from.height) : from.height * 9 / 16, wanted = picture >= 12e6 ? 2160 : picture >= 8e6 ? 1440
+        // Measured with VMAF on game recordings: a graphics card fills a bigger picture with these, the processor's encoder does not.
+        : picture >= (hardware ? 2.2e6 : 4e6) ? 1080 : picture >= (hardware ? 1e6 : 1.8e6) ? 720 : picture >= (hardware ? 500e3 : 800e3) ? 480 : 360;
     // Asked for less twice and still too big: at its coarsest an encoder goes no lower at this size of picture. Then a smaller one.
     const double less = squeeze > 0.65 ? 1 : squeeze > 0.4 ? 2.0 / 3 : squeeze > 0.2 ? 0.5 : 1.0 / 3;
     const QByteArray small = QByteArray::number(int(std::max(std::min(side, 144.0), std::min(side, wanted) * less)) / 2 * 2);
@@ -580,6 +586,7 @@ bool CutSaver::giveNames()
 void CutSaver::finish(const QString &error)
 {
     stop();
+    const double free = double(QStorageInfo(m_folder).bytesAvailable()); // before the half clip goes, which was what filled it
     m_dir.reset(); // after mpv let go of its files
     m_error = error;
     if (error.isEmpty()) {
@@ -591,7 +598,7 @@ void CutSaver::finish(const QString &error)
         const QVariantMap folder = folderState(m_folder);
         QFile source(m_file);
         m_problem = !source.open(QIODevice::ReadOnly) ? "source" : !folder.value("ok").toBool() ? "folder"
-                    : folder.value("free").toDouble() < 64e6 ? "full" : "other";
+                    : free < 64e6 ? "full" : "other";
         m_state = "failed";
     }
     emit progressChanged();

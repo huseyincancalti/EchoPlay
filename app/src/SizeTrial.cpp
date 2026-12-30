@@ -138,7 +138,7 @@ QPair<QImage, QImage> trial(const QString &file, double at, double length, doubl
     const double share = limit * Length / std::max(length, Length) * 1.4;
     bool written = false, hardware = CutSaver::triesCard();
     double squeeze = 1;
-    for (int tries = 0; tries < 5 && !*stopped; ++tries) {
+    for (int tries = 0; tries < 6 && !*stopped; ++tries) {
         QFile::remove(small);
         {
             Player player(file, with(CutSaver::shrinkOptions(picture, limit, length, sound, squeeze, hardware), {{"o", small.toUtf8()}, {"start", seconds(from)}, {"length", seconds(Length)}, {"aid", "no"}}), stopped);
@@ -148,11 +148,11 @@ QPair<QImage, QImage> trial(const QString &file, double at, double length, doubl
         written = written && size > 0;
         if (written && size <= share) break;
         if (!written && !hardware) break;
-        if (!written || (hardware && tries >= 1)) {
+        if (!written || (hardware && tries >= 2)) {
             hardware = false;
             squeeze = 1;
         } else {
-            squeeze *= share / size * 0.95;
+            squeeze *= share / size * 0.92;
         }
     }
     if (!written || before.isNull()) return {};

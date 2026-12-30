@@ -431,6 +431,7 @@ void MpvItem::drainEvents()
         if (e->event_id == MPV_EVENT_PLAYBACK_RESTART) {
             m_recentLog.clear(); // it plays: what came before says nothing about a later failure. Not at START_FILE, which
             emit playbackRestarted(); // a client reads after the log messages that follow it
+            emit recentLogChanged();
         }
         if (e->event_id == MPV_EVENT_START_FILE) emit fileStarted();
         if (e->event_id == MPV_EVENT_COMMAND_REPLY && e->reply_userdata == ScreenshotReply) emit screenshotFinished(e->error >= 0);
@@ -440,6 +441,7 @@ void MpvItem::drainEvents()
             const auto *message = static_cast<mpv_event_log_message *>(e->data);
             m_recentLog << QString("[%1] %2").arg(message->prefix, QString::fromUtf8(message->text).trimmed());
             if (m_recentLog.size() > RecentLogLines) m_recentLog.removeFirst();
+            emit recentLogChanged();
         }
         if (e->event_id == MPV_EVENT_END_FILE) {
             const auto *end = static_cast<mpv_event_end_file *>(e->data);

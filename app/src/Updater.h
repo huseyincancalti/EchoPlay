@@ -49,6 +49,8 @@ public:
     // Nobody is watching this one: a failure goes back to idle without a word, and the next run asks again. Does
     // nothing while downloading, waiting or installing.
     Q_INVOKABLE void installOnClose(const QString &url, const QString &sha256, const QString &version);
+    // Clips are being written: a setup that should start now waits for them ("ready"), or it would end EchoPlay in the middle.
+    Q_INVOKABLE void setHeld(bool held);
     // Downloading -> idle, the partial file removed.
     Q_INVOKABLE void cancel();
     // What earlier updates left: a setup is still running when it reopens EchoPlay, so it cannot remove itself. One still
@@ -88,4 +90,6 @@ private:
     qint64 m_received = 0;
     qint64 m_total = 0;
     bool m_onClose = false;
+    bool m_held = false;
+    bool m_waiting = false; // to start as soon as it is not held any more
 };

@@ -12,6 +12,7 @@ use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_ulong, c_void};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr;
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 const RATE: c_ulong = 48000;
 const HOP: usize = 480;
@@ -31,12 +32,38 @@ fn params() -> RuntimeParams {
     RuntimeParams::default_with_ch(1).with_thresholds(-15.0, 35.0, 35.0)
 }
 
+// Reading the model takes 0.3 to 0.5 s, and mpv makes its filters anew after every change in the mixer: it is read once, each
+// channel gets a copy. FFmpeg unloads the plugin with its last filter, which would forget the model, so the plugin stays loaded.
+struct Fresh(Option<DfTract>);
+unsafe impl Send for Fresh {} // see locked()
+static FRESH: OnceLock<Mutex<Fresh>> = OnceLock::new();
+
+// Copies share two of the crate's buffers (Rc), filled anew for every block: only one copy works, or goes, at a time. A player
+// and a save beside it are on two threads. (A second DfTract::init() would part them, but doubles a delay inside: another sound.)
+fn locked() -> Option<MutexGuard<'static, Fresh>> {
+    FRESH.get().map(|fresh| fresh.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetModuleHandleExW(flags: u32, address: *const c_void, module: *mut *mut c_void) -> c_int;
+}
+
+fn fresh_model() -> Option<DfTract> {
+    let fresh = FRESH.get_or_init(|| {
+        let mut module = ptr::null_mut();
+        // GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN
+        unsafe { GetModuleHandleExW(4 | 1, ladspa_descriptor as *const c_void, &mut module) };
+        let model = catch_unwind(|| DfTract::new(DfParams::default(), &params()).ok());
+        Mutex::new(Fresh(model.ok().flatten().filter(|m| m.hop_size == HOP)))
+    });
+    let copy = fresh.lock().unwrap_or_else(PoisonError::into_inner).0.clone();
+    copy
+}
+
 impl Channel {
     fn new() -> Self {
-        let model = catch_unwind(|| DfTract::new(DfParams::default(), &params()).ok())
-            .ok()
-            .flatten()
-            .filter(|m| m.hop_size == HOP);
+        let model = fresh_model();
         Channel { model, noisy: Array2::zeros((1, HOP)), clean: Array2::zeros((1, HOP)), noise: 1, last: vec![Array2::zeros((1, HOP)); BEHIND].into() }
     }
     fn work(&mut self) {
@@ -52,7 +79,10 @@ impl Channel {
             }
         }
         let done = match model {
-            Some(m) => catch_unwind(AssertUnwindSafe(|| m.process(noisy.view(), clean.view_mut()).is_ok())).unwrap_or(false),
+            Some(m) => {
+                let _one = locked();
+                catch_unwind(AssertUnwindSafe(|| m.process(noisy.view(), clean.view_mut()).is_ok())).unwrap_or(false)
+            }
             None => false,
         };
         if let (false, Some(late)) = (done, late) {
@@ -151,6 +181,7 @@ unsafe extern "C" fn run(handle: *mut c_void, samples: c_ulong) {
 }
 
 unsafe extern "C" fn cleanup(handle: *mut c_void) {
+    let _one = locked();
     drop(Box::from_raw(handle as *mut Voice));
 }
 

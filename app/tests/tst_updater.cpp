@@ -117,6 +117,24 @@ private slots:
         QCOMPARE(quit.count(), 1);
     }
 
+    void waitsForClipsBeingWritten()
+    {
+        m_server.routes["/setup"] = {200, m_body};
+        QStringList launched;
+        Updater updater(m_downloads, [&](const QString &path) { launched << path; return true; });
+        updater.setHeld(true);
+        updater.install(m_server.url("/setup"), sha256(m_body), "2.1.0");
+        QTRY_COMPARE(updater.state(), QString("ready"));
+        QVERIFY(launched.isEmpty());
+        QVERIFY(!updater.setupOnClose().isEmpty()); // closed instead: it installs then
+        updater.setHeld(false);
+        QCOMPARE(updater.state(), QString("installing"));
+        QCOMPARE(launched.size(), 1);
+        updater.setHeld(true); // once
+        updater.setHeld(false);
+        QCOMPARE(launched.size(), 1);
+    }
+
     void noShaDownloadsNothing()
     {
         m_server.routes["/setup"] = {200, m_body};

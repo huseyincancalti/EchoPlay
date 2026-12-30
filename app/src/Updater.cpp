@@ -125,8 +125,16 @@ void Updater::finish()
     else launch();
 }
 
+void Updater::setHeld(bool held)
+{
+    m_held = held;
+    if (!held && std::exchange(m_waiting, false)) launch();
+}
+
 void Updater::launch()
 {
+    m_waiting = m_held;
+    if (m_held) return setState("ready");
     setState("installing");
     if (m_launch(m_setupPath)) {
         emit quitRequested();

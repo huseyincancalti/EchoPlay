@@ -163,10 +163,17 @@ Item {
         })
     }
     onCutOpenChanged: if (!cutOpen) readCutMarks()
+    property var saving: null // {path, duration, parts: [{start, end}]}: what CutSaver is writing
     Connections {
         target: CutSaver
         function onStateChanged() { // the recording was changed for another one while the clips were written
             if (ui.cutOpen || (CutSaver.state !== "done" && CutSaver.state !== "failed")) return
+            if (CutSaver.state === "done" && ui.saving) { // the clip screen is gone and cannot say so in its marks
+                const marks = JSON.parse(JSON.stringify(CutMarks.marks(ui.saving.path, ui.saving.duration).parts || [])) // our own objects: C++'s are copied on every read
+                for (const mark of marks) if (ui.saving.parts.some(p => p.start === mark.start && p.end === mark.end)) mark.saved = true
+                CutMarks.keep(ui.saving.path, ui.saving.duration, marks, marks.every(mark => mark.saved))
+                ui.readCutMarks()
+            }
             ui.window.showToast(CutSaver.state === "done" ? I18n.strings.cut_saved.arg(CutSaver.outputs.length) : I18n.strings.cut_failed, 5000)
         }
     }

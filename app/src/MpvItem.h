@@ -41,7 +41,8 @@ public:
     Q_INVOKABLE QVariant observed(const QString &name) const { return m_observed.value(name); }
     Q_INVOKABLE qint64 processAgeMs() const { return processAgeMsNow(); }
     // mpv's last warnings and errors, for the error report.
-    Q_INVOKABLE QStringList recentLog() const { return m_recentLog; }
+    Q_PROPERTY(QStringList recentLog READ recentLog NOTIFY recentLogChanged)
+    QStringList recentLog() const { return m_recentLog; }
     static qint64 processAgeMsNow(); // ms since the OS created this process; -1 if unknown
     Q_INVOKABLE QVariantMap startupMarks() const { return m_marks; } // item_ms, mpv_created_ms
 
@@ -57,6 +58,7 @@ signals:
     void renderReady(); // render context exists: only now can a file with video be loaded
     void playbackRestarted();
     void fileStarted();
+    void recentLogChanged();
     // mpv's end-file reason: eof, stop, quit, error, redirect. With "error", why (mpv_error_string, English:
     // "unrecognized file format", "loading failed", ...) for the "This file can't be opened" state. entryId is its
     // id in mpv's playlist: mpv's path never shows a file that fails at once.

@@ -53,7 +53,8 @@ Item {
     readonly property var disk: CutSaver.folders[folder] || {ok: false, free: 0, names: [], given: [], unknown: true}
     property int typing: 0 // raised with every letter of a name
     readonly property var problems: typing >= 0 ? parts.slice(0, files).map(p => CutSaver.nameProblem(p.name)) : []
-    readonly property bool ready: !tooLong && disk.ok && disk.free > room && problems.every(p => p === "")
+    readonly property bool ready: !tooLong && disk.ok && disk.free > room && problems.every(p => p === "") && !nothing
+    readonly property bool nothing: !ui.hasVideo && kept.length === 0 // a song with no sound chosen
     property bool choosing: false // the folder menu
     property var gone: ({}) // deleted again right here: where each is now
     readonly property var remaining: CutSaver.outputs.filter(file => !gone[file])
@@ -74,6 +75,7 @@ Item {
         const ids = kept.map(t => t.id)
         cut.keep() // the names too
         gone = {}
+        ui.saving = {path: ui.cutPath, duration: ui.duration, parts: written}
         CutSaver.save(ui.cutPath, parts, {folder: folder, tracks: ids, limit: limit * 1e6, upright: upright, join: join,
                                           mix: treated ? MixerController.mixOf(ids, levels(), cleaned(), limited) : ""})
     }
@@ -377,7 +379,7 @@ Item {
                             onClicked: { render.forceActiveFocus(); render.choosing = !render.choosing }
                         }
                     }
-                    Muted { visible: render.limit === 0 && !CutSaver.exactStart(render.ui.cutPath); width: parent.width; text: render.strings.cut_early; textSize: Theme.tokens.type.small }
+                    Muted { visible: (render.limit === 0 || render.join) && !CutSaver.exactStart(render.ui.cutPath); width: parent.width; text: render.strings.cut_early; textSize: Theme.tokens.type.small }
                 }
             }
             Column {
@@ -567,7 +569,7 @@ Item {
                             }
                         }
                     }
-                    Warning { visible: render.tracks.length > 0 && render.kept.length === 0; width: parent.width; text: render.strings.cut_sound_none }
+                    Warning { visible: render.tracks.length > 0 && render.kept.length === 0; width: parent.width; text: render.nothing ? render.strings.cut_sound_needed : render.strings.cut_sound_none }
                     Item {
                         visible: render.treated
                         width: parent.width

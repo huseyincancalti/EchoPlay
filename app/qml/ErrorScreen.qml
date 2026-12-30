@@ -14,18 +14,12 @@ Rectangle {
     readonly property var colors: Theme.colors
     readonly property var strings: I18n.strings
     readonly property string kind: ErrorReport.kind(why)
-    property int stamp // bumped once: mpv writes its last line about a failure just after it reports the failure
-    readonly property string report: { stamp; return window.errorReportText() }
+    readonly property string report: window.errorReportText()
     property bool copied
 
     objectName: "errorScreen"
     color: colors.bg
 
-    Timer {
-        running: true
-        interval: 250
-        onTriggered: screen.stamp++
-    }
     MouseArea { anchors.fill: parent } // nothing reaches the video below
     TitleBar {
         z: 1

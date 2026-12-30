@@ -13,8 +13,8 @@ QT_VERSION="${QT_VERSION:-6.10.3}"   # 6.11.x listing failed in aqt on 2026-10-2
 QT_ARCH=win64_mingw
 MINGW_TOOL=tools_mingw1310
 MINGW_VARIANT=qt.tools.win64_mingw1310
-LIBMPV=libmpv-0.42.0-echoplay2 # the release's tag and the folder; the zip in it is $LIBMPV-x86_64.zip
-LIBMPV_SHA=c7f122c4a6e683efe934f5ac02ebd9ad6b9a19de36a9f609462d01a042f80f8a
+LIBMPV=libmpv-0.42.0-echoplay3 # the release's tag and the folder; the zip in it is $LIBMPV-x86_64.zip
+LIBMPV_SHA=e32d514bc416190243e9b0159724bbb4a85f5b31d51b47a3218671d0468ce99e
 
 cd "$(dirname "$0")/.."
 DEV="$(cygpath -u "${ECHOPLAY_DEV:-$HOME/.echoplay-dev}")"

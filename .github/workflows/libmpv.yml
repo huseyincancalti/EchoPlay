@@ -10,18 +10,53 @@ on:
       - tools/libmpv/**
       - .github/workflows/libmpv.yml
 
+# The toolchain image (compiler and static libraries) is FFmpeg-Builds' own, pinned. They delete old ones, and a pinned one was gone
+# within days: so ours is a copy in this account's packages, made once from UPSTREAM while that still exists. A newer toolchain:
+# put today's digest of ghcr.io/ffmpeg-builds/ffmpeg-builds/win64-gpl:latest here. It brings other library versions, which
+# the build writes into SOURCE.txt: compare them, and run tools/libmpv/compare.py and plays.py, before publishing an engine.
+env:
+  UPSTREAM: ghcr.io/ffmpeg-builds/ffmpeg-builds/win64-gpl
+  DIGEST: sha256:c80951607ab5af25a1e7fb9868c78b896903dc091c97bd36d78700cfa4261f94
+
 jobs:
-  build:
+  toolchain:
     runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    outputs:
+      image: ${{ steps.copy.outputs.image }}
+    steps:
+      - name: Keep a copy of the toolchain image
+        id: copy
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ours="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/echoplay-toolchain"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if ! docker buildx imagetools inspect "$ours@$DIGEST" > /dev/null 2>&1; then
+            docker buildx imagetools create -t "$ours:$(cut -c8-19 <<< "$DIGEST")" "$UPSTREAM@$DIGEST"
+          fi
+          docker buildx imagetools inspect "$ours@$DIGEST" # the same image to the last byte, or this fails
+          echo "image=$ours@$DIGEST" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: toolchain
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     container:
-      image: ghcr.io/ffmpeg-builds/ffmpeg-builds/win64-gpl@sha256:5fe6fa7f309afe276aef084d5c3c83ff164b1d5c89017241032533c141bb882e
+      image: ${{ needs.toolchain.outputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - name: Build
         shell: bash
         env:
           WINEPREFIX: /tmp/wine # meson runs what it compiled
-          IMAGE: win64-gpl@sha256:5fe6fa7f309afe276aef084d5c3c83ff164b1d5c89017241032533c141bb882e
+          IMAGE: win64-gpl@${{ env.DIGEST }}
         run: bash tools/libmpv/build.sh
       - uses: actions/upload-artifact@v4
         with:

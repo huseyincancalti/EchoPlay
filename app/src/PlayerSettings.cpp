@@ -306,9 +306,10 @@ void PlayerSettings::resetShortcuts()
 
 QVariantMap PlayerSettings::mpvOptions(const QString &videoPath) const
 {
-    // keep-open=always, not yes: yes still moves on to the next file of the folder playlist (v1, checked live).
+    // keep-open=always stays on this file's last frame; yes moves on to the next file of the folder playlist and stays on the
+    // last one's (no left a black window there).
     const QString end = endMode();
-    QVariantMap out{{"loop-file", end == "loop" ? "inf" : "no"}, {"keep-open", end == "stop" ? "always" : "no"}};
+    QVariantMap out{{"loop-file", end == "loop" ? "inf" : "no"}, {"keep-open", end == "stop" ? "always" : "yes"}};
 
     // screenshot-dir, not its old alias screenshot-directory: observing the alias misses changes.
     out.insert("screenshot-dir", screenshotDir(videoPath));

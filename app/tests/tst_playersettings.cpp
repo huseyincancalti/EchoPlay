@@ -37,11 +37,11 @@ private slots:
         m_settings->setEndMode("loop");
         QVariantMap o = m_settings->mpvOptions({});
         QCOMPARE(o.value("loop-file").toString(), QString("inf"));
-        QCOMPARE(o.value("keep-open").toString(), QString("no"));
+        QCOMPARE(o.value("keep-open").toString(), QString("yes"));
         m_settings->setEndMode("next");
         o = m_settings->mpvOptions({});
         QCOMPARE(o.value("loop-file").toString(), QString("no"));
-        QCOMPARE(o.value("keep-open").toString(), QString("no"));
+        QCOMPARE(o.value("keep-open").toString(), QString("yes"));
         m_settings->setEndMode("pause"); // not a mode: ignored
         QCOMPARE(m_settings->endMode(), QString("next"));
         QCOMPARE(changed.count(), 2);

@@ -20,7 +20,7 @@ WINDOWS_RS=73
 
 PICTURES=bmp,dds,dpx,exr,gem,hdr,jpegls,pam,pbm,pcx,pfm,pgm,pgmyuv,pgx,phm,photocd,pictor,ppm,psd,qdraw,qoi,sgi,sunrast,targa,tiff,vbn,webp,xbm,xface,xpm,xwd,apng,gif
 TEXT_ART=ansi,bintext,xbin,idf
-FILTERS=null,anull,format,aformat,scale,zscale,tonemap,aresample,fps,setpts,asetpts,settb,asettb,trim,atrim,split,asplit,concat,crop,pad,transpose,hflip,vflip,rotate,yadif,bwdif,hwdownload,hwupload,overlay,hstack,vstack,amix,amerge,join,channelmap,channelsplit,pan,volume,atempo,apad,astats,dynaudnorm,loudnorm,acompressor,alimiter,silencedetect,highpass,adeclick,afwtdn,agate,aeval,amultiply,ladspa
+FILTERS=null,anull,format,aformat,scale,zscale,tonemap,aresample,fps,setpts,asetpts,settb,asettb,trim,atrim,split,asplit,concat,crop,pad,transpose,hflip,vflip,rotate,yadif,bwdif,hwdownload,hwupload,overlay,hstack,vstack,amix,amerge,join,channelmap,channelsplit,pan,volume,atempo,apad,astats,dynaudnorm,loudnorm,acompressor,alimiter,silencedetect,highpass,adeclick,afwtdn,agate,ladspa
 
 group() { echo "::group::$1"; }
 endgroup() { echo "::endgroup::"; }

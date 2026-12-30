@@ -38,6 +38,7 @@ public:
     {
         QString lavfiComplex; // empty = no filter graph
         QString aid;          // "no" or a track id
+        bool levelled = false; // the levelling asked for is inside lavfiComplex
     };
 
     static constexpr double GainMax = 4.0;
@@ -78,10 +79,15 @@ public:
     bool isClean(int id) const { return m_clean.contains(id); }
     void setClean(int id, bool clean); // enables the track
 
-    Output output() const;
+    // levelling: the filters that press down and lift the whole mix (PlayerSettings, without Top). With a cleaned track they go
+    // into the graph, before the cleaning: the lifting reads 7 s ahead, and all of that was cleaned anew for every jump (1.8 s on
+    // the maintainer's PC, 0.5 s now). Without one the caller keeps them as mpv's own filters.
+    Output output(const QString &levelling = {}) const;
 
 private:
     QString chain(int id, const QString &out) const;
+    QString volumeOf(int id) const;
+    QString levelledGraph(const QList<int> &on, QString levelling) const;
 
     QList<Track> m_tracks;
     QSet<int> m_enabled; // may hold ids this file does not have (prefs "1,3" on a 2-track clip), like v1

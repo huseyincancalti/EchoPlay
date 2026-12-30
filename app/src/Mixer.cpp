@@ -126,17 +126,61 @@ QString Mixer::cleaning()
 
 QString Mixer::chain(int id, const QString &out) const
 {
-    QString f = QString("[aid%1]").arg(id);
-    if (isClean(id)) f += cleaning() + ',';
-    f += "volume=" + QString::number(gain(id), 'f', 2);
-    if (isMono(id)) f += ",pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1"; // a mic recorded on one ear
-    return f + out;
+    return QString("[aid%1]").arg(id) + (isClean(id) ? cleaning() + ',' : QString()) + volumeOf(id) + out;
 }
 
-Mixer::Output Mixer::output() const
+QString Mixer::volumeOf(int id) const
+{
+    const QString volume = "volume=" + QString::number(gain(id), 'f', 2);
+    return isMono(id) ? volume + ",pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1" : volume; // a mic recorded on one ear
+}
+
+// The levelling hears the whole mix, but the cleaning after it must get each track as it was recorded: its gate goes by loudness.
+// So they travel as one sound with many channels, which the levelling treats alike: [the plain tracks][each cleaned one as
+// recorded][the mix it listens to][a mark: a tiny constant]. Divided by what became of the mark a track is as recorded again, and
+// that is what the cleaned track is multiplied with (tools/voice). The names matter: dynaudnorm passes over channels without one.
+QString Mixer::levelledGraph(const QList<int> &on, QString levelling) const
+{
+    levelling.replace("acompressor=", "acompressor=link=maximum:"); // by its loudest channel, or the quiet ones here would hold it back
+    QList<int> cleaned;
+    for (int id : on)
+        if (isClean(id)) cleaned.append(id);
+    const int mix = 2 + 2 * cleaned.size(), mark = mix + 2;
+    QStringList names, parts;
+    for (int c = 0; c <= mark; ++c) names.append(QString("USR%1").arg(c));
+    const QString layout = names.join('+'), stereo = "aformat=sample_rates=48000:channel_layouts=stereo", plugin = "ladspa=file=./echoplay_voice.dll:plugin=";
+    QString labels, pieces, ends = "[plain]";
+    for (int id : on) {
+        if (!isClean(id)) {
+            parts.append(QString("[aid%1]%2,%3,pan=%4|c0=c0|c1=c1|c%5=c0|c%6=c1[a%1]").arg(id).arg(stereo, volumeOf(id), layout).arg(mix).arg(mix + 1));
+            labels += QString("[a%1]").arg(id);
+            continue;
+        }
+        const int at = 2 + 2 * cleaned.indexOf(id);
+        const bool first = id == cleaned.first();
+        parts.append(QString("[aid%1]%2,asplit=%3[r%1][v%1]%4").arg(id).arg(stereo).arg(first ? 3 : 2).arg(first ? "[m]" : ""));
+        parts.append(QString("[r%1]pan=%2|c%3=c0|c%4=c1[a%1]").arg(id).arg(layout).arg(at).arg(at + 1));
+        parts.append(QString("[v%1]%2,pan=%3|c%4=c0|c%5=c1[b%1]").arg(id).arg(volumeOf(id), layout).arg(mix).arg(mix + 1));
+        if (first) parts.append(QString("[m]%1mark,pan=%2|c%3=c0[mark]").arg(plugin, layout).arg(mark));
+        labels += QString("[a%1][b%1]").arg(id);
+        pieces += QString("[l%1][g%1]").arg(id);
+        ends += QString("[e%1]").arg(id);
+        parts.append(QString("[l%1]pan=2.1|c0=c%2|c1=c%3|c2=c%4,%5unmark,%6,%7,pan=2.1|c0=c0|c1=c1[c%1]").arg(id).arg(at).arg(at + 1).arg(mark).arg(plugin, cleaning(), volumeOf(id)));
+        parts.append(QString("[g%1]pan=2.1|c2=c%2[h%1]").arg(id).arg(mark));
+        parts.append(QString("[c%1][h%1]amix=inputs=2:normalize=0,%2remark,%3[e%1]").arg(id).arg(plugin, stereo));
+    }
+    parts.append(QString("%1[mark]amix=inputs=%2:normalize=0,%3,asplit=%4[p]%5")
+                     .arg(labels).arg(on.size() + cleaned.size() + 1).arg(levelling).arg(1 + 2 * cleaned.size()).arg(pieces));
+    parts.append("[p]pan=stereo|c0=c0|c1=c1[plain]");
+    return parts.join(';') + ';' + ends + QString("amix=inputs=%1:normalize=0[ao]").arg(1 + cleaned.size());
+}
+
+Mixer::Output Mixer::output(const QString &levelling) const
 {
     const QList<int> on = enabledTracks();
     if (on.isEmpty()) return {QString(), "no"};
+    if (levelling.contains("dynaudnorm") && cleaning() != Cleaning && std::any_of(on.begin(), on.end(), [this](int id) { return isClean(id); }))
+        return {levelledGraph(on, levelling), "no", true};
     // One plain track needs no filter graph: mpv plays it directly.
     if (on.size() == 1 && gain(on.first()) == 1.0 && !isMono(on.first()) && !isClean(on.first())) return {QString(), QString::number(on.first())};
     if (on.size() == 1) return {chain(on.first(), "[ao]"), "no"};

@@ -15,6 +15,7 @@ Item {
     property var clips: [] // marked in this recording: {start, end}
     property Item bounds: parent // the preview stays inside this item
     signal seekRequested(real seconds, bool exact)
+    property bool dragging: false // moved while pressed: more than a click
     readonly property bool active: hover.hovered || mouse.pressed
 
     implicitHeight: 20
@@ -123,16 +124,30 @@ Item {
         anchors.fill: parent
         preventStealing: true
         function fraction() { return Math.min(1, Math.max(0, mouseX / Math.max(1, width))) }
+        property real pressedX: 0
         onPressed: {
+            pressedX = mouseX
             seek.dragFraction = fraction()
-            seek.seekRequested(seek.dragFraction * seek.duration, false)
         }
         onPositionChanged: {
             if (!pressed) return
             seek.dragFraction = fraction()
-            seek.seekRequested(seek.dragFraction * seek.duration, false)
+            if (Math.abs(mouseX - pressedX) > 4) seek.dragging = true
+            if (seek.dragging) seek.seekRequested(seek.dragFraction * seek.duration, false)
         }
-        onReleased: seek.seekRequested(seek.dragFraction * seek.duration, true)
+        Timer { // held without moving. A click is over by then: one jump, to the exact place, not two with a wait between them
+            running: mouse.pressed && !seek.dragging
+            interval: 150
+            onTriggered: seek.seekRequested(seek.dragFraction * seek.duration, false)
+        }
+        onReleased: {
+            seek.dragging = false
+            seek.seekRequested(seek.dragFraction * seek.duration, true)
+        }
+        onCanceled: { // the window lost it: as if let go
+            seek.dragging = false
+            seek.seekRequested(seek.dragFraction * seek.duration, true)
+        }
     }
 
     // The preview, 30 px above the bar. Its width follows the video's shape at a fixed height.

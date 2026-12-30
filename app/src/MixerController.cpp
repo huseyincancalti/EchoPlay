@@ -28,7 +28,16 @@ void MixerController::fileStarted()
 
 void MixerController::setTrackList(const QVariantList &trackList)
 {
-    if (m_applied || !m_mixer.setTracks(trackList)) return;
+    Mixer next = m_mixer;
+    if (!next.setTracks(trackList)) return;
+    const auto ids = [](const Mixer &mixer) {
+        QList<int> out;
+        for (const Mixer::Track &t : mixer.tracks()) out.append(t.id);
+        return out;
+    };
+    // Other tracks than before: the last file's list came late, after fileStarted(). Its mix would leave this file silent.
+    if (m_applied && ids(next) == ids(m_mixer)) return;
+    m_mixer = next;
     MixerPrefs prefs = m_state->mixer();
     if (m_state->tracksOnOpen() == "all") prefs.defaultOn = QStringLiteral("all");
     m_mixer.applyPrefs(prefs);
@@ -76,6 +85,19 @@ void MixerController::hearOwn()
     if (m_applied) emit outputChanged(m_last.lavfiComplex, m_last.aid);
 }
 
+void MixerController::hearPlain()
+{
+    const QList<int> on = m_mixer.enabledTracks();
+    // A graph, not the track by itself: between the two mpv closes the sound device, and opening it takes 0.2 s.
+    if (m_applied && !on.isEmpty()) emit outputChanged(QString("[aid%1]aformat=sample_rates=48000:channel_layouts=stereo[ao]").arg(on.first()), "no");
+}
+
+void MixerController::setLevelling(const QString &filters)
+{
+    m_levelling = filters;
+    if (m_applied) emitOutput();
+}
+
 void MixerController::toggle(int id)
 {
     if (!m_applied) return;
@@ -121,7 +143,7 @@ void MixerController::userChanged()
 // Only when the result differs: every lavfi-complex write rebuilds mpv's audio chain (a short gap).
 void MixerController::emitOutput()
 {
-    const Mixer::Output out = m_mixer.output();
+    const Mixer::Output out = m_mixer.output(m_levelling);
     if (out.lavfiComplex == m_last.lavfiComplex && out.aid == m_last.aid) return;
     m_last = out;
     emit outputChanged(out.lavfiComplex, out.aid);

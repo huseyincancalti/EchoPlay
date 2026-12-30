@@ -18,18 +18,22 @@ class MixerController : public QObject
     QML_SINGLETON
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged) // [{id, name, codec, enabled, gain, mono, clean}]
     Q_PROPERTY(double gainMax READ gainMax CONSTANT)
+    Q_PROPERTY(bool levelled READ levelled NOTIFY outputChanged) // the levelling is in the graph (Mixer::output): mpv's own filters go without it
 
 public:
     explicit MixerController(AppState *state, QObject *parent = nullptr);
 
     QVariantList tracks() const;
     double gainMax() const { return Mixer::GainMax; }
+    bool levelled() const { return m_last.levelled; }
+    // What presses down and lifts the whole mix; empty for none.
+    Q_INVOKABLE void setLevelling(const QString &filters);
 
     // mpv's start-file: forget the previous file's tracks and drop its filter graph, which names track ids
     // the next file may not have.
     Q_INVOKABLE void fileStarted();
-    // mpv's track-list. The first list with audio tracks applies the saved prefs; later ones are ignored, so a
-    // track-list update mid-file never undoes the user's choice. Early lists without audio (seen in v1 right
+    // mpv's track-list. The first list with audio tracks applies the saved prefs; later ones with the same tracks are ignored,
+    // so a track-list update mid-file never undoes the user's choice. Early lists without audio (seen in v1 right
     // after file-loaded) are skipped until the audio tracks show up.
     Q_INVOKABLE void setTrackList(const QVariantList &trackList);
 
@@ -42,6 +46,8 @@ public:
     // raw: not even its mono.
     Q_INVOKABLE void hear(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited, bool raw);
     Q_INVOKABLE void hearOwn();
+    // One of the sounds that are on, as recorded: ready at once wherever the seek bar is dragged to. Until hearOwn().
+    Q_INVOKABLE void hearPlain();
 
     Q_INVOKABLE void toggle(int id);
     Q_INVOKABLE void setAllEnabled(bool on);
@@ -72,4 +78,5 @@ private:
     Mixer m_mixer;
     bool m_applied = false; // prefs applied for the current file
     Mixer::Output m_last;
+    QString m_levelling;
 };

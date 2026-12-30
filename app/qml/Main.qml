@@ -238,8 +238,16 @@ Window {
                 setOption("media-controls", "yes") // keyboards' media keys, headset buttons, Windows' media overlay
                 root.appliedOptions = PlayerSettings.mpvOptions(root.file) // end of video, loudness, audio device, ...
                 for (const name in root.appliedOptions) setOption(name, root.appliedOptions[name])
+                root.af = root.appliedOptions.af
+                // The last file's mix names sounds the next one may not have: that one could not be opened. mpv drops it between
+                // the two, onFileStarted came too late now and then.
+                setOption("reset-on-next-file", "lavfi-complex,aid")
                 setOption("cache", "auto")
                 setOption("demuxer-max-bytes", "256MiB")
+                // Switching a sound seeks in place, and without this cache mpv lost the key frame it stood on: the video went on
+                // at the next one, up to 3 s later in a recording that has few. What was read stays for that moment only.
+                setOption("demuxer-seekable-cache", "yes")
+                setOption("demuxer-max-back-bytes", "1MiB")
                 const tier = PictureQuality.activeOptions() // a forced tier from the last session
                 for (const name in tier) setOption(name, tier[name])
             }
@@ -379,6 +387,20 @@ Window {
     }
     // Only what changed: writing af or audio-device again rebuilds mpv's audio chain, a short gap in the sound.
     property var appliedOptions: ({})
+    // What the sound is for: "" the player, "cut" the clip screen (without the boost, which clips do not have and which reads
+    // seconds ahead before every single step), "clip" as the saved clip will be (ClipPreview: only the last limiter), "drag" while the seek bar is dragged.
+    property string hearing: ""
+    property string af: ""
+    onHearingChanged: applySound()
+    function applySound() {
+        const filters = (appliedOptions.af || "").split(",")
+        if (hearing !== "drag") MixerController.setLevelling(hearing === "" ? filters.filter(f => !f.startsWith("@top")).join(",") : "")
+        const wanted = filters.filter(f => f.startsWith("@top") || (hearing !== "clip" && hearing !== "drag" && !MixerController.levelled && (hearing === "" || !f.startsWith("dynaudnorm")))).join(",")
+        if (wanted === af) return
+        af = wanted
+        mpv.setProperty("af", af)
+        soundRebuilt.restart()
+    }
     // Tells the last limiter (Mixer::Top) how much the volume adds after it. mpv's volume is cubic; 0.0625 is the limiter's lowest.
     function holdPeaks() {
         if (root.measuring || !PlayerSettings.limitPeaks) return
@@ -387,13 +409,30 @@ Window {
         mpv.command(["af-command", "top", "level_out", (top / limit).toFixed(5)])
     }
     Timer { id: soundRebuilt; interval: 200; onTriggered: root.holdPeaks() } // another mix: the filters start anew
+    // Every picture on the way waits for its sound. The boost and the noise remover need up to half a second for one, so the
+    // pictures came in jerks: they stay out until the bar is let go.
+    function dragSeekBar() {
+        if (hearing !== "" || !((appliedOptions.af || "").includes("dynaudnorm") || MixerController.tracks.some(t => t.enabled && t.clean))) return
+        hearing = "drag"
+        MixerController.hearPlain()
+    }
+    // The bar was let go: the whole sound again, at the exact place. By time-pos, not "seek": mpv holds a "seek" back for 0.3 s
+    // after another change, and worked the sound out twice.
+    function dropSeekBar(seconds) {
+        if (hearing === "drag") {
+            hearing = ""
+            MixerController.hearOwn()
+        }
+        mpv.setProperty("time-pos", seconds)
+    }
     function applyPlayerSettings() {
         const options = PlayerSettings.mpvOptions(mpv.observed("path") || root.file)
         for (const name in options) {
             if (root.appliedOptions[name] === options[name]) continue
             root.appliedOptions[name] = options[name]
-            mpv.setProperty(name, options[name])
+            if (name !== "af") mpv.setProperty(name, options[name])
         }
+        applySound()
         holdPeaks()
         // A lower maximum also pulls the volume down: mpv's volume-max only limits later changes.
         if ((mpv.observed("volume") || 0) > PlayerSettings.volumeMax) mpv.setProperty("volume", PlayerSettings.volumeMax)
@@ -410,7 +449,9 @@ Window {
         function onOutputChanged(lavfi, aid) {
             soundRebuilt.restart()
             mpv.setProperty("lavfi-complex", lavfi)
-            if (aid) mpv.setProperty("aid", aid)
+            if (!aid) return // between two files
+            mpv.setProperty("aid", aid)
+            root.applySound()
         }
     }
 

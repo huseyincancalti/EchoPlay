@@ -106,6 +106,37 @@ private slots:
         QVERIFY(m.output().lavfiComplex.endsWith("[ev1][ev2][ev3]amix=inputs=3:normalize=0[ao]"));
     }
 
+    // The boost goes before the cleaning, and only where there is one. Many tracks: each has channels of its own.
+    void levellingGoesInsideWithACleanedTrack()
+    {
+        const QString levelling = QString(Mixer::Limiting) + ",dynaudnorm=p=0.9:m=25:g=15";
+        MixerPrefs p;
+        p.defaultOn = "all";
+        QVERIFY(!loaded(3, p).output(levelling).levelled); // nothing cleaned: mpv's own filters do it
+        p.clean = {2, 3};
+        p.gains = {{2, 3.15}};
+        Mixer m = loaded(3, p);
+        QVERIFY(!m.output().levelled);
+        QVERIFY(!m.output(Mixer::Limiting).levelled); // no boost, nothing read ahead
+        const Mixer::Output out = m.output(levelling);
+        if (Mixer::cleaning() == QLatin1String(Mixer::Cleaning)) { // no plugin beside the program (Linux)
+            QVERIFY(!out.levelled);
+            return;
+        }
+        QVERIFY(out.levelled);
+        QCOMPARE(out.aid, QString("no"));
+        const QString &graph = out.lavfiComplex;
+        QCOMPARE(graph.count("dynaudnorm"), 1);
+        QCOMPARE(graph.count("plugin=voice"), 2);
+        QCOMPARE(graph.count("volume=3.15"), 2); // in the mix the boost listens to, and on what is heard
+        QVERIFY(graph.contains("c2=c0|c3=c1[a2]") && graph.contains("c4=c0|c5=c1[a3]") && graph.contains("c8=c0[mark]"));
+        QVERIFY(graph.contains("[a1][a2][b2][a3][b3][mark]amix=inputs=6"));
+        QVERIFY(graph.endsWith("[plain][e2][e3]amix=inputs=3:normalize=0[ao]"));
+        m.setEnabled(2, false);
+        m.setEnabled(3, false);
+        QVERIFY(!m.output(levelling).levelled); // the cleaned ones are off
+    }
+
     void defaults()
     {
         MixerPrefs p; // first run: track 1 only

@@ -527,7 +527,7 @@ private slots:
             // Pause, speed, seek.
             const auto toast = [&] { return app.item("toastText")->property("text").toString(); };
             const auto text = [&](const char *key) { return app.services.i18n.strings().value(key).toString(); };
-            QVERIFY(app.mpv->keepingAwake()); // playing: the display does not sleep
+            QTRY_VERIFY(app.mpv->keepingAwake()); // playing: the display does not sleep
             app.key(Qt::Key_Space);
             QTRY_COMPARE(app.prop("pause"), QString("yes"));
             QTRY_VERIFY(!app.mpv->keepingAwake());
@@ -560,7 +560,7 @@ private slots:
             QCOMPARE(QDir::fromNativeSeparators(app.prop("screenshot-dir")), QDir::cleanPath(m_path + "/Screenshots"));
             app.services.player.setEndMode("loop");
             QTRY_COMPARE(app.prop("loop-file"), QString("inf"));
-            QCOMPARE(app.prop("keep-open"), QString("no"));
+            QCOMPARE(app.prop("keep-open"), QString("yes"));
             // mpv makes the folder at the first screenshot: the default place in AppData needs no setup.
             const QString shots = QDir(m_path).filePath("shots-new");
             QVERIFY(!QDir(shots).exists());
@@ -858,6 +858,39 @@ private slots:
         QVERIFY(toEnd());
         QVERIFY(app.item("endPrevious")->isVisible());
         QVERIFY(!app.item("endNext")->isVisible());
+
+        // "Next": goes on by itself, and the folder's last clip stays on its last picture (it left a black window).
+        app.services.player.setEndMode("next");
+        app.mpv->command({"playlist-play-index", 1});
+        QTRY_COMPARE(app.window->title(), QString("b.mp4"));
+        QVERIFY(fromStart());
+        app.mpv->command({"seek", app.number("duration") - 0.5, "absolute+exact"});
+        QTRY_COMPARE_WITH_TIMEOUT(app.window->title(), QString("c.mp4"), 10000);
+        QVERIFY(fromStart());
+        QVERIFY(toEnd());
+        QCOMPARE(app.window->title(), QString("c.mp4"));
+    }
+
+    // Switching a sound on while a recording plays that has a key frame only every 4 s, as OBS makes them: it threw the
+    // video 2 to 3 s forward.
+    void noJumpWhenASoundIsSwitched()
+    {
+        const QString state = QDir(m_path).filePath("switch");
+        QVERIFY(QDir().mkpath(state));
+        Launch app(state, m_clip, QDir(m_path).filePath("switch.log"));
+        QVERIFY(app.mpv);
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        app.mpv->command({"seek", 5.5, "absolute+exact"});
+        for (int i = 0; i < 4; ++i) {
+            QTest::qWait(1700);
+            const double before = app.number("time-pos");
+            QElapsedTimer clock;
+            clock.start();
+            app.key(Qt::Key_2, Qt::ControlModifier);
+            QTest::qWait(900);
+            const double ahead = app.number("time-pos") - before - clock.elapsed() / 1000.0;
+            QVERIFY2(ahead < 0.4, qPrintable(QString("%1 s ahead after switch %2 at %3 s").arg(ahead).arg(i + 1).arg(before)));
+        }
     }
 
     // The window comes first, with the loading screen, and the file loads inside it.
@@ -3284,6 +3317,166 @@ private slots:
         measure("over the whole recording", [&] { drag("cutStrip", 700, 0.3); });
         measure("playing", [&] { app.key(Qt::Key_Space); QTest::qWait(1200); app.key(Qt::Key_Space); });
         app.window->disconnect(app.window);
+    }
+
+    // How long the video stands still after a jump on the seek bar and after leaving the clip screen, with the sound settings
+    // that make mpv work the most: loudness boost, and noise removed from one of two sounds.
+    // ECHOPLAY_E2E_LOAD=<a recording> measures with that one.
+    void jumpsAndLeavingAreQuick()
+    {
+        const QString own = qEnvironmentVariable("ECHOPLAY_E2E_LOAD"), file = own.isEmpty() ? m_clip : own;
+        const QString state = QDir(m_path).filePath("jumps");
+        QDir(state).removeRecursively();
+        QVERIFY(QDir().mkpath(state));
+        Launch app(state, file, QDir(m_path).filePath("jumps.log"));
+        QVERIFY(app.mpv);
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        app.mpv->observeProperty("audio-pts");
+        QTRY_VERIFY_WITH_TIMEOUT(app.item("seekBar"), 20000);
+        QTest::qWait(1000);
+        const double length = app.number("duration");
+        QElapsedTimer clock, sinceBeat;
+        QTimer beat; // the program's own thread
+        qint64 longestBeat = 0;
+        beat.setTimerType(Qt::PreciseTimer);
+        QObject::connect(&beat, &QTimer::timeout, app.window, [&] { longestBeat = std::max(longestBeat, sinceBeat.restart()); });
+        sinceBeat.start();
+        beat.start(5);
+        qint64 restarted = -1;
+        int restarts = 0; // each is a picture shown while dragging
+        const auto spy = QObject::connect(app.mpv, &MpvItem::playbackRestarted, app.window, [&] { ++restarts; if (restarted < 0) restarted = clock.elapsed(); });
+        // From run() until mpv plays on, and until its clock moves again.
+        const auto wait = [&](const std::function<void()> &run) {
+            longestBeat = 0;
+            restarted = -1;
+            clock.start();
+            run();
+            if (!QTest::qWaitFor([&] { return restarted >= 0; }, 15000)) return qint64(15000);
+            return restarted;
+        };
+        const auto middle = [](QList<qint64> all) { std::sort(all.begin(), all.end()); return all[all.size() / 2]; };
+        const auto onBar = [&](double part) {
+            const QQuickItem *bar = app.item("seekBar");
+            return bar->mapToScene(QPointF(bar->width() * part, bar->height() / 2)).toPoint();
+        };
+        for (const auto &[boost, clean] : QList<std::pair<bool, bool>>{{false, false}, {true, true}}) {
+            app.services.player.setLoudnessBoost(boost);
+            app.services.mixer.setClean(2, clean);
+            app.services.mixer.setAllEnabled(true);
+            app.mpv->command(QVariantList{"seek", 1, "absolute+exact"});
+            app.mpv->setProperty("pause", false);
+            QTest::qWait(2000);
+            QList<qint64> jumps, clicks, drags, pictures;
+            qint64 busy = 0;
+            for (int i = 0; i < 6; ++i) {
+                const double part = 0.15 + 0.1 * i;
+                app.wake();
+                QTRY_VERIFY(app.item("seekBar") && app.item("controlBar")->isVisible());
+                jumps << wait([&] { app.mpv->command(QVariantList{"seek", length * part, "absolute+exact"}); });
+                QTest::qWait(400);
+                app.wake();
+                QTest::mousePress(app.window, Qt::LeftButton, Qt::NoModifier, onBar(part + 0.05));
+                QTest::qWait(80); // as long as a hand does
+                clicks << wait([&] { QTest::mouseRelease(app.window, Qt::LeftButton, Qt::NoModifier, onBar(part + 0.05)); });
+                QTest::qWait(400);
+                app.wake();
+                QTest::mousePress(app.window, Qt::LeftButton, Qt::NoModifier, onBar(part));
+                restarts = 0;
+                for (int step = 1; step <= 100; ++step) {
+                    QTest::mouseMove(app.window, onBar(part + step * 0.0012));
+                    QTest::qWait(8);
+                }
+                pictures << restarts;
+                drags << wait([&] { QTest::mouseRelease(app.window, Qt::LeftButton, Qt::NoModifier, onBar(part + 0.12)); });
+                busy = std::max(busy, longestBeat);
+                QTest::qWait(400);
+            }
+            // How much of the 2.5 s after it was not played.
+            const auto still = [&](const std::function<void()> &run) {
+                const double from = app.number("time-pos");
+                clock.start();
+                run();
+                QTest::qWait(2500);
+                return clock.elapsed() - qRound64((app.number("time-pos") - from) * 1000);
+            };
+            app.mpv->command(QVariantList{"seek", 1, "absolute+exact"});
+            app.mpv->setProperty("pause", false);
+            QTest::qWait(2500);
+            const qint64 plain = still([] {});
+            const auto sounds = [&] { return QTest::qWaitFor([&] { const double pts = app.number("audio-pts"); return pts > 0 && std::abs(pts - app.number("time-pos")) < 0.5; }, 3000); };
+            QVERIFY2(sounds(), "no sound after the drags"); // without one everything is quick
+            longestBeat = 0;
+            app.key(Qt::Key_E, Qt::ControlModifier);
+            QTRY_VERIFY(app.item("cutScreen"));
+            QTest::qWait(1500);
+            const qint64 openBusy = longestBeat;
+            longestBeat = 0;
+            const auto back = [&] { QTest::mouseClick(app.window, Qt::LeftButton, Qt::NoModifier, app.item("cutBack")->mapToScene(QPointF(20, 15)).toPoint()); };
+            const qint64 left = still(back);
+            QVERIFY(!app.item("cutScreen"));
+            app.key(Qt::Key_E, Qt::ControlModifier);
+            QTRY_VERIFY(app.item("cutScreen"));
+            QTest::qWait(500);
+            app.key(Qt::Key_Space); // the first thing in there: its sound is made anew just then, and it plays all the same
+            QTest::qWait(800);
+            QVERIFY(app.item("cutScreen")->property("playing").toBool());
+            app.key(Qt::Key_Space);
+            app.key(Qt::Key_Left, Qt::ShiftModifier);
+            QTest::qWait(1000);
+            const qint64 leftAfterWork = still(back);
+            QVERIFY2(sounds(), "no sound after the clip screen");
+            QCOMPARE(app.prop("pause"), QString("no"));
+            QVERIFY2(middle(pictures) >= 2, "dragging the bar shows no pictures");
+            // A graph that cleans what the boost reads ahead needs over a second (2.8.1). Room for a slow computer without a graphics card.
+            QVERIFY2(middle(jumps) < 1000, qPrintable(QString("a jump takes %1 ms").arg(middle(jumps))));
+            qInfo("boost %d, noise removed %d: a jump %lld ms (worst %lld), a click on the bar %lld ms (worst %lld), a drag of 0.9 s shows %lld pictures and goes on %lld ms after it is let go (worst %lld), the program busy %lld ms; clip screen opens: busy %lld ms; left: %lld ms lost, after a step in there %lld (plain playing: %lld), busy %lld ms",
+                  boost, clean, middle(jumps), *std::max_element(jumps.begin(), jumps.end()), middle(clicks), *std::max_element(clicks.begin(), clicks.end()), middle(pictures), middle(drags), *std::max_element(drags.begin(), drags.end()), busy, openBusy, left, leftAfterWork, plain, longestBeat);
+        }
+        QObject::disconnect(spy);
+    }
+
+    // Ten sounds at once, three of them cleaned, one on one ear, boosted, and a file with sounds only: mpv takes the graph and plays.
+    void boostAndCleaningWithManySounds()
+    {
+        const QString state = QDir(m_path).filePath("many"), dir = QDir(m_path).filePath("many-clips");
+        for (const QString &d : {state, dir}) QVERIFY(QDir().mkpath(d));
+        QStringList make{"-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30"}, maps{"-map", "0"};
+        for (int i = 1; i <= 10; ++i) {
+            make << "-f" << "lavfi" << "-i" << QString("sine=frequency=%1").arg(200 * i);
+            maps << "-map" << QString::number(i);
+        }
+        const QStringList quick{"-t", "20", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac"};
+        QProcess ffmpeg;
+        ffmpeg.start("ffmpeg", make + maps + quick + QStringList{dir + "/ten.mkv"});
+        QVERIFY(ffmpeg.waitForFinished(60000) && ffmpeg.exitCode() == 0);
+        ffmpeg.start("ffmpeg", {"-v", "error", "-y", "-i", dir + "/ten.mkv", "-map", "0:a:0", "-map", "0:a:1", "-map", "0:a:2", "-c", "copy", dir + "/sounds.mka"});
+        QVERIFY(ffmpeg.waitForFinished(60000) && ffmpeg.exitCode() == 0);
+        Launch app(state, dir + "/ten.mkv", QDir(m_path).filePath("many.log"));
+        QVERIFY(app.mpv);
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        app.mpv->observeProperty("audio-pts");
+        app.services.mixer.setAllEnabled(true);
+        for (int id : {2, 3, 7}) app.services.mixer.setClean(id, true);
+        app.services.mixer.setMono(3, true);
+        app.services.mixer.setGain(7, 2.5);
+        const auto plays = [&] {
+            QTest::qWait(1500);
+            const double before = app.number("audio-pts");
+            return QTest::qWaitFor([&] { return app.number("audio-pts") > before + 0.5; }, 8000);
+        };
+        QVERIFY2(plays(), "ten sounds do not play");
+#ifdef Q_OS_WIN
+        QVERIFY(app.services.mixer.levelled());
+        QVERIFY(!app.prop("af").contains("dynaudnorm"));
+#endif
+        app.services.player.setLoudnessBoost(false);
+        QVERIFY(!app.services.mixer.levelled());
+        QVERIFY2(plays(), "without the boost");
+        app.services.player.setLoudnessBoost(true);
+        app.mpv->command({"loadfile", dir + "/sounds.mka", "replace"});
+        QVERIFY2(plays(), "a file with sounds only");
+        QTRY_COMPARE(app.services.mixer.tracks().size(), 3);
+        QVERIFY(plays());
     }
 
     // The same screen at every size a window can have: nothing hangs over the edge, the picture keeps a place.

@@ -47,16 +47,15 @@ Rectangle {
     }
     // As the file will be: without the player's own mixer and its sound settings.
     function hear() {
-        if (!heard) mpv.setProperty("af", (cut.window.appliedOptions.af || "").split(",").filter(f => f.startsWith("@top")).join(","))
         heard = true
+        cut.window.hearing = "clip"
         MixerController.hear(render.kept.map(t => t.id), render.treated ? render.levels() : render.plainLevels(), render.treated ? render.cleaned() : [], render.treated && render.limited, !render.treated)
     }
     function hearOwn() {
         if (!heard) return
         heard = false
         MixerController.hearOwn()
-        mpv.setProperty("af", cut.ownSound())
-        cut.window.holdPeaks()
+        cut.window.hearing = render.ui.cutOpen ? "cut" : "" // another file closed it all: the player's sound
     }
     function compare() {
         end()

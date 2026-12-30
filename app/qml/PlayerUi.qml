@@ -101,9 +101,21 @@ Item {
         const progress = Updater.onClose ? I18n.strings.download_progress_close : I18n.strings.download_progress
         return progress.arg(mb(Updater.received)).arg(mb(Updater.total))
     }
+    // Dragged, the bar asks for far more pictures than mpv can show, and each new jump cut the last one short: none came until
+    // the hand rested. So one at a time, then the newest. An exact one is where the hand let go: at once.
+    property real nextSeek: -1
+    Timer { id: seekRuns; interval: 500; onTriggered: ui.seekOn() } // no answer (the end of the file)
     function seekTo(seconds, exact) {
         position = seconds
-        mpv.command(["seek", seconds, exact ? "absolute+exact" : "absolute+keyframes"])
+        if (exact) { nextSeek = -1; seekRuns.stop(); window.dropSeekBar(seconds); return }
+        nextSeek = seconds
+        if (!seekRuns.running) seekOn()
+    }
+    function seekOn() {
+        if (nextSeek < 0) return
+        mpv.command(["seek", nextSeek, "absolute+keyframes"])
+        nextSeek = -1
+        seekRuns.restart()
     }
     // The top thing closes first. False: nothing was open.
     function closeTop() {
@@ -229,6 +241,7 @@ Item {
     Connections {
         target: ui.mpv
         function onPropertyChanged(name, value) { ui.observe(name, value) }
+        function onPlaybackRestarted() { if (seekRuns.running) { seekRuns.stop(); ui.seekOn() } }
     }
     Timer {
         running: true

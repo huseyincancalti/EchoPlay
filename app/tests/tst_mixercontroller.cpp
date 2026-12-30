@@ -52,6 +52,24 @@ private slots:
         QCOMPARE(m_mixer->tracks()[1].toMap().value("name").toString(), QString("Microphone"));
     }
 
+    // mpv's list of the last file can arrive after the next one has started.
+    void aLateListOfTheLastFileIsReplaced()
+    {
+        MixerPrefs prefs;
+        prefs.defaultOn = "all";
+        m_state->setMixer(prefs);
+        m_mixer->fileStarted();
+        m_mixer->setTrackList(clip(3)); // the last file's
+        QSignalSpy spy(m_mixer.get(), &MixerController::outputChanged);
+        m_mixer->setTrackList(clip(2));
+        QCOMPARE(outputs(spy), (Outputs{{Mix, "no"}}));
+        m_mixer->toggle(2);
+        spy.clear();
+        m_mixer->setTrackList(clip(2)); // the same tracks: the user's choice stays
+        QCOMPARE(spy.count(), 0);
+        QVERIFY(!m_mixer->tracks()[1].toMap().value("enabled").toBool());
+    }
+
     void tracksOnOpenAllOverridesTheLastClip()
     {
         MixerPrefs prefs;

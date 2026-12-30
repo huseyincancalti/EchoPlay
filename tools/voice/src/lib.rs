@@ -5,6 +5,9 @@
 //! is always 1920 samples late, so the caller can take exactly that off again.
 //!
 //! Stereo in and out at 48 kHz. A microphone recorded on two equal channels is worked out once.
+//!
+//! Beside it three small ones for the loudness boost, which is worked out before the cleaning but put on after it (Mixer.cpp,
+//! levelledGraph): "mark" makes a constant, "unmark" divides by what became of it, "remark" multiplies with that.
 
 use df::tract::{DfParams, DfTract, RuntimeParams};
 use ndarray::Array2;
@@ -185,6 +188,50 @@ unsafe extern "C" fn cleanup(handle: *mut c_void) {
     drop(Box::from_raw(handle as *mut Voice));
 }
 
+const MARK: f32 = 0.001; // far below any sound, so it never decides how much is boosted
+
+struct Marks {
+    ports: [*mut f32; 5], // left, right and the mark in, left and right out; for "mark" the third is its output
+    each: fn(f32, f32) -> f32,
+}
+
+unsafe extern "C" fn marks_make(descriptor: *const Descriptor, _: c_ulong) -> *mut c_void {
+    let each: fn(f32, f32) -> f32 = match (*descriptor).id {
+        ID_UNMARK => |x, mark| x / mark.max(1e-9) * MARK,
+        _ => |x, mark| x * mark / MARK,
+    };
+    Box::into_raw(Box::new(Marks { ports: [ptr::null_mut(); 5], each })) as *mut c_void
+}
+
+unsafe extern "C" fn marks_connect(handle: *mut c_void, port: c_ulong, data: *mut f32) {
+    if let Some(place) = (*(handle as *mut Marks)).ports.get_mut(port as usize) {
+        *place = data;
+    }
+}
+
+unsafe extern "C" fn mark_run(handle: *mut c_void, samples: c_ulong) {
+    let to = (*(handle as *mut Marks)).ports[2];
+    for i in 0..if to.is_null() { 0 } else { samples as usize } {
+        *to.add(i) = MARK;
+    }
+}
+
+unsafe extern "C" fn marks_run(handle: *mut c_void, samples: c_ulong) {
+    let Marks { ports: [left, right, mark, left_out, right_out], each } = *(handle as *mut Marks);
+    if [left, right, mark, left_out, right_out].iter().any(|p| p.is_null()) {
+        return;
+    }
+    for i in 0..samples as usize {
+        let (l, r, m) = (*left.add(i), *right.add(i), *mark.add(i));
+        *left_out.add(i) = each(l, m);
+        *right_out.add(i) = each(r, m);
+    }
+}
+
+unsafe extern "C" fn marks_cleanup(handle: *mut c_void) {
+    drop(Box::from_raw(handle as *mut Marks));
+}
+
 // ladspa.h 1.1
 #[repr(C)]
 struct Hint {
@@ -221,7 +268,39 @@ const IN: c_int = 1 | 8; // LADSPA_PORT_INPUT | LADSPA_PORT_AUDIO
 const OUT: c_int = 2 | 8;
 static PORTS: [c_int; 4] = [IN, IN, OUT, OUT];
 static NAMES: Shared<[*const c_char; 4]> = Shared([c"Left in".as_ptr(), c"Right in".as_ptr(), c"Left out".as_ptr(), c"Right out".as_ptr()]);
-static HINTS: [Hint; 4] = [const { Hint { kind: 0, lower: 0.0, upper: 0.0 } }; 4];
+static HINTS: [Hint; 5] = [const { Hint { kind: 0, lower: 0.0, upper: 0.0 } }; 5];
+const ID_UNMARK: c_ulong = 0x4552;
+static MARK_PORTS: [c_int; 5] = [IN, IN, IN, OUT, OUT];
+static MARK_NAMES: Shared<[*const c_char; 5]> = Shared([c"Left in".as_ptr(), c"Right in".as_ptr(), c"Mark".as_ptr(), c"Left out".as_ptr(), c"Right out".as_ptr()]);
+const fn marks(id: c_ulong, label: *const c_char, name: *const c_char, ports: *const c_int, port_count: c_ulong, run: unsafe extern "C" fn(*mut c_void, c_ulong)) -> Shared<Descriptor> {
+    Shared(Descriptor {
+        id,
+        label,
+        properties: 2,
+        name,
+        maker: c"EchoPlay".as_ptr(),
+        copyright: c"MIT".as_ptr(),
+        port_count,
+        ports,
+        port_names: MARK_NAMES.0.as_ptr(),
+        hints: HINTS.as_ptr(),
+        data: ptr::null_mut(),
+        instantiate: Some(marks_make),
+        connect_port: Some(marks_connect),
+        activate: None,
+        run: Some(run),
+        run_adding: None,
+        set_run_adding_gain: None,
+        deactivate: None,
+        cleanup: Some(marks_cleanup),
+    })
+}
+static ONE_PORTS: [c_int; 3] = [IN, IN, OUT];
+static MARKS: [Shared<Descriptor>; 3] = [
+    marks(0x4551, c"mark".as_ptr(), c"EchoPlay mark".as_ptr(), ONE_PORTS.as_ptr(), 3, mark_run),
+    marks(ID_UNMARK, c"unmark".as_ptr(), c"EchoPlay unmark".as_ptr(), MARK_PORTS.as_ptr(), 5, marks_run),
+    marks(0x4553, c"remark".as_ptr(), c"EchoPlay remark".as_ptr(), MARK_PORTS.as_ptr(), 5, marks_run),
+];
 static DESCRIPTOR: Shared<Descriptor> = Shared(Descriptor {
     id: 0x4550, // of no registry
     label: c"voice".as_ptr(),
@@ -246,5 +325,8 @@ static DESCRIPTOR: Shared<Descriptor> = Shared(Descriptor {
 
 #[no_mangle]
 pub extern "C" fn ladspa_descriptor(index: c_ulong) -> *const Descriptor {
-    if index == 0 { &DESCRIPTOR.0 } else { ptr::null() }
+    match index {
+        0 => &DESCRIPTOR.0,
+        _ => MARKS.get(index as usize - 1).map_or(ptr::null(), |d| &d.0),
+    }
 }

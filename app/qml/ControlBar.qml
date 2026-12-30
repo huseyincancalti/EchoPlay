@@ -46,6 +46,7 @@ GlassPanel {
         clips: bar.ui.cutMarks.parts || []
         bounds: bar.parent
         onSeekRequested: (seconds, exact) => bar.ui.seekTo(seconds, exact)
+        onDraggingChanged: if (dragging) bar.ui.window.dragSeekBar()
     }
     Row {
         id: leftGroup

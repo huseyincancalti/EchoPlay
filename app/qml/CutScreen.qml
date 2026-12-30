@@ -195,9 +195,11 @@ Item {
     }
 
     // --- the picture. One exact seek at a time, always to the newest place: a drag never piles them up.
+    // From the first of them on the sound has the recording's own loudness (window.hearing), as the clips do.
     property real wantedAt: -1
     property bool rough: false // while the whole recording is dragged through: the nearest key frame, at once
     function go(seconds) {
+        window.hearing = "cut"
         if (playing) stopPlaying()
         at = Math.min(Math.max(0, seconds), duration)
         wantedAt = at
@@ -210,6 +212,7 @@ Item {
     property bool follows: false // the line goes where the step landed
     function step(count) {
         if (!ui.hasVideo) { go(at + count * frame); return }
+        window.hearing = "cut"
         if (playing) stopPlaying()
         steps = Math.min(4, Math.max(-4, steps + count))
         if (!seekRuns.running) sendSeek()
@@ -252,16 +255,21 @@ Item {
     function togglePlay() {
         if (playing) { stopPlaying(); at = mpv.observed("time-pos") || at; return }
         if (part && Math.abs(at - part.end) < 0.05) go(part.start) // it was just seen: once more
+        window.hearing = "cut"
         outside = !!part && (at < part.start - 0.001 || at > part.end)
         playing = true
+        started = false
         mpv.setProperty("pause", false)
     }
+    property bool started: false // mpv has said so: until then "paused" is the old answer, and a new sound (window.hearing) makes it a late one
     Timer {
         running: cutter.playing
         interval: 30
         repeat: true
         onTriggered: {
             if (seekRuns.running) return // still where it was before
+            if (cutter.mpv.observed("pause") === false) cutter.started = true
+            if (!cutter.started) return
             cutter.at = cutter.mpv.observed("time-pos") || 0
             if (cutter.part && !cutter.outside && cutter.at >= cutter.part.end) cutter.go(cutter.part.end)
             else if (cutter.mpv.observed("eof-reached") === true || cutter.mpv.observed("pause") === true) cutter.stopPlaying()
@@ -304,8 +312,6 @@ Item {
 
     // --- opening and leaving
     property bool wasPaused: true
-    // The recording's own loudness here, as the clips have it. The boost also reads seconds ahead before every single step.
-    function ownSound() { return (window.appliedOptions.af || "").split(",").filter(f => !f.startsWith("dynaudnorm")).join(",") }
     property var loop: [] // the A-B loop's ends, given back when this closes
     property var levels: ({}) // each sound's volume in clips with one sound, by track; none: the player's own
     property var cleaned: ({}) // and which are cleaned, the same way
@@ -317,7 +323,6 @@ Item {
         loop = [ui.loopA, ui.loopB]
         mpv.observeProperty("eof-reached")
         mpv.observeProperty("seeking")
-        mpv.setProperty("af", ownSound())
         // The clip's end may be the recording's: neither the next video nor a loop while cutting.
         mpv.setProperty("keep-open", "always")
         mpv.setProperty("loop-file", "no")
@@ -335,7 +340,7 @@ Item {
         } else {
             own = false
             setParts([{start: Math.max(0, at - 5), end: Math.min(duration, at + 5), name: ""}], null)
-            go(at) // the moment they came for stays in sight
+            follows = true // the picture stays where they came for. No jump: with the sound left as it is (window.hearing), a look in here and back costs nothing
         }
         viewFrom = 0
         viewTo = duration
@@ -343,7 +348,8 @@ Item {
         forceActiveFocus()
     }
     Component.onDestruction: {
-        for (const name of ["keep-open", "loop-file", "af"]) if (window.appliedOptions[name] !== undefined) mpv.setProperty(name, window.appliedOptions[name])
+        for (const name of ["keep-open", "loop-file"]) if (window.appliedOptions[name] !== undefined) mpv.setProperty(name, window.appliedOptions[name])
+        window.hearing = ""
         if ((mpv.observed("path") || "") === ui.cutPath) ["ab-loop-a", "ab-loop-b"].forEach((name, i) => { if (loop[i] >= 0) mpv.setProperty(name, String(loop[i])) })
         if (!wasPaused) mpv.setProperty("pause", false)
     }

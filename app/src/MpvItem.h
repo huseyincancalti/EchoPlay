@@ -30,6 +30,9 @@ public:
     void captureFrame();                              // the same request, but frameCaptured gets the image and the clipboard is left alone (the end-to-end test)
     Q_INVOKABLE void setOption(const QString &name, const QString &value); // before start() only
     Q_INVOKABLE void start();                                              // mpv_initialize
+    // Right after the first file is opened, before the window is built: that keeps this thread busy, and mpv, which waits for an
+    // answer about the tracks (drainEvents), would open the sound device 0.2 s later. A slow disk is not waited for.
+    Q_INVOKABLE void waitForTracks(int ms);
     // Synchronous: waits for mpv's core. Avoid it while playing. A GUI thread blocked on the core stalls Qt's
     // render loop, and mpv's VO waits for that render: seen 2026-10-31 as d3d11va failing with E_PENDING and
     // falling back to software decoding. UI code reads observed() values instead.
@@ -58,6 +61,8 @@ signals:
     void renderReady(); // render context exists: only now can a file with video be loaded
     void playbackRestarted();
     void fileStarted();
+    // This file's tracks, before mpv starts any of them. The observed track-list can still be the last file's by then.
+    void tracksKnown(const QVariantList &tracks);
     void recentLogChanged();
     // mpv's end-file reason: eof, stop, quit, error, redirect. With "error", why (mpv_error_string, English:
     // "unrecognized file format", "loading failed", ...) for the "This file can't be opened" state. entryId is its
@@ -89,7 +94,11 @@ private:
     QVariant m_rawTrackList;   // mpv's own, before withNames()
     QString m_namesPath;       // the file m_names belong to
     QVariantMap m_names;       // {"audio": [...], "sub": [...]} from Mp4TrackNames
-    static QVariantMap readTrackNames(const QString &path);
+    bool readNames(const QString &path); // false: it is still the same file
+    void takeTrackList(const QVariant &list);
+    void takeEvents(double wait); // s, for the next one
+    uint64_t m_hook = 0;
+    bool m_tracksKnown = false;
     QVariant withNames(const QVariant &trackList) const;
     QVariantMap m_marks;
     QStringList m_recentLog;

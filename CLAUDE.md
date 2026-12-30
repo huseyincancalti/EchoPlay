@@ -83,6 +83,9 @@ no quiet screen (its input goes to the test window only): run it after every v2 
 bash tools/setup-dev.sh                 # one-time: Qt (MinGW kit), MinGW, CMake, Ninja, libmpv into ~/.echoplay-dev
 bash tools/check.sh v2                  # configure + build + ctest (sources .out/devenv.sh)
 bash tools/e2e.sh                       # the real player window, driven by synthetic input: every screen, mixer, keys, memory
+bash tools/e2e-parts.sh                 # all of them in three parts at once, ~2.5 min
+bash tools/sound-compare.sh <old build> <recording>...   # is the player's sound the same as another build's, sample by sample
+RUNS=8 [OLD=<old build>] bash tools/startup.sh [clip]    # a real start until the bar can be used, taking turns with another build (hidden desktop)
 ECHOPLAY_E2E_SHOTS="$(pwd)/.out/shots" bash tools/e2e.sh   # the same, with a PNG per state to compare with the design boards
 bash tools/window-live.sh               # resize edges, Aero Snap, snap layouts with the REAL mouse and keyboard (ask first)
 [VERSION=2.0.0] bash tools/package-v2.sh   # Windows installer: stage (checked without dev PATH) + Inno Setup

@@ -32,6 +32,7 @@ public:
         QString name; // from the file; empty when it has none (the UI shows "Track N" then)
         QString codec;
         QString lang; // the language's own name (I18n::languageName); empty when the file has none
+        int channels = 0; // 0: mpv does not say
     };
     struct Output
     {
@@ -80,15 +81,20 @@ public:
     // and forgotten in the next video nobody would notice (the maintainer, 2026-12-30).
     void setClean(int id, bool clean);
 
-    // levelling: the filters that press down and lift the whole mix (PlayerSettings, without Top). With a cleaned track they go
-    // into the graph, before the cleaning: the lifting reads 7 s ahead, and all of that was cleaned anew for every jump (1.8 s on
-    // the maintainer's PC, 0.5 s now). Without one the caller keeps them as mpv's own filters.
-    Output output(const QString &levelling = {}) const;
+    // One graph with the volumes written into it.
+    Output output() const;
+    // The player's: it stays the same whatever volume is changed and whichever sound is switched, so the video never stops for
+    // it (SoundLevels has the volumes; levels() what to put there). levelling: the filters that press down and lift the whole
+    // mix (PlayerSettings, without Top). With a boost among them they go into the graph: it reads 7 s ahead, and a new volume
+    // must not wait for that, nor a jump until all of it is cleaned. Where SoundLevels cannot work, the same as output().
+    Output live(const QString &levelling = {}) const;
+    QMap<int, double> levels() const; // 0 for a sound that is off
 
 private:
     QString chain(int id, const QString &out) const;
     QString volumeOf(int id) const;
-    QString levelledGraph(const QList<int> &on, QString levelling) const;
+    QString boosted(const QList<int> &ids, QString levelling) const;
+    QString oneEar(int id) const;
 
     QList<Track> m_tracks;
     QSet<int> m_enabled; // may hold ids this file does not have (prefs "1,3" on a 2-track clip), like v1

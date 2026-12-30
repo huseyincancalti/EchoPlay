@@ -413,7 +413,8 @@ void AppState::load()
     const QJsonObject look = s.value("appearance").toObject();
     static const QRegularExpression themeMode("^(dark|light|system)$");
     if (themeMode.match(look.value("mode").toString()).hasMatch()) m_themeMode = look.value("mode").toString();
-    if (QColor::isValidColorName(look.value("accent").toString())) m_accentColor = look.value("accent").toString();
+    const QString accent = look.value("accent").toString();
+    if (accent == "system" || QColor::isValidColorName(accent)) m_accentColor = accent;
     static const QRegularExpression barStyle("^(island|full)$");
     if (barStyle.match(look.value("bar").toString()).hasMatch()) m_barStyle = look.value("bar").toString();
     if (look.value("font").isString()) m_fontFamily = look.value("font").toString();

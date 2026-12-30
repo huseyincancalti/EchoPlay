@@ -10,7 +10,7 @@ function(echoplay_test name)
 endfunction()
 echoplay_test(mixer ../src/Mixer.h ../src/Mixer.cpp)
 echoplay_test(appstate ../src/AppState.h ../src/AppState.cpp ../src/Mixer.h ../src/Mixer.cpp)
-echoplay_test(mixercontroller ../src/MixerController.h ../src/MixerController.cpp ../src/Mixer.h ../src/Mixer.cpp
+echoplay_test(mixercontroller ../src/SoundLevels.cpp ../src/MixerController.h ../src/MixerController.cpp ../src/Mixer.h ../src/Mixer.cpp
               ../src/AppState.h ../src/AppState.cpp)
 echoplay_test(picturequality ../src/PictureQuality.h ../src/PictureQuality.cpp ../src/AppState.h
               ../src/AppState.cpp ../src/Mixer.h ../src/Mixer.cpp)

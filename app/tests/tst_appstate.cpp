@@ -129,6 +129,14 @@ private slots:
         QCOMPARE(s.updateLastChecked(), 0);
     }
 
+    void windowsAccentSurvivesARestart()
+    {
+        { AppState state(m_path); state.setAccentColor("system"); }
+        QCOMPARE(AppState(m_path).accentColor(), QString("system"));
+        { AppState state(m_path); state.setAccentColor("#ff8800"); }
+        QCOMPARE(AppState(m_path).accentColor(), QString("#ff8800"));
+    }
+
     void pictureRoundTrip()
     {
         {

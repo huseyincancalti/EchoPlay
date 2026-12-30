@@ -1,6 +1,7 @@
 #include "MpvItem.h"
 #include "Mp4TrackNames.h"
 
+#include <QElapsedTimer>
 #include <QClipboard>
 #include <QDir>
 #include <QGuiApplication>
@@ -36,6 +37,7 @@ constexpr quint64 CopyFrameReply = 3;
 constexpr quint64 CaptureFrameReply = 4;
 constexpr quint64 OutParamsReply = 5; // observed, like KeepAwakeReply
 constexpr quint64 ShotDirReply = 6;
+constexpr quint64 HookReply = 7;
 constexpr int RecentLogLines = 12;
 
 // QVariant -> mpv_node (strings, numbers, bools, lists). Owns the memory the node points into;
@@ -308,6 +310,7 @@ void MpvItem::start()
     mpv_observe_property(m_mpv, PathReply, "path", MPV_FORMAT_STRING); // for track names mpv cannot read
     mpv_observe_property(m_mpv, OutParamsReply, "video-out-params", MPV_FORMAT_NODE); // HDR screenshots
     mpv_observe_property(m_mpv, ShotDirReply, "screenshot-dir", MPV_FORMAT_STRING);
+    mpv_hook_add(m_mpv, 0, "on_preloaded", 0); // the file's tracks are known, none is chosen: drainEvents
 }
 
 // The same flags as mpv's own window (video/out/w32_common.c). Per thread: always the GUI thread here.
@@ -423,10 +426,12 @@ qint64 MpvItem::processAgeMsNow()
 #endif
 }
 
-void MpvItem::drainEvents()
+void MpvItem::drainEvents() { takeEvents(0); }
+
+void MpvItem::takeEvents(double wait)
 {
     while (true) {
-        mpv_event *e = mpv_wait_event(m_mpv, 0);
+        mpv_event *e = mpv_wait_event(m_mpv, m_tracksKnown ? 0 : wait);
         if (e->event_id == MPV_EVENT_NONE) break;
         if (e->event_id == MPV_EVENT_PLAYBACK_RESTART) {
             m_recentLog.clear(); // it plays: what came before says nothing about a later failure. Not at START_FILE, which
@@ -434,6 +439,20 @@ void MpvItem::drainEvents()
             emit recentLogChanged();
         }
         if (e->event_id == MPV_EVENT_START_FILE) emit fileStarted();
+        // Who hears of the tracks now says what is to sound before mpv starts any of them. Later, it would start one, open the sound
+        // device for it, and then do both again. What they ask of mpv is done in turn, so an answer means: all of it is.
+        if (e->event_id == MPV_EVENT_HOOK) {
+            m_hook = static_cast<mpv_event_hook *>(e->data)->id;
+            readNames(getProperty("path").toString());
+            takeTrackList(getProperty("track-list"));
+            emit tracksKnown(m_observed.value("track-list").toList());
+            mpv_get_property_async(m_mpv, HookReply, "pause", MPV_FORMAT_FLAG);
+        }
+        if (e->event_id == MPV_EVENT_GET_PROPERTY_REPLY && e->reply_userdata == HookReply) {
+            mpv_hook_continue(m_mpv, m_hook);
+            m_hook = 0;
+            m_tracksKnown = true;
+        }
         if (e->event_id == MPV_EVENT_COMMAND_REPLY && e->reply_userdata == ScreenshotReply) emit screenshotFinished(e->error >= 0);
         if (e->event_id == MPV_EVENT_COMMAND_REPLY && (e->reply_userdata == CopyFrameReply || e->reply_userdata == CaptureFrameReply))
             frameReady(e->reply_userdata, frameFromReply(*e));
@@ -469,22 +488,15 @@ void MpvItem::drainEvents()
         } else if (e->event_id == MPV_EVENT_PROPERTY_CHANGE && e->reply_userdata == PathReply) {
             const auto *p = static_cast<mpv_event_property *>(e->data);
             const QString path = p->format == MPV_FORMAT_STRING ? QString::fromUtf8(*static_cast<char **>(p->data)) : QString();
-            if (path == m_namesPath) continue;
-            m_namesPath = path;
-            m_names = path.isEmpty() || path.contains("://") ? QVariantMap() : readTrackNames(path);
             // The track list may have come first: send it again with the names.
-            if (m_observed.contains("track-list")) {
-                const QVariant tracks = withNames(m_rawTrackList);
-                m_observed.insert("track-list", tracks);
-                emit propertyChanged("track-list", tracks);
-            }
+            if (readNames(path) && m_observed.contains("track-list")) takeTrackList(m_rawTrackList);
         } else if (e->event_id == MPV_EVENT_PROPERTY_CHANGE) {
             const auto *p = static_cast<mpv_event_property *>(e->data);
             QVariant value = p->format == MPV_FORMAT_NODE ? fromNode(*static_cast<mpv_node *>(p->data)) : QVariant();
             const QString name = QString::fromUtf8(p->name);
             if (name == "track-list") {
-                m_rawTrackList = value;
-                value = withNames(value);
+                takeTrackList(value);
+                continue;
             }
             m_observed.insert(name, value);
             emit propertyChanged(name, value);
@@ -492,10 +504,30 @@ void MpvItem::drainEvents()
     }
 }
 
-QVariantMap MpvItem::readTrackNames(const QString &path)
+void MpvItem::waitForTracks(int ms)
 {
+    QElapsedTimer clock;
+    clock.start();
+    while (!m_tracksKnown && clock.elapsed() < ms) takeEvents(0.005);
+}
+
+bool MpvItem::readNames(const QString &path)
+{
+    if (path == m_namesPath) return false;
+    m_namesPath = path;
+    m_names.clear();
+    if (path.isEmpty() || path.contains("://")) return true;
     const Mp4TrackNames names = Mp4TrackNames::read(path);
-    return {{"audio", names.audio}, {"sub", names.subtitles}};
+    m_names = {{"audio", names.audio}, {"sub", names.subtitles}};
+    return true;
+}
+
+void MpvItem::takeTrackList(const QVariant &list)
+{
+    m_rawTrackList = list;
+    const QVariant tracks = withNames(list);
+    m_observed.insert("track-list", tracks);
+    emit propertyChanged("track-list", tracks);
 }
 
 // A track without a title gets the name its file keeps where mpv does not look (Mp4TrackNames): the n-th audio track

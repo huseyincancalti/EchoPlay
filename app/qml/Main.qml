@@ -35,7 +35,13 @@ Window {
             painted = true
         }
         if (unpauseOnSwap) { unpauseOnSwap = false; mpv.setProperty("pause", false) }
+        if (startup.ui_ms && !startup.usable_ms) { // a picture with the bar's keys and clicks behind it
+            startup.usable_ms = mpv.processAgeMs()
+            mpv.command(["print-text", "USABLE " + JSON.stringify(startup)])
+            if (startup.quit) quitTimer.start()
+        }
     }
+    property bool tracksAreOwn: false // mpv's observed track-list is this file's: before it plays, it can be the last one's
     property bool painted: false      // the loading screen is on screen
     property bool restarted: false
     property bool videoOn: false      // the render context exists, so video can play
@@ -239,6 +245,7 @@ Window {
                 root.appliedOptions = PlayerSettings.mpvOptions(root.file) // end of video, loudness, audio device, ...
                 for (const name in root.appliedOptions) setOption(name, root.appliedOptions[name])
                 root.af = root.appliedOptions.af
+                MixerController.setLevelling(root.af.split(",").filter(f => !f.startsWith("@top")).join(",")) // before the file says what sounds it has
                 // The last file's mix names sounds the next one may not have: that one could not be opened. mpv drops it between
                 // the two, onFileStarted came too late now and then.
                 setOption("reset-on-next-file", "lavfi-complex,aid")
@@ -262,6 +269,7 @@ Window {
             // The file opens (demuxer, audio device: WASAPI alone took ~190 ms) while Qt creates the window, the
             // D3D11 device and the first frame (~600 ms before; measured 2026-10-31), instead of after them.
             if (root.file) root.openFile(root.file)
+            if (root.file && !root.measuring) waitForTracks(40)
             if (!root.measuring) chrome.restorePlacement(PlayerSettings.windowPlacement)
             root.visible = true
             root.startup.shown_ms = processAgeMs()
@@ -345,7 +353,10 @@ Window {
     Connections {
         target: mpv
         enabled: !root.measuring
+        function onTracksKnown(tracks) { MixerController.setTrackList(tracks) }
+        function onPlaybackRestarted() { root.tracksAreOwn = true }
         function onFileStarted() {
+            root.tracksAreOwn = false
             MixerController.fileStarted()
             PictureQuality.fileStarted()
             ResumeStore.save() // the previous file's spot, in case EchoPlay does not close cleanly later
@@ -359,7 +370,7 @@ Window {
         function onFrameCopied(ok) { toast.show(ok ? I18n.strings.frame_copied : I18n.strings.frame_copy_failed, 2000) }
         function onPropertyChanged(name, value) {
             if (name === "track-list") {
-                MixerController.setTrackList(value || [])
+                if (root.tracksAreOwn) MixerController.setTrackList(value || []) // a stream can bring a sound late
                 Thumbnailer.large = (value || []).some(t => t.type === "video" && t["demux-h"] > 1440)
             }
             else if (name === "volume" && typeof value === "number") {
@@ -394,7 +405,8 @@ Window {
     onHearingChanged: applySound()
     function applySound() {
         const filters = (appliedOptions.af || "").split(",")
-        if (hearing !== "drag") MixerController.setLevelling(hearing === "" ? filters.filter(f => !f.startsWith("@top")).join(",") : "")
+        MixerController.setBoosted(hearing !== "cut")
+        MixerController.setLevelling(filters.filter(f => !f.startsWith("@top")).join(","))
         const wanted = filters.filter(f => f.startsWith("@top") || (hearing !== "clip" && hearing !== "drag" && !MixerController.levelled && (hearing === "" || !f.startsWith("dynaudnorm")))).join(",")
         if (wanted === af) return
         af = wanted
@@ -419,11 +431,10 @@ Window {
     // The bar was let go: the whole sound again, at the exact place. By time-pos, not "seek": mpv holds a "seek" back for 0.3 s
     // after another change, and worked the sound out twice.
     function dropSeekBar(seconds) {
-        if (hearing === "drag") {
-            hearing = ""
-            MixerController.hearOwn()
-        }
-        mpv.setProperty("time-pos", seconds)
+        mpv.setProperty("time-pos", seconds) // first: a sound put back seeks to where the video is
+        if (hearing !== "drag") return
+        hearing = ""
+        MixerController.hearOwn()
     }
     function applyPlayerSettings() {
         const options = PlayerSettings.mpvOptions(mpv.observed("path") || root.file)
@@ -502,7 +513,8 @@ Window {
 
     // Picture quality: Auto steps tiers on sustained frame drops (PictureQuality).
     Timer {
-        running: !root.measuring && root.restarted
+        // Minimised, Windows shows no pictures, and mpv counts each as one the graphics card was too slow for.
+        running: !root.measuring && root.restarted && root.visibility !== Window.Minimized && !(ui.item && ui.item.paused)
         interval: PictureQuality.pollMs
         repeat: true
         onTriggered: PictureQuality.tick(mpv.observed("frame-drop-count") || 0)
@@ -710,6 +722,7 @@ Window {
         anchors.margins: chrome.inset
         active: root.restarted && Theme.fontsReady && (!root.measuring || root.glass)
         asynchronous: true // the video is playing by now: never stall it
+        onLoaded: root.startup.ui_ms = mpv.processAgeMs()
         // By name, not by type: a type named here would load with Main.qml, before the first frame.
         onActiveChanged: if (active) setSource("PlayerUi.qml", {mpv: mpv, window: root, chrome: chrome, forceChrome: root.measuring,
                                                                 mediaTitle: Qt.binding(() => root.mediaTitle)})

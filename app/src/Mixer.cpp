@@ -1,5 +1,6 @@
 #include "Mixer.h"
 #include "Language.h"
+#include "SoundLevels.h"
 
 #include <QCoreApplication>
 #include <QFileInfo>
@@ -31,7 +32,7 @@ bool Mixer::setTracks(const QVariantList &trackList)
     for (const QVariant &v : trackList) {
         const QVariantMap t = v.toMap();
         if (t.value("type").toString() != "audio") continue;
-        m_tracks.append({t.value("id").toInt(), trackName(t), t.value("codec").toString(), languageName(t.value("lang").toString())});
+        m_tracks.append({t.value("id").toInt(), trackName(t), t.value("codec").toString(), languageName(t.value("lang").toString()), t.value("demux-channel-count").toInt()});
     }
     return !m_tracks.isEmpty();
 }
@@ -128,58 +129,94 @@ QString Mixer::chain(int id, const QString &out) const
     return QString("[aid%1]").arg(id) + (isClean(id) ? cleaning() + ',' : QString()) + volumeOf(id) + out;
 }
 
-QString Mixer::volumeOf(int id) const
+QString Mixer::volumeOf(int id) const { return "volume=" + QString::number(gain(id), 'f', 2) + oneEar(id); }
+
+QString Mixer::oneEar(int id) const
 {
-    const QString volume = "volume=" + QString::number(gain(id), 'f', 2);
-    return isMono(id) ? volume + ",pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1" : volume; // a mic recorded on one ear
+    return isMono(id) ? QStringLiteral(",pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1") : QString(); // a mic recorded on one ear
 }
 
-// The levelling hears the whole mix, but the cleaning after it must get each track as it was recorded: its gate goes by loudness.
-// So they travel as one sound with many channels, which the levelling treats alike: [the plain tracks][each cleaned one as
-// recorded][the mix it listens to][a mark: a tiny constant]. Divided by what became of the mark a track is as recorded again, and
-// that is what the cleaned track is multiplied with (tools/voice). The names matter: dynaudnorm passes over channels without one.
-QString Mixer::levelledGraph(const QList<int> &on, QString levelling) const
+// The boost listens to the mix as it was set, 7 s ahead of what is heard. A tiny constant goes through it beside the mix, and
+// what became of that is how much it boosts; the same from before it, for the clip screen, which plays without. Each sound waits as
+// recorded for its piece of the two (amix gives out only what both have, in the small pieces of its first input); then it is
+// cleaned, gets its volume of this moment, and is boosted by that much.
+QString Mixer::boosted(const QList<int> &ids, QString levelling) const
 {
-    levelling.replace("acompressor=", "acompressor=link=maximum:"); // by its loudest channel, or the quiet ones here would hold it back
-    QList<int> cleaned;
-    for (int id : on)
-        if (isClean(id)) cleaned.append(id);
-    const int mix = 2 + 2 * cleaned.size(), mark = mix + 2;
-    QStringList names, parts;
-    for (int c = 0; c <= mark; ++c) names.append(QString("USR%1").arg(c));
-    const QString layout = names.join('+'), stereo = "aformat=sample_rates=48000:channel_layouts=stereo", plugin = "ladspa=file=./echoplay_voice.dll:plugin=";
-    QString labels, pieces, ends = "[plain]";
-    for (int id : on) {
-        if (!isClean(id)) {
-            parts.append(QString("[aid%1]%2,%3,pan=%4|c0=c0|c1=c1|c%5=c0|c%6=c1[a%1]").arg(id).arg(stereo, volumeOf(id), layout).arg(mix).arg(mix + 1));
-            labels += QString("[a%1]").arg(id);
-            continue;
+    // The compressor goes by the middle of all channels, and two of the four are as good as silent: all go in twice as loud, and
+    // half as loud into what follows. With a cleaned sound it goes by the loudest one, as since 2.8.2.
+    int times = 1;
+    if (levelling.contains("acompressor=")) {
+        if (std::any_of(ids.begin(), ids.end(), [this](int id) { return isClean(id); })) {
+            levelling.replace("acompressor=", "acompressor=link=maximum:");
+        } else {
+            times = 2;
+            levelling.replace("alimiter=", "alimiter=level_in=0.5:");
         }
-        const int at = 2 + 2 * cleaned.indexOf(id);
-        const bool first = id == cleaned.first();
-        parts.append(QString("[aid%1]%2,asplit=%3[r%1][v%1]%4").arg(id).arg(stereo).arg(first ? 3 : 2).arg(first ? "[m]" : ""));
-        parts.append(QString("[r%1]pan=%2|c%3=c0|c%4=c1[a%1]").arg(id).arg(layout).arg(at).arg(at + 1));
-        parts.append(QString("[v%1]%2,pan=%3|c%4=c0|c%5=c1[b%1]").arg(id).arg(volumeOf(id), layout).arg(mix).arg(mix + 1));
-        if (first) parts.append(QString("[m]%1mark,pan=%2|c%3=c0[mark]").arg(plugin, layout).arg(mark));
-        labels += QString("[a%1][b%1]").arg(id);
-        pieces += QString("[l%1][g%1]").arg(id);
-        ends += QString("[e%1]").arg(id);
-        parts.append(QString("[l%1]pan=2.1|c0=c%2|c1=c%3|c2=c%4,%5unmark,%6,%7,pan=2.1|c0=c0|c1=c1[c%1]").arg(id).arg(at).arg(at + 1).arg(mark).arg(plugin, cleaning(), volumeOf(id)));
-        parts.append(QString("[g%1]pan=2.1|c2=c%2[h%1]").arg(id).arg(mark));
-        parts.append(QString("[c%1][h%1]amix=inputs=2:normalize=0,%2remark,%3[e%1]").arg(id).arg(plugin, stereo));
     }
-    parts.append(QString("%1[mark]amix=inputs=%2:normalize=0,%3,asplit=%4[p]%5")
-                     .arg(labels).arg(on.size() + cleaned.size() + 1).arg(levelling).arg(1 + 2 * cleaned.size()).arg(pieces));
-    parts.append("[p]pan=stereo|c0=c0|c1=c1[plain]");
-    return parts.join(';') + ';' + ends + QString("amix=inputs=%1:normalize=0[ao]").arg(1 + cleaned.size());
+    levelling += ":channels=FL+FR+LFE"; // the boost, last of them, leaves the third channel as it was
+    const QString pair = "amix=inputs=2:normalize=0", all = ids.size() > 1 ? QString("amix=inputs=%1:normalize=0,").arg(ids.size()) : QString();
+    QStringList parts;
+    QString listened, amounts, ends;
+    for (int id : ids) {
+        const auto named = [id](const char *name) { return QString("[%1%2]").arg(QLatin1String(name)).arg(id); };
+        const QString heard = SoundLevels::lift() + ',' + SoundLevels::level(id) + oneEar(id) + named("e");
+        parts << named("aid") + "aformat=sample_rates=48000:channel_layouts=stereo,asplit=2" + named("r") + named("v")
+              << named("v") + SoundLevels::level(id) + oneEar(id) + named("w")
+              << named("r") + "pan=3.1|c0=c0|c1=c1" + named("q")
+              << named("q") + named("g") + pair + named("s");
+        if (isClean(id)) { // it must not hear the constants
+            parts << named("s") + "asplit=2" + named("x") + named("y")
+                  << named("x") + "pan=stereo|c0=c0|c1=c1," + cleaning() + ",aformat=sample_fmts=fltp,pan=3.1|c0=c0|c1=c1" + named("c") // the gate gives out doubles, and with those most of a loud voice was lost after it
+                  << named("y") + "pan=3.1|c2=c2|c3=c3" + named("m")
+                  << named("c") + named("m") + pair + ',' + heard;
+        } else {
+            parts << named("s") + heard;
+        }
+        listened += named("w");
+        amounts += named("g");
+        ends += named("e");
+    }
+    parts << listened + all + SoundLevels::listen() + QString(",pan=3.1|c0=%1*c0|c1=%1*c1|c2=%1*c2|c3=%1*c3,").arg(times) + levelling
+                 + ",aformat=sample_fmts=fltp,pan=3.1|c2=c2|c3=c3" + (ids.size() > 1 ? QString(",asplit=%1").arg(ids.size()) : QString()) + amounts;
+    // A sound turned up is loud at once, the boost lets go of it only when it hears it: nothing over the top meanwhile.
+    parts << ends + all + "alimiter=limit=1:attack=5:release=100:level=0:latency=1[ao]";
+    return parts.join(';');
 }
 
-Mixer::Output Mixer::output(const QString &levelling) const
+QMap<int, double> Mixer::levels() const
+{
+    QMap<int, double> out;
+    for (const Track &t : m_tracks) out.insert(t.id, isEnabled(t.id) ? gain(t.id) : 0.0);
+    return out;
+}
+
+Mixer::Output Mixer::live(const QString &levelling) const
+{
+    if (!SoundLevels::available()) return output();
+    // Every sound runs along, unless that could change or silence the others: sounds of unequal channels are mixed into what
+    // they have in common, and one that cannot be played would stop them all.
+    static const QRegularExpression known("^(aac|mp[23]|opus|vorbis|flac|alac|e?ac3|pcm_\\w+)$");
+    QList<int> ids;
+    for (const Track &t : m_tracks)
+        if (t.id < SoundLevels::Most && t.channels > 0 && t.channels == m_tracks.first().channels && known.match(t.codec).hasMatch()) ids.append(t.id);
+    if (ids.size() != m_tracks.size()) ids = enabledTracks();
+    if (ids.isEmpty()) return {QString(), "no"};
+    if (levelling.contains("dynaudnorm")) return {boosted(ids, levelling), "no", true};
+    QStringList chains;
+    QString labels;
+    for (int id : ids) {
+        const QString label = ids.size() > 1 ? QString("[ev%1]").arg(id) : QString("[ao]");
+        chains.append(QString("[aid%1]").arg(id) + (isClean(id) ? cleaning() + ',' : QString()) + SoundLevels::level(id) + oneEar(id) + label);
+        labels += label;
+    }
+    if (ids.size() > 1) chains.append(labels + QString("amix=inputs=%1:normalize=0[ao]").arg(ids.size()));
+    return {chains.join(';'), "no"};
+}
+
+Mixer::Output Mixer::output() const
 {
     const QList<int> on = enabledTracks();
     if (on.isEmpty()) return {QString(), "no"};
-    if (levelling.contains("dynaudnorm") && cleaning() != Cleaning && std::any_of(on.begin(), on.end(), [this](int id) { return isClean(id); }))
-        return {levelledGraph(on, levelling), "no", true};
     // One plain track needs no filter graph: mpv plays it directly.
     if (on.size() == 1 && gain(on.first()) == 1.0 && !isMono(on.first()) && !isClean(on.first())) return {QString(), QString::number(on.first())};
     if (on.size() == 1) return {chain(on.first(), "[ao]"), "no"};

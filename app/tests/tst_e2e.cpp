@@ -23,9 +23,11 @@
 #include <cmath>
 #include <functional>
 #include <thread>
+#include <mpv/client.h>
 #include "Mp4TrackNames.h"
 #include "MpvItem.h"
 #include "Services.h"
+#include "SoundLevels.h"
 #include "WindowChrome.h"
 #ifdef Q_OS_WIN
 #define WIN32_LEAN_AND_MEAN
@@ -45,7 +47,6 @@ Q_IMPORT_QML_PLUGIN(EchoPlayPlugin)
 
 namespace {
 
-const QString Mix = "[aid1]volume=1.00[ev1];[aid2]volume=1.00[ev2];[ev1][ev2]amix=inputs=2:normalize=0[ao]";
 
 // A release with a setup. The asset does not exist, so a download of it comes to nothing.
 // A plain string: moc reads a raw one as ordinary quotes, and the // of a URL then hides the rest of the file.
@@ -175,6 +176,24 @@ struct Launch
         return v.typeId() == QMetaType::Bool ? (v.toBool() ? "yes" : "no") : v.toString();
     }
     double number(const char *name) const { return mpv->observed(name).toDouble(); }
+    // The sounds mpv plays, "1,2"; empty for none. Where volumes are not in the graph (SoundLevels) all of them run along.
+    QString heard() const
+    {
+        const QString graph = prop("lavfi-complex");
+        if (graph.isEmpty()) return prop("aid") == "no" ? QString() : prop("aid");
+        QStringList on;
+        for (int id = 1; id <= 10; ++id)
+            if (graph.contains(QString("[aid%1]").arg(id)) && (!graph.contains("plugin=level") || SoundLevels::get(id) > 0)) on << QString::number(id);
+        return on.join(',');
+    }
+    // Compressor, limiter, boost and the last limiter: mpv's own filters, or in the graph (Mixer::live).
+    int soundFilters() const
+    {
+        const QString graph = prop("lavfi-complex");
+        int n = int(mpv->observed("af").toList().size());
+        for (const char *name : {"acompressor=", "limit=0.9:", "dynaudnorm="}) n += graph.contains(QLatin1String(name));
+        return n;
+    }
     void key(Qt::Key k, Qt::KeyboardModifiers mods = Qt::NoModifier) { QTest::keyClick(window, k, mods); }
     // By the visual tree: a Repeater's items are not QObject children of the window.
     static QQuickItem *search(QQuickItem *from, const char *objectName)
@@ -423,17 +442,14 @@ private slots:
             QTRY_COMPARE(app.window->title(), QFileInfo(m_clip).fileName()); // media-title
 
             // Mixer: first run plays track 1 alone (v1's default).
-            QTRY_COMPARE(app.prop("aid"), QString("1"));
-            QCOMPARE(app.prop("lavfi-complex"), QString());
+            QTRY_COMPARE(app.heard(), QString("1"));
             app.key(Qt::Key_2, Qt::ControlModifier); // mic on: both tracks mixed
-            QTRY_COMPARE(app.prop("lavfi-complex"), Mix);
-            QCOMPARE(app.prop("aid"), QString("no"));
+            QTRY_COMPARE(app.heard(), QString("1,2"));
             app.key(Qt::Key_1, Qt::ControlModifier); // game off: the mic alone needs no graph
-            QTRY_COMPARE(app.prop("aid"), QString("2"));
-            QCOMPARE(app.prop("lavfi-complex"), QString());
+            QTRY_COMPARE(app.heard(), QString("2"));
             app.key(Qt::Key_3, Qt::ControlModifier); // no third track: nothing changes
             QTest::qWait(300);
-            QCOMPARE(app.prop("aid"), QString("2"));
+            QCOMPARE(app.heard(), QString("2"));
 
             // Seek-bar preview: the hidden player follows the playing file; its picture reaches QML through
             // the image provider, and the video plays on (one VO init, checked after the window closes).
@@ -471,21 +487,19 @@ private slots:
             app.shot("mixer-clean");
             app.services.mixer.setClean(2, false);
             app.shot("mixer");
-            QTRY_COMPARE(app.prop("aid"), QString("2")); // the mic alone, from the keys above
-            const QString beforeRows = app.prop("aid");
+            QTRY_COMPARE(app.heard(), QString("2")); // the mic alone, from the keys above
             QQuickItem *row1 = app.item("mixerRow-1");
             QVERIFY(row1);
             QQuickItem *switch1 = Launch::search(row1, "trackSwitch");
             QVERIFY(switch1);
             QTest::mouseClick(app.window, Qt::LeftButton, Qt::NoModifier,
                               switch1->mapToScene(QPointF(switch1->width() / 2, switch1->height() / 2)).toPoint());
-            QTRY_COMPARE(app.prop("lavfi-complex"), Mix);
+            QTRY_COMPARE(app.heard(), QString("1,2"));
             QVERIFY(app.click("muteAllButton")); // the chip says "No sound"
-            QTRY_COMPARE(app.prop("aid"), QString("no"));
-            QTRY_COMPARE(app.prop("lavfi-complex"), QString());
+            QTRY_COMPARE(app.heard(), QString());
             app.shot("mixer-none");
             QVERIFY(app.click("allOnButton"));
-            QTRY_COMPARE(app.prop("lavfi-complex"), Mix);
+            QTRY_COMPARE(app.heard(), QString("1,2"));
             // A slider held down follows the pointer anywhere: dragged far past its end, off the popover, it is full.
             {
                 QQuickItem *row = app.item("mixerRow-1"); // the rows are new after "all on"
@@ -505,7 +519,7 @@ private slots:
             QTRY_VERIFY(!app.item("mixerPopover"));
             QCOMPARE(app.window->visibility(), QWindow::Windowed);
             app.key(Qt::Key_1, Qt::ControlModifier); // game off again: the state the checks below expect
-            QTRY_COMPARE(app.prop("aid"), QString("2"));
+            QTRY_COMPARE(app.heard(), QString("2"));
 
             // Volume (Down x3) and its memory, with the flash at the top.
             for (int i = 0; i < 3; ++i) app.key(Qt::Key_Down);
@@ -642,11 +656,11 @@ private slots:
             QTRY_VERIFY(!app.item("timeText")->property("text").toString().startsWith("-"));
 
             // Loudness boost: v1's levelling by default; off removes the filter while the video plays on.
-            QCOMPARE(app.mpv->observed("af").toList().size(), 4);
+            QCOMPARE(app.soundFilters(), 4);
             app.services.player.setLoudnessBoost(false);
-            QTRY_COMPARE(app.mpv->observed("af").toList().size(), 3);
+            QTRY_COMPARE(app.soundFilters(), 3);
             app.services.player.setLoudnessBoost(true);
-            QTRY_COMPARE(app.mpv->observed("af").toList().size(), 4);
+            QTRY_COMPARE(app.soundFilters(), 4);
 
             // Full screen: F and Esc, then double-click twice.
             app.key(Qt::Key_F);
@@ -1147,12 +1161,12 @@ private slots:
         QTRY_VERIFY(!app.item("controlBar")->isVisible());
         app.shot("settings-audio");
         QVERIFY(app.click("loudnessSwitch"));
-        QTRY_COMPARE(app.mpv->observed("af").toList().size(), 3);
+        QTRY_COMPARE(app.soundFilters(), 3);
         QVERIFY(app.click("limitSwitch"));
-        QTRY_COMPARE(app.mpv->observed("af").toList().size(), 0);
+        QTRY_COMPARE(app.soundFilters(), 0);
         QVERIFY(app.click("limitSwitch"));
         QVERIFY(app.click("loudnessSwitch"));
-        QTRY_COMPARE(app.mpv->observed("af").toList().size(), 4);
+        QTRY_COMPARE(app.soundFilters(), 4);
 
         for (const char *tab : {"playback", "picture", "appearance", "language", "screenshots", "shortcuts", "about"}) {
             QVERIFY2(app.click(QByteArray("settingsTab-") + tab), tab);
@@ -1317,7 +1331,7 @@ private slots:
             app.shot("no-sound");
             QVERIFY(app.click("turnAllOn"));
             QTRY_VERIFY(!app.item("noSoundCard"));
-            QTRY_COMPARE(app.prop("lavfi-complex"), Mix);
+            QTRY_COMPARE(app.heard(), QString("1,2"));
 
             // A new version: the card, Later hides it for this run.
             app.mpv->command({"seek", 25, "absolute"});
@@ -3359,7 +3373,9 @@ private slots:
             const QQuickItem *bar = app.item("seekBar");
             return bar->mapToScene(QPointF(bar->width() * part, bar->height() / 2)).toPoint();
         };
+        const bool worstOnly = qEnvironmentVariableIsSet("ECHOPLAY_E2E_WORST"); // 40 s instead of 2 min
         for (const auto &[boost, clean] : QList<std::pair<bool, bool>>{{false, false}, {true, false}, {true, true}}) {
+            if (worstOnly && !clean) continue;
             app.services.player.setLoudnessBoost(boost);
             app.services.mixer.setClean(2, clean);
             app.services.mixer.setAllEnabled(true);
@@ -3387,7 +3403,17 @@ private slots:
                     QTest::qWait(8);
                 }
                 pictures << restarts;
-                drags << wait([&] { QTest::mouseRelease(app.window, Qt::LeftButton, Qt::NoModifier, onBar(part + 0.12)); });
+                // Until it plays on from there: a picture from the way can still come after the bar is let go.
+                const double place = length * (part + 0.12);
+                QSet<double> played;
+                clock.start();
+                QTest::mouseRelease(app.window, Qt::LeftButton, Qt::NoModifier, onBar(part + 0.12));
+                QTest::qWaitFor([&] {
+                    const double now = app.number("time-pos");
+                    if (now > place - 0.1 && now < place + 3) played.insert(now);
+                    return played.size() > 2;
+                }, 15000);
+                drags << clock.elapsed();
                 busy = std::max(busy, longestBeat);
                 QTest::qWait(400);
             }
@@ -3433,6 +3459,144 @@ private slots:
                   boost, clean, middle(jumps), *std::max_element(jumps.begin(), jumps.end()), middle(clicks), *std::max_element(clicks.begin(), clicks.end()), middle(pictures), middle(drags), *std::max_element(drags.begin(), drags.end()), busy, openBusy, left, leftAfterWork, plain, longestBeat);
         }
         QObject::disconnect(spy);
+    }
+
+    // A volume moved, a sound switched off and on while the clip plays: the video does not stop for it, the change is heard, and it
+    // is still there after a jump. ECHOPLAY_E2E_LOAD=<a recording> measures with that one.
+    void volumesDoNotStopTheVideo()
+    {
+        const QString own = qEnvironmentVariable("ECHOPLAY_E2E_LOAD"), file = own.isEmpty() ? m_clip : own;
+        const QString state = QDir(m_path).filePath("volumes");
+        QDir(state).removeRecursively();
+        QVERIFY(QDir().mkpath(state));
+        Launch app(state, file, QDir(m_path).filePath("volumes.log"));
+        QVERIFY(app.mpv);
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        MixerController &mixer = app.services.mixer;
+        for (const auto &[boost, clean] : QList<std::pair<bool, bool>>{{false, false}, {true, false}, {true, true}}) {
+            app.services.player.setLoudnessBoost(boost);
+            mixer.setAllEnabled(true);
+            mixer.setClean(2, clean);
+            app.mpv->command({"af", "remove", "@heard"});
+            app.mpv->command({"af", "append", "@heard:lavfi=[astats=metadata=1:reset=1]"}); // what comes out at the end
+            app.mpv->command(QVariantList{"seek", 2, "absolute+exact"});
+            app.mpv->setProperty("pause", false);
+            QTest::qWait(1500);
+            const auto loud = [&] { // dB, the middle of some time
+                QList<double> all;
+                for (int i = 0; i < 25; ++i) {
+                    all << app.mpv->getProperty("af-metadata/heard").toMap().value("lavfi.astats.Overall.RMS_level").toDouble();
+                    QTest::qWait(16);
+                }
+                std::sort(all.begin(), all.end());
+                return all[all.size() / 2];
+            };
+            const auto lost = [&](const std::function<void()> &run) { // ms of the next 0.9 s that were not played
+                QElapsedTimer clock;
+                const double from = app.number("time-pos");
+                clock.start();
+                run();
+                QTest::qWait(900);
+                return clock.elapsed() - qRound64((app.number("time-pos") - from) * 1000);
+            };
+            const qint64 plain = lost([] {});
+            const qint64 volume = lost([&] { mixer.setGain(2, 0.5); });
+            const qint64 slider = lost([&] { for (int i = 0; i < 10; ++i) { mixer.setGain(2, 0.5 + i * 0.05); QTest::qWait(40); } });
+            const qint64 off = lost([&] { mixer.toggle(1); });
+            const qint64 on = lost([&] { mixer.toggle(1); });
+            qInfo("boost %d, noise removed %d: ms not played: nothing done %lld, a volume %lld, the slider for 0.4 s %lld, a sound off %lld, on again %lld",
+                  boost, clean, plain, volume, slider, off, on);
+#ifdef Q_OS_WIN
+            for (qint64 ms : {volume, slider, off, on}) QVERIFY2(ms < 60 || !own.isEmpty(), qPrintable(QString("%1 ms lost").arg(ms)));
+#endif
+            if (clean) continue; // the test clip's tones pass for noise
+            const double both = loud();
+            mixer.setAllEnabled(false);
+            QTest::qWait(700);
+            QVERIFY2(loud() < -90, qPrintable(QString("both off: %1 dB").arg(loud())));
+            app.mpv->command(QVariantList{"seek", 20, "absolute+exact"});
+            QTest::qWait(700);
+            QVERIFY2(loud() < -90, qPrintable(QString("both off, after a jump: %1 dB").arg(loud())));
+            mixer.setAllEnabled(true);
+            QTest::qWait(boost ? 100 : 700); // the boost has not heard them yet, what is heard has
+            if (boost) QTest::qWait(600);
+            QVERIFY2(loud() > (own.isEmpty() ? both - 6 : -80), qPrintable(QString("on again: %1 dB, was %2").arg(loud()).arg(both)));
+        }
+    }
+
+    // tools/sound-compare.sh: what the player's sound is with several choices in the mixer, as files.
+    void soundWrittenOut()
+    {
+        const QString file = qEnvironmentVariable("ECHOPLAY_E2E_LOAD"), out = qEnvironmentVariable("ECHOPLAY_SOUND_OUT");
+        if (file.isEmpty() || out.isEmpty()) QSKIP("tools/sound-compare.sh");
+        const QString state = QDir(m_path).filePath("sound");
+        QDir(state).removeRecursively();
+        QVERIFY(QDir().mkpath(state) && QDir().mkpath(out));
+        Launch app(state, file, QDir(m_path).filePath("sound.log"));
+        QVERIFY(app.mpv);
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        MixerController &mixer = app.services.mixer;
+        PlayerSettings &player = app.services.player;
+        const int second = mixer.tracks().size() > 1 ? 2 : 1;
+        QByteArray graph, aid; // as the mixer gave them out: mpv's own word for it comes later, on a busy computer much later
+        QObject::connect(&mixer, &MixerController::outputChanged, app.window, [&](const QString &g, const QString &a) { graph = g.toUtf8(); aid = a.toUtf8(); });
+        const auto write = [&](const QString &name) {
+            const QByteArray target = QDir(out).filePath(name + ".wav").toUtf8(), af = app.window->property("af").toString().toUtf8();
+            mpv_handle *m = mpv_create();
+            const QList<std::pair<const char *, QByteArray>> options{{"vid", "no"}, {"sid", "no"}, {"ao", "pcm"}, {"ao-pcm-file", target}, {"audio-format", "float"}, {"audio-channels", "stereo"},
+                {"length", "60"}, {"keep-open", "no"}, {"idle", "once"}, {"aid", aid}, {"lavfi-complex", graph}, {"af", af}, {"autocreate-playlist", "no"}};
+            for (const auto &[key, value] : options) QVERIFY2(mpv_set_option_string(m, key, value.constData()) >= 0, key);
+            QVERIFY(mpv_initialize(m) >= 0);
+            const QByteArray path = file.toUtf8();
+            const char *load[] = {"loadfile", path.constData(), nullptr};
+            QVERIFY(mpv_command(m, load) >= 0);
+            QElapsedTimer clock;
+            clock.start();
+            while (clock.elapsed() < 60000 && mpv_wait_event(m, 0.1)->event_id != MPV_EVENT_END_FILE) QCoreApplication::processEvents();
+            mpv_terminate_destroy(m);
+            QVERIFY2(QFileInfo(target).size() > 100000, target.constData());
+        };
+        player.setLoudnessBoost(false);
+        mixer.setAllEnabled(true);
+        mixer.setMono(1, true); // so that there is a graph from the start
+        write("both");
+        mixer.setMono(1, false);
+        mixer.setAllEnabled(false);
+        mixer.setGain(second, 1.5);
+        write("second-150");
+        mixer.setAllEnabled(true);
+        mixer.setGain(1, 2.0);
+        mixer.setGain(second, 3.15);
+        mixer.setMono(second, true);
+        player.setLoudnessBoost(true);
+        write("boost-loud");
+        player.setLoudnessStrength("high");
+        mixer.setGain(1, 0.3);
+        write("boost-high-quiet-first");
+        player.setLoudnessStrength("medium");
+        mixer.setGain(1, 2.0);
+        mixer.setMono(second, false);
+        mixer.setClean(second, true);
+        write("boost-cleaned");
+        player.setLoudnessBoost(false);
+        write("cleaned");
+    }
+
+    // Minimised, nothing is drawn: Auto must not take that for a slow graphics card.
+    void minimisedKeepsTheQuality()
+    {
+        const QString state = QDir(m_path).filePath("minimised");
+        QDir(state).removeRecursively();
+        QVERIFY(QDir().mkpath(state));
+        Launch app(state, m_clip, QDir(m_path).filePath("minimised.log"));
+        QVERIFY(app.mpv);
+        QVERIFY2(app.playing(), "the clip did not start playing");
+        const QString before = app.services.quality.active();
+        app.window->showMinimized();
+        QTest::qWait(9000);
+        app.window->showNormal();
+        QTest::qWait(500);
+        QCOMPARE(app.services.quality.active(), before);
     }
 
     // Ten sounds at once, three of them cleaned, one on one ear, boosted, and a file with sounds only: mpv takes the graph and plays.
@@ -4517,8 +4681,7 @@ private slots:
         app.key(Qt::Key_T);
         QTRY_VERIFY(!onTop());
 #endif
-        QTRY_COMPARE(app.prop("aid"), QString("2"));
-        QCOMPARE(app.prop("lavfi-complex"), QString());
+        QTRY_COMPARE(app.heard(), QString("2"));
         QCOMPARE(app.number("volume"), 85.0);
         QCOMPARE(app.prop("scale"), QString("bilinear")); // the forced tier from the first run
         QCOMPARE(app.prop("loop-file"), QString("inf"));   // end of video: loop, set before the file opened

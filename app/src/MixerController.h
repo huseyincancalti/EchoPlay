@@ -28,6 +28,8 @@ public:
     bool levelled() const { return m_last.levelled; }
     // What presses down and lifts the whole mix; empty for none.
     Q_INVOKABLE void setLevelling(const QString &filters);
+    // Without the boost in there, at once and with nothing built anew: the clip screen. Only what levelled() is true for.
+    Q_INVOKABLE void setBoosted(bool on);
 
     // mpv's start-file: forget the previous file's tracks and drop its filter graph, which names track ids
     // the next file may not have.
@@ -46,7 +48,7 @@ public:
     // raw: not even its mono.
     Q_INVOKABLE void hear(const QVariantList &ids, const QVariantMap &levels, const QVariantList &clean, bool limited, bool raw);
     Q_INVOKABLE void hearOwn();
-    // One of the sounds that are on, as recorded: ready at once wherever the seek bar is dragged to. Until hearOwn().
+    // Without boost and cleaning, or only one of the sounds, as recorded: ready at once wherever the seek bar is dragged to. Until hearOwn().
     Q_INVOKABLE void hearPlain();
 
     Q_INVOKABLE void toggle(int id);

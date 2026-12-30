@@ -1,6 +1,7 @@
 #include <QtTest>
 #include "AppState.h"
 #include "MixerController.h"
+#include "SoundLevels.h"
 
 namespace {
 
@@ -21,7 +22,14 @@ Outputs outputs(const QSignalSpy &spy)
     return out;
 }
 
-const QString Mix = "[aid1]volume=1.00[ev1];[aid2]volume=1.00[ev2];[ev1][ev2]amix=inputs=2:normalize=0[ao]";
+// Where SoundLevels works the volume is not in the graph. A function: it looks for the program's folder.
+QString volume(int id, const QString &gain = "1.00") { return SoundLevels::available() ? SoundLevels::level(id) : "volume=" + gain; }
+QPair<QString, QString> mix() { return {"[aid1]" + volume(1) + "[ev1];[aid2]" + volume(2) + "[ev2];[ev1][ev2]amix=inputs=2:normalize=0[ao]", "no"}; }
+QPair<QString, QString> alone(int id)
+{
+    if (SoundLevels::available()) return {QString("[aid%1]").arg(id) + volume(id) + "[ao]", "no"};
+    return {"", QString::number(id)};
+}
 
 } // namespace
 
@@ -47,7 +55,7 @@ private slots:
         QCOMPARE(spy.count(), 0);
         QVERIFY(m_mixer->tracks().isEmpty());
         m_mixer->setTrackList(clip(2));
-        QCOMPARE(outputs(spy), (Outputs{{Mix, "no"}}));
+        QCOMPARE(outputs(spy), (Outputs{mix()}));
         QCOMPARE(m_mixer->tracks().size(), 2);
         QCOMPARE(m_mixer->tracks()[1].toMap().value("name").toString(), QString("Microphone"));
     }
@@ -62,7 +70,7 @@ private slots:
         m_mixer->setTrackList(clip(3)); // the last file's
         QSignalSpy spy(m_mixer.get(), &MixerController::outputChanged);
         m_mixer->setTrackList(clip(2));
-        QCOMPARE(outputs(spy), (Outputs{{Mix, "no"}}));
+        QCOMPARE(outputs(spy), (Outputs{mix()}));
         m_mixer->toggle(2);
         spy.clear();
         m_mixer->setTrackList(clip(2)); // the same tracks: the user's choice stays
@@ -78,7 +86,7 @@ private slots:
         m_state->setTracksOnOpen("all");
         QSignalSpy spy(m_mixer.get(), &MixerController::outputChanged);
         m_mixer->setTrackList(clip(2));
-        QCOMPARE(outputs(spy), (Outputs{{Mix, "no"}}));
+        QCOMPARE(outputs(spy), (Outputs{mix()}));
         QCOMPARE(m_state->mixer().defaultOn, QString("2")); // nothing the user changed yet: nothing is saved
     }
 
@@ -101,7 +109,7 @@ private slots:
         QVERIFY(m_mixer->tracks().isEmpty());
         m_mixer->setTrackList(clip(2));
         // Empty aid on start-file: only the old graph goes; the saved "1,2" comes back for the new file.
-        QCOMPARE(outputs(spy), (Outputs{{"", ""}, {Mix, "no"}}));
+        QCOMPARE(outputs(spy), (Outputs{{"", ""}, mix()}));
     }
 
     void userChangesAreSavedAndApplied()
@@ -111,13 +119,13 @@ private slots:
         m_mixer->setGain(2, 1.5);
         m_mixer->setMono(1, true);
         m_mixer->setClean(2, true);
-        QCOMPARE(outputs(spy).last().first, QString("[aid1]volume=1.00,pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1[ev1];[aid2]%1,volume=1.50[ev2];"
-                                                    "[ev1][ev2]amix=inputs=2:normalize=0[ao]").arg(Mixer::cleaning()));
+        QCOMPARE(outputs(spy).last().first, "[aid1]" + volume(1) + ",pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1[ev1];[aid2]" + Mixer::cleaning() + ',' + volume(2, "1.50")
+                                                  + "[ev2];[ev1][ev2]amix=inputs=2:normalize=0[ao]");
         m_mixer->setAllEnabled(false);
         QCOMPARE(m_state->mixer().defaultOn, QString("none"));
         QCOMPARE(m_state->mixer().gains, (QMap<int, double>{{2, 1.5}}));
         QCOMPARE(m_state->mixer().mono, QSet<int>{1});
-        QCOMPARE(outputs(spy).first(), (QPair<QString, QString>{"", "1"}));
+        QCOMPARE(outputs(spy).first(), alone(1));
         QCOMPARE(outputs(spy).last(), (QPair<QString, QString>{"", "no"}));
 
         // The next video: volume and mono as they were, the cleaning off.

@@ -88,6 +88,7 @@ void ResumeStore::load()
 
 void ResumeStore::save()
 {
+    if (!m_dirty) return; // called at every opened file, twice: while the first window is being built
     if (m_entries.size() > MaxEntries) {
         std::vector<std::pair<qint64, QString>> byAge; // (at, key); the key breaks ties, so the cut is stable
         byAge.reserve(m_entries.size());

@@ -2,6 +2,7 @@
 
 #include <QVariantMap>
 #include "AppState.h"
+#include "SoundLevels.h"
 
 MixerController::MixerController(AppState *state, QObject *parent) : QObject(parent), m_state(state)
 {
@@ -87,6 +88,17 @@ void MixerController::hearOwn()
 
 void MixerController::hearPlain()
 {
+    if (m_applied && SoundLevels::available()) {
+        // All of them, or mpv drops what it has read of the others, and reads it anew when they are back.
+        Mixer plain = m_mixer;
+        for (const Mixer::Track &t : m_mixer.tracks()) {
+            plain.setClean(t.id, false);
+            plain.setEnabled(t.id, m_mixer.isEnabled(t.id));
+        }
+        const Mixer::Output out = plain.live();
+        emit outputChanged(out.lavfiComplex, out.aid);
+        return;
+    }
     const QList<int> on = m_mixer.enabledTracks();
     // A graph, not the track by itself: between the two mpv closes the sound device, and opening it takes 0.2 s.
     if (m_applied && !on.isEmpty()) emit outputChanged(QString("[aid%1]aformat=sample_rates=48000:channel_layouts=stereo[ao]").arg(on.first()), "no");
@@ -97,6 +109,8 @@ void MixerController::setLevelling(const QString &filters)
     m_levelling = filters;
     if (m_applied) emitOutput();
 }
+
+void MixerController::setBoosted(bool on) { SoundLevels::setBoosted(on); }
 
 void MixerController::toggle(int id)
 {
@@ -140,10 +154,12 @@ void MixerController::userChanged()
     emit tracksChanged();
 }
 
-// Only when the result differs: every lavfi-complex write rebuilds mpv's audio chain (a short gap).
+// Only when the graph differs: every lavfi-complex write rebuilds mpv's audio chain (a short gap). The volumes are not in it.
 void MixerController::emitOutput()
 {
-    const Mixer::Output out = m_mixer.output(m_levelling);
+    const QMap<int, double> levels = m_mixer.levels();
+    for (auto it = levels.cbegin(); it != levels.cend(); ++it) SoundLevels::set(it.key(), it.value());
+    const Mixer::Output out = m_mixer.live(m_levelling);
     if (out.lavfiComplex == m_last.lavfiComplex && out.aid == m_last.aid) return;
     m_last = out;
     emit outputChanged(out.lavfiComplex, out.aid);

@@ -148,7 +148,8 @@ int main(int argc, char *argv[])
     QCommandLineOption thumbScrub("thumb-scrub", "Request a seek-bar preview every 50 ms while playing, like a pointer on the seek bar.");
     QCommandLineOption tierCycle("tier-cycle", "Switch the picture tier every 2 s while playing (Ultra, Low, Normal, ...).");
     QCommandLineOption afterSetupOpt("after-setup", "The setup's lock does not apply (installer/windows/v2/EchoPlay.iss, SetupLock.cpp).");
-    cli.addOptions({bench, noGlass, mix, logFile, smokeOpt, mixToggle, shotAt, shotOut, thumbScrub, tierCycle, afterSetupOpt});
+    QCommandLineOption startIn("start-in", "Measure a real start (tools/startup.sh): settings in <folder>, no hand-over, no update check, quits once the bar can be used.", "folder");
+    cli.addOptions({startIn, bench, noGlass, mix, logFile, smokeOpt, mixToggle, shotAt, shotOut, thumbScrub, tierCycle, afterSetupOpt});
     cli.addHelpOption();
     cli.process(app);
     if (cli.isSet(smokeOpt)) return smoke();
@@ -161,7 +162,8 @@ int main(int argc, char *argv[])
     // One window per user: a second launch hands its file to the running one and exits. Bench and shot runs
     // stay independent (tools/bench.sh starts many in a row).
     std::unique_ptr<SingleInstance> instance;
-    if (!cli.isSet(bench) && cli.value(shotAt).toDouble() < 0) {
+    const bool alone = cli.isSet(bench) || cli.isSet(startIn) || cli.value(shotAt).toDouble() >= 0;
+    if (!alone) {
         instance = std::make_unique<SingleInstance>(SingleInstance::defaultName());
         const qint64 age = MpvItem::processAgeMsNow(); // the hand-over time counts from this process's creation
         const qint64 created = QDateTime::currentMSecsSinceEpoch() - (age < 0 ? 0 : age);
@@ -179,10 +181,10 @@ int main(int argc, char *argv[])
 #else
     const QString dataDir = QCoreApplication::applicationDirPath();
 #endif
-    Services services(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation), dataDir, ECHOPLAY_VERSION);
+    Services services(cli.isSet(startIn) ? cli.value(startIn) : QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation), dataDir, ECHOPLAY_VERSION);
     // 4 s after launch, so the TLS start-up never competes with the first frame. Bench and shot runs stay
     // offline (comparable measurements).
-    if (!cli.isSet(bench) && cli.value(shotAt).toDouble() < 0)
+    if (!alone)
         QTimer::singleShot(4000, &services.updates, [&services] {
             services.updater.removeOldSetups();
             services.updates.start();
@@ -201,7 +203,7 @@ int main(int argc, char *argv[])
         {"tierCycle", cli.isSet(tierCycle)},
         {"shotAt", cli.value(shotAt).toDouble()},
         {"shotOut", cli.value(shotOut)},
-        {"startup", QVariantMap{{"main_ms", tMain}, {"app_ms", tApp}, {"engine_ms", tEngine}}},
+        {"startup", QVariantMap{{"main_ms", tMain}, {"app_ms", tApp}, {"engine_ms", tEngine}, {"quit", cli.isSet(startIn)}}},
         {"instance", QVariant::fromValue<QObject *>(instance.get())},
     });
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); },

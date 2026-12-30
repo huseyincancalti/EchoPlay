@@ -54,7 +54,7 @@ qt_add_qml_module(echoplay_lib
             src/I18n.h src/I18n.cpp src/Language.h src/Mp4TrackNames.h src/Mp4TrackNames.cpp src/Theme.h src/Theme.cpp src/TextSize.h src/TextSize.cpp src/AppState.h src/AppState.cpp
             src/UpdateCheck.h src/UpdateCheck.cpp src/Updater.h src/Updater.cpp src/SetupLock.h src/SetupLock.cpp
             src/ResumeStore.h src/ResumeStore.cpp
-            src/Mixer.h src/Mixer.cpp src/MixerController.h src/MixerController.cpp
+            src/Mixer.h src/Mixer.cpp src/SoundLevels.h src/SoundLevels.cpp src/MixerController.h src/MixerController.cpp
             src/PictureQuality.h src/PictureQuality.cpp src/Thumbnailer.h src/Thumbnailer.cpp
             src/SilenceCheck.h src/SilenceCheck.cpp src/PlayerSettings.h src/PlayerSettings.cpp
             src/Services.h src/Services.cpp src/WindowChrome.h src/WindowChrome.cpp src/MediaFiles.h src/MediaFiles.cpp

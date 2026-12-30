@@ -86,6 +86,21 @@ private slots:
         QCOMPARE(s.position("a.mp4"), 100.0);
     }
 
+    void nothingNewLeavesTheFileAlone()
+    {
+        ResumeStore s(m_path);
+        s.save();
+        QVERIFY(!QFile::exists(m_path));
+        s.update("a.mp4", 84.2, 276);
+        s.save();
+        QVERIFY(QFile::remove(m_path));
+        s.save();
+        QVERIFY(!QFile::exists(m_path));
+        s.update("a.mp4", 90, 276);
+        s.save();
+        QVERIFY(QFile::exists(m_path));
+    }
+
     void survivesSaveAndReload()
     {
         {

@@ -1,5 +1,6 @@
 #include <QtTest>
 #include "Mixer.h"
+#include "SoundLevels.h"
 
 namespace {
 
@@ -106,36 +107,57 @@ private slots:
         QVERIFY(m.output().lavfiComplex.endsWith("[ev1][ev2][ev3]amix=inputs=3:normalize=0[ao]"));
     }
 
-    // The boost goes before the cleaning, and only where there is one. Many tracks: each has channels of its own.
-    void levellingGoesInsideWithACleanedTrack()
+    // The player's graph is the same whatever volume is set and whichever sound is on: mpv builds nothing anew.
+    void theGraphStaysWhenAVolumeChanges()
     {
-        const QString levelling = QString(Mixer::Limiting) + ",dynaudnorm=p=0.9:m=25:g=15";
-        MixerPrefs p;
-        p.defaultOn = "all";
-        QVERIFY(!loaded(3, p).output(levelling).levelled); // nothing cleaned: mpv's own filters do it
-        p.gains = {{2, 3.15}};
-        Mixer m = loaded(3, p);
-        m.setClean(2, true);
-        m.setClean(3, true);
-        QVERIFY(!m.output().levelled);
-        QVERIFY(!m.output(Mixer::Limiting).levelled); // no boost, nothing read ahead
-        const Mixer::Output out = m.output(levelling);
-        if (Mixer::cleaning() == QLatin1String(Mixer::Cleaning)) { // no plugin beside the program (Linux)
-            QVERIFY(!out.levelled);
+        const QString boost = QString(Mixer::Limiting) + ",dynaudnorm=p=0.9:m=25:g=15";
+        const auto stereo = [](int tracks, const QString &codec = "aac", int lastChannels = 2) {
+            QVariantList list = clip(tracks);
+            for (int i = 1; i < list.size(); ++i) {
+                QVariantMap t = list[i].toMap();
+                t["demux-channel-count"] = i + 1 == list.size() ? lastChannels : 2;
+                t["codec"] = i + 1 == list.size() ? codec : "aac";
+                list[i] = t;
+            }
+            Mixer m;
+            m.setTracks(list);
+            m.applyPrefs({});
+            return m;
+        };
+        if (!SoundLevels::available()) { // Linux, macOS: the volumes are written into it
+            Mixer m = stereo(2);
+            QCOMPARE(m.live(boost).lavfiComplex, m.output().lavfiComplex);
+            QVERIFY(!m.live(boost).levelled);
             return;
         }
-        QVERIFY(out.levelled);
-        QCOMPARE(out.aid, QString("no"));
-        const QString &graph = out.lavfiComplex;
-        QCOMPARE(graph.count("dynaudnorm"), 1);
-        QCOMPARE(graph.count("plugin=voice"), 2);
-        QCOMPARE(graph.count("volume=3.15"), 2); // in the mix the boost listens to, and on what is heard
-        QVERIFY(graph.contains("c2=c0|c3=c1[a2]") && graph.contains("c4=c0|c5=c1[a3]") && graph.contains("c8=c0[mark]"));
-        QVERIFY(graph.contains("[a1][a2][b2][a3][b3][mark]amix=inputs=6"));
-        QVERIFY(graph.endsWith("[plain][e2][e3]amix=inputs=3:normalize=0[ao]"));
-        m.setEnabled(2, false);
-        m.setEnabled(3, false);
-        QVERIFY(!m.output(levelling).levelled); // the cleaned ones are off
+        for (int tracks : {1, 2, 5}) {
+            for (const QString &levelling : {QString(), QString(Mixer::Limiting), boost}) {
+                Mixer m = stereo(tracks);
+                for (bool clean : {false, true}) {
+                    m.setClean(1, clean);
+                    const Mixer::Output before = m.live(levelling);
+                    QCOMPARE(before.levelled, levelling == boost);
+                    QCOMPARE(before.lavfiComplex.count("plugin=voice"), clean ? 1 : 0);
+                    QCOMPARE(before.lavfiComplex.count("dynaudnorm"), levelling == boost ? 1 : 0);
+                    for (int id = 1; id <= tracks; ++id) QVERIFY(before.lavfiComplex.contains(QString("[aid%1]").arg(id)));
+                    m.setGain(tracks, 2.5);
+                    QCOMPARE(m.levels().value(tracks), 2.5);
+                    m.setAllEnabled(false);
+                    QCOMPARE(m.levels().value(1), 0.0);
+                    QCOMPARE(m.live(levelling).lavfiComplex, before.lavfiComplex);
+                    QCOMPARE(m.live(levelling).aid, before.aid);
+                    m.setAllEnabled(true);
+                }
+            }
+        }
+        // One of them in 5.1, or of a kind that may not play: only what is on, or it would change the others.
+        for (const Mixer &odd : {stereo(2, "aac", 6), stereo(2, "apac")}) {
+            QVERIFY(!odd.live().lavfiComplex.contains("[aid2]"));
+            Mixer m = odd;
+            m.setAllEnabled(false);
+            QCOMPARE(m.live().aid, QString("no"));
+            QCOMPARE(m.live().lavfiComplex, QString());
+        }
     }
 
     void defaults()

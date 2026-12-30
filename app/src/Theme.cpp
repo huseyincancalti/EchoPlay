@@ -12,6 +12,7 @@
 #include <QPalette>
 #include <QPointer>
 #include <QStyleHints>
+#include <QThread>
 #include <QThreadPool>
 #include <QUrl>
 #include <QtMath>
@@ -303,7 +304,9 @@ void Theme::startGui()
 void Theme::readSystemFonts()
 {
     QPointer<Theme> self(this);
-    QThreadPool::globalInstance()->start([self, font = QFont(fontFamily())] {
+    // ECHOPLAY_SLOW_FONTS=<ms>, for the tests: as on a computer whose font cache is empty.
+    QThreadPool::globalInstance()->start([self, font = QFont(fontFamily()), slower = qEnvironmentVariableIntValue("ECHOPLAY_SLOW_FONTS")] {
+        QThread::msleep(slower);
         QFontMetrics(font).horizontalAdvance("EchoPlay");
         QMetaObject::invokeMethod(qApp, [self] {
             if (!self) return;

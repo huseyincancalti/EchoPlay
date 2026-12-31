@@ -48,6 +48,7 @@ Window {
     property bool earlyRestart: false // the file restarted before video was on: audio only so far
     property bool endedEarly: false   // the file ended before video was on: with vid=no a file without audio
     property int endedEntry: -1       // that file's entry in mpv's playlist
+    property bool replayed: false     // it ended before it played, and was opened once more. Not videoRetried: without a sound device both happen
     property bool videoRetried: false // vid=auto came after mpv had picked tracks for this file: asked once more
     property bool mixOn: mix
     property real handOverSentMs: 0 // epoch ms of a second launch whose file has not started playing yet
@@ -100,7 +101,7 @@ Window {
         if (!MediaFiles.opens(path)) { toast.show(I18n.strings.only_videos, 4000); return } // what plays goes on
         if (!root.measuring) UpdateCheck.clipOpened()
         root.file = path
-        root.earlyRestart = root.endedEarly = root.videoRetried = false
+        root.earlyRestart = root.endedEarly = root.videoRetried = root.replayed = false
         if (root.videoOn) {
             mpv.setProperty("pause", false) // a clip opened on purpose plays, whatever the last one was doing
             mpv.command(["loadfile", path, "replace"])
@@ -339,10 +340,10 @@ Window {
             if (reason !== "error") return
             if (!root.restarted && !root.videoOn) {
                 if (!root.endedEarly) root.endedEntry = entryId // mpv goes on to the folder's next clip: the first one is ours
-                root.endedEarly = root.videoRetried = true
+                root.endedEarly = root.replayed = true
                 return
             }
-            if (!root.restarted && !root.videoRetried) { root.videoRetried = true; root.replay(entryId); return }
+            if (!root.restarted && !root.replayed) { root.replayed = true; root.replay(entryId); return }
             if (!root.measuring) root.showError(error, entryId)
         }
     }
